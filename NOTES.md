@@ -329,6 +329,33 @@ builder call and the tables afterwards: `re/work/diff/levels.txt`.
 (`re/work/levels/level_NN.png`); level 1 matches the screenshot of the
 original to a few pixels (platforms, spikes, domes).
 
+**Drawing a level** (seg2:0x53e = clear, build, draw): seg2:0x5f2(set,
+port) picks the set's offscreen port (1..5 for sets 133, 172, 170, 174,
+156: `-0x650 + 4 k`, masks `-0x63c + 4 k`) and CopyMasks into the
+level's offscreen (`-0xd94`): rocket launchers (enemy kind 2), items,
+`-0x8a2` objects, ladders, platforms, walls, then the name box
+(seg2:0x428: `Level n` and the name, 12 pt, framed in the world's
+colour `-0x650`), teleporters. Platforms are pieces 29 px wide and 8
+high from the set sheet: left end, right end, middle (repeated, the
+last one cut) - type 1 from rows 0-7, type 0 from rows 29-36 (columns
+0-28 left end, ... see `re/work/diff/draw.txt`).
+`re/tools/emu_draw.py` runs seg2:0x5f2 in Unicorn after the builder,
+with marker pointers in the port tables, records every CopyMask (sheet,
+source, mask and destination rects, call site) into
+`re/work/diff/draw.txt` and composes `re/work/levels/draw_NN.png` from
+the PNGs. **Level 1: all 3240 platform pixels equal the original's
+screenshot** (gamma undone); what differs are the moving sprites
+(domes, robot, spikes) and the name box, which seg2:0x5f2 does not draw
+that way.
+
+**Sprite sheets in offscreen ports** (seg2:0x1af6, 0x1bc0; seg1:0x4c96
+loads a PICT into a new offscreen port of the given size, 0x4d7a its
+mask = PICT + 1): sets as above (118x32 each); enemy kind k into
+`-0x628 + 4 k` (mask `-0x5f0 + 4 k`): 1 eyeballs 135, 2 rocket launcher
+139, 3 red dragon 144, 4 bars 146, 5 witch 148, 6 small black-and-white
+sprite 152, 7 bats 154, 8 spikes 158, 9 "BOOM!" 160, 10 striped thing
+162, 11 bomb 166, 12 red robot 168, 13 ramp/arrows 176, 14 guard 178.
+
 **Builders** (Pascal; arguments in call order; `i` = table index):
 
 | Routine | Table | Cap. | Arguments → fields |
@@ -336,10 +363,14 @@ original to a few pixels (platforms, spikes, domes).
 | 0x496e platform | `-0xc8a` + 18 i | 10 | i, x1 (+2), x2 (+4), y (+6), type (byte +1), +8, +10, +12; +0 = 1 (in use), +14..16 cleared |
 | 0x4ea2 teleporter | `-0x8dc` + 18 i | 3 | i, x, platform (+8), dest (+2), a (+4), b (+6); +1 = 1; rect +10 = (plat.y - 70, x, plat.y - 52, x + 27) |
 | 0x4c28 enemy / hazard | `-0xa5a` + 50 i | 7 | i, kind (+4), +6, +10, x, platform, flag (byte +1), chance; placed only if `Random(100) <= chance` (seg1:0x530e = abs(Random) mod n); +0 = +2 = 1, +8 = 1 (kind 2: +8 = +10); rect +14 from a size table per kind, relative to the platform (`seg5:0x4bb8`: x .. x + w, plat.y + dy .. + h); copied to +22; pointers `-0x628 + 4 kind` → `-0xd70 + 4 i`, `-0x5f0 + 4 kind` → `-0xd54 + 4 i` (sprite data per kind?) |
-| 0x4ac0 item | `-0xbd0` + 12 i | 6 | i, kind (+2), x, platform; rect +4 relative to the platform (seg5:0x4a50); +0 = 1 only if level ≠ `-0x856` (always during the build: `-0x856` then holds the set PICT id) |
-| 0x49ca | `-0xb00` + 36 i | 5 | i, +0x20, +0x1a, +0x1c, +0x1e, +0x22, byte +1 (level 2: x 200, y 75 and 220 = two platforms' heights: an **elevator**? to check) |
-| 0x4a14 | `-0xb84` + 8 i | 10 | i, +2, +4, +6, byte +1 |
-| 0x4b84 | `-0xb34` + 8 i | 10 | i, +2, +4, +6 |
+| 0x4ac0 item | `-0xbd0` + 12 i | 6 | i, kind (+2), x, platform; rect +4 relative to the platform (seg5:0x4a50); +0 = 1 only if level ≠ `-0x856` (always during the build: `-0x856` then holds the set PICT id); drawn from the set sheet (seg2:0x82e) |
+| 0x49ca moving platform | `-0xb00` + 36 i | 5 | i, position (+0x20), from (+0x1a), to (+0x1c), fixed coordinate (+0x1e), speed? (+0x22), horizontal (byte +1); seg2:0x53e gives it a 31x6 rect at +0xa and +2: vertical (+1 = 0): left = +0x1e, top = +0x20; horizontal: left = +0x20, top = +0x1e. Level 2: vertical at x 450 between y 75 and 220 (the two platforms); level 35: horizontal at y 240, x 220-340. Drawn each frame, not by seg2:0x5f2 |
+| 0x4a14 wall | `-0xb84` + 8 i | 10 | i, y1 (+2), y2 (+4), x (+6), type (byte +1); drawn like a platform standing up, 4 kinds of pieces (seg2:0xd3e...0xf0c). Level 35 "A-Wall": a vine wall at x 310, y 20-180 |
+| 0x4b84 ladder | `-0xb34` + 8 i | 10 | i, from platform (+2), to platform (+4), x (+6); drawn in pieces between the two platforms' heights (seg2:0x99c, 0xa3e). Level 2: x 110 between platforms 2 and 1 |
+
+Byte arguments (`move.b x, -(a7)`) take a word on the stack with the
+value in its high byte: the recorded words show them as value · 256 +
+a leftover low byte (256 = true, 235 = false).
 
 Also cleared by seg1:0x55de, not set by the builder: `-0x8a2` + 14 i
 (4 entries; runtime objects, projectiles?).

@@ -24,8 +24,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Seed Ghidra with routine starts from `link a6` (seg2 shows only 8 functions)
 - [ ] Name the routines of the main loop (seg2:0x14f0, 0x4cc4, 0x79a4; seg3:0x948,
       0xd38, 0x40ba, 0xbbe, 0xcdc, 0xc28, 0xede, 0x106c, 0x6b8; seg5:0x5e7a)
-- [ ] Level tables still unnamed: `49ca` (elevators?), `4a14`, `4b84`; the platform
-      fields +8..+12 and types other than 0/1; teleporter field b; `-0x650` per world
+- [ ] Level fields still open: platform +8..+12 and types other than 0/1; wall type;
+      moving platform speed (+0x22); teleporter field b; the `-0x8a2` objects
+- [ ] Draw the moving parts too (teleporters, enemies, moving platforms, robot):
+      record the per-frame drawing like `emu_draw.py` and compare with screenshots
 - [ ] Enemy kinds 1-14 and item kinds 1-11: what each is (sprite, behaviour); the
       size table per kind (seg5:0x4c28 switch)
 - [ ] When the level is built again (death, password) and what `-0x856` means
