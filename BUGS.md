@@ -10,6 +10,15 @@ port does (kept / fixed / option) and why.
   meant to be silent. To check: who plays 417, and whether the original
   plays anything at a level's end. Port: open.
 
+- **Only two extra lives for score.** The help (PICT 181) says "Score
+  10,000 points for an extra life!", but seg2:0x17c8 gives a life only
+  when the score passes 10 000 and when it passes 20 000, never again.
+  Maybe meant, maybe not; to see in play (score 30 000 is reachable with
+  items of kind 8). Port: keep; an option "a life every 10 000" can be
+  proposed.
+- **Item kind 5 does nothing** (seg2:0x4a76 has no case for it). To
+  check which levels place it (levels.txt) and what it looks like.
+
 ## Oddities (seen)
 
 - **A white line on the right end of red platforms.** PICT 133 (the

@@ -8,3 +8,19 @@ ladder_l2       | 2 | 330 | 104,220,1   | 2:w 200:- 210:d 230:- 240:a 262:- 270:
 running_jump_l2 | 2 | 520 | -           | 50:d 66:- 286:d 295:d+space 298:-
 teleport_l1     | 1 | 200 | 476,225,2   | 5:q 8:-
 throw_l1        | 1 | 80  | 140,220,3   | 0:mouse=300,150 5:click+mouse=300,150 7:mouse=300,150
+items_roll_l2   | 2  | 140 | 200,75,2    | 2:d 60:-
+items_take_l2   | 2  | 140 | 226,75,2    | 2:q 5:- 30:d 46:- 50:q 53:-
+# enemies, robot standing still (watch)
+watch_k1_l5     | 5  | 400 | - | -
+watch_k2_l8     | 8  | 400 | - | -
+watch_k3_l3     | 3  | 400 | - | -
+watch_k4_l7     | 7  | 400 | - | -
+watch_k5_l12    | 12 | 400 | - | -
+watch_k6_l31    | 31 | 400 | - | -
+watch_k7_l6     | 6  | 400 | - | -
+watch_k9_l14    | 14 | 400 | - | -
+watch_k10_l19   | 19 | 400 | - | -
+watch_k11_l26   | 26 | 400 | - | -
+watch_k12_l36   | 36 | 400 | - | -
+watch_k13_l43   | 43 | 400 | - | -
+watch_k14_l50   | 50 | 400 | - | -

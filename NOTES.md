@@ -190,6 +190,79 @@ from the builder's arguments (+6, +10). A rolling robot passed spikes
 that were down. The lift (moving platform) moves 1 px a frame; the robot
 standing on it moves with it.
 
+### Enemies (seg3:0x40ba)
+
+Every frame seg3:0x40ba(level record) calls, for each active enemy
+`-0xa5a + 50 i`, the routine of its kind (switch at seg3:0x4196) with
+the index. Record: +0 active, +1 flag (from the builder), +2 visible?,
++4 kind, +6 / +10 / +12 parameters, +8 sub-state (an animation counter
+or phase), +14 rect, +22 previous rect, +30 source rect in the kind's
+sheet. seg1:0x6ea8(i, next sub-state, source rect, deltas) is the
+enemies' animation step (like the robot's seg2:0x7a10); seg1:0x6efe
+stamps a sprite into the window and the offscreen for good. Seen with
+the robot standing still (`watch_*` scenarios; `re/tools/
+enemy_summary.py` condenses a dump):
+
+| Kind | Routine | Sheet | Levels | Seen |
+|---|---|---|---|---|
+| 1 eyeballs | seg3:0x38de | 135 | 5, 12, 20, 22, 38 | blink (sub-states 1-10, sound 401 "Wink"), hop (40-49) |
+| 2 rocket launcher | seg3:0x1f42 | 139 | 8, 17, 21, 25, 41 | fires a rocket that flies 2 px a frame across the screen on a wave (±3 px), sound 400 |
+| 3 red dragon | seg3:0x2118 | 144 | 3, 4, 27 | walks 1 px a frame to and fro, 8-frame cycle, frames 31 x 27 |
+| 4 electric barrier | seg3:0x245e | 146 + lines | 7, 10, 11, 15, 18, 30, 38 | a vertical 2 px beam (drawn with LineTo) that fires at random times, sound 406 "Electro" |
+| 5 witch | seg3:0x2bea | 148 | 12, 14, 23, 31 | flies across the screen at a fixed height, from off-screen to off-screen |
+| 6 small shot | seg3:0x3484 | 152 (1-bit) | 31, 32, 48 | 8 x 4 bullets, 2 px a frame; a hit: energy -4 a frame for 5 frames |
+| 7 bat | seg3:0x2eec | 154 | 5, 6, 7, 9, 16, 18, 19, 22, 33, 34 | hangs, then flies off on a wavy path, sound 411 "Bat" |
+| 8 spikes | seg3:0x1530 | 158 | 1, 2, 13, 25, 29, 33, 35-37, 46, 47 | come up and go down on a timer (+6, +10 from the builder); up: energy 0 |
+| 9 mine | seg3:0x1944 | 160 | 2, 14, 15, 30, 31, 40 | lies still; touched: energy -57, sound 400 "Pow" |
+| 10 piston | seg1:0x6c14 | 162 | 19, 20, 24, 26, 42 | moves up and down 3 px a frame; touching: energy -1 a frame |
+| 11 bomb | seg1:0x6842 | 166 | 26, 28, 29, 32, 35, 39, 41, 42, 45 | falls from the top on a parabola (singles); a hit: energy -4 a frame for 5 frames |
+| 12 red robot | seg1:0x622c | 168 | 36, 37, 38, 40, 49 | patrols 2 px a frame; touching: energy 0 |
+| 13 slicer | seg1:0x5d32 | 176 | 43-47 | rises, then flies left on a wave; touching: energy 0 |
+| 14 guard | seg1:0x5806 | 178 | 50 | stands still while the robot is far (to watch with the robot near) |
+
+(Names of kinds 4, 6, 10, 13 from what they do; the sounds "SliceOut",
+"SlicerHit", "Launch", "EvilLaunch", "EvilHit" are to be placed.) Losing
+energy plays 415 "oomph" (seg2:0x79a4: energy below last frame's,
+except while picking up or falling off the screen).
+
+### Items (`-0xbd0`, seg2:0x42ba and state 45)
+
+The special key over an item (rect test in seg2:0x42ba) starts state 45,
+pick up (20 frames); at sub-state 11 the item is removed from the
+window and the offscreen and seg2:0x4a76(kind) applies it; the special
+key with nothing there gives state 46 (3 frames). Rolling over items
+does nothing.
+
+| Kind | Effect | Sound |
+|---|---|---|
+| 1 | energy +60 | 414 "Good" |
+| 2 | energy -45 | 409 "Bad" |
+| 3 | projectiles +5 | 412 "Hey" |
+| 4 | projectiles +3 | 412 |
+| 5 | nothing | - |
+| 6 | energy full (114) | 414 |
+| 7 | lives +1 | 412 |
+| 8 | score +5000 | 414 |
+| 9 | energy 0 | 409 |
+| 10 | score / 2 | 409 |
+| 11 | score 0 | 409 |
+
+Projectiles are capped at 10 right there. Which kind looks like which
+bottle (the help: "learn which bottles to pick up") is in the set
+sheets (seg2:0x5f2 draws items, call site 0x82e).
+
+### Rules inside the status bar drawing (seg2:0x14f0)
+
+The status bar is drawn every frame (`seg2:0x14f0(true)`, first in the
+frame) and its parts change the game state - the port has to do the
+same at the same point of the frame:
+- seg2:0x16b8 (energy bar): energy above 114 becomes 114 (so item 1
+  never overfills), below 0 becomes 0 (except the value -100);
+- seg2:0x17c8 (score): score `-0xcfa`, shown score `-0xcfe`; when the
+  score passes **10 000 or 20 000** (shown below, score at or above),
+  lives + 1 and sound 412 "Hey" - only these two, no extra life after
+  20 000 (BUGS.md).
+
 ### The frame runner (`re/tools/emu_frame.py`)
 
 The original's game logic in Unicorn, one main-loop pass per call:

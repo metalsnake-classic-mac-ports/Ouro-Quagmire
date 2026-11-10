@@ -27,8 +27,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       moving platform speed (+0x22); teleporter field b; the `-0x8a2` objects
 - [ ] Draw the moving parts too (teleporters, enemies, moving platforms, robot):
       record the per-frame drawing like `emu_draw.py` and compare with screenshots
-- [ ] Enemy kinds 1-14 and item kinds 1-11: what each is (sprite, behaviour); the
-      size table per kind (seg5:0x4c28 switch)
+- [ ] Enemies in detail: each kind's routine read (hit rules, timers, random use); the
+      guard (14) with the robot near; the projectile hitting enemies and floors
 - [ ] When the level is built again (death, password) and what `-0x856` means
       then (items are not placed when level = `-0x856`)
 - [ ] Object/enemy kinds and their update routines; the player's physics (singles)

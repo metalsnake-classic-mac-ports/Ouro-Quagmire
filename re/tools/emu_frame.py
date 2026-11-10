@@ -112,13 +112,21 @@ def dump(m, frame, sounds):
     return (f"{frame} lv {m.g16(-0xc7c)} st {m.g16(-0xd26)}.{m.g16(-0xd24)} rect {rect[0]},{rect[1]},{rect[2]},{rect[3]}"
             f" src {src[0]},{src[1]},{src[2]},{src[3]} face {m.g8(-0xd29)} plat {m.g16(-0xd28)}"
             f" v {m.g16(-0xd20)} hp {m.g16(-0xd00)} lives {m.g16(-0xd04)} shots {m.g16(-0xca6)}"
-            f" P {m.g8(-0xc9e)}:{','.join(str(v) for v in struct.unpack('>4h', r(-0xc94, 8)))}"
+            f" score {m.g32(-0xcfa)}"
+            + "".join(f" I{i}k{m.g16(-0xbd0 + 12 * i + 2)}" for i in range(1, 7) if m.g8(-0xbd0 + 12 * i))
+            + f" P {m.g8(-0xc9e)}:{','.join(str(v) for v in struct.unpack('>4h', r(-0xc94, 8)))}"
             + "".join(f" M{i} {','.join(str(v) for v in struct.unpack('>4h', r(-0xb00 + 36 * i + 2, 8)))}"
                       for i in range(1, 6) if m.g8(-0xb00 + 36 * i))
-            + "".join(f" E{i}k{m.g16(-0xa5a + 50 * i + 4)} {m.g16(-0xa5a + 50 * i + 8)}/{m.g16(-0xa5a + 50 * i + 12)}"
-                      f" {','.join(str(v) for v in struct.unpack('>4h', r(-0xa5a + 50 * i + 14, 8)))}"
-                      for i in range(1, 8) if m.g8(-0xa5a + 50 * i))
+            + "".join(" " + enemy(m, i) for i in range(1, 8) if m.g8(-0xa5a + 50 * i))
             + (" snd " + ",".join(str(i) for _, i in sounds) if sounds else ""))
+
+
+def enemy(m, i):
+    """E<i>k<kind> f<flag>/<+2> s<sub-state +8> p<+6>,<+10>,<+12> r<rect> i<source rect>"""
+    b = -0xa5a + 50 * i
+    r = lambda o: ",".join(str(v) for v in struct.unpack(">4h", m.read(b + o, 8)))
+    return (f"E{i}k{m.g16(b + 4)} f{m.g8(b + 1) & 0xFF}/{m.g8(b + 2) & 0xFF} s{m.g16(b + 8)}"
+            f" p{m.g16(b + 6)},{m.g16(b + 10)},{m.g16(b + 12)} r{r(14)} i{r(30)}")
 
 
 KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "space": 0x31}
