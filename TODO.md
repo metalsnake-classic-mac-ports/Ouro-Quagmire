@@ -24,8 +24,12 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Seed Ghidra with routine starts from `link a6` (seg2 shows only 8 functions)
 - [ ] Name the routines of the main loop (seg2:0x14f0, 0x4cc4, 0x79a4; seg3:0x948,
       0xd38, 0x40ba, 0xbbe, 0xcdc, 0xc28, 0xede, 0x106c, 0x6b8; seg5:0x5e7a)
-- [ ] The level builder routines in seg5 (0x496e, 0x49ca, 0x4a14, 0x4b84,
-      0x4c28, 0x4ea2): what each places; dump all 50 levels
+- [ ] Level tables still unnamed: `49ca` (elevators?), `4a14`, `4b84`; the platform
+      fields +8..+12 and types other than 0/1; teleporter field b; `-0x650` per world
+- [ ] Enemy kinds 1-14 and item kinds 1-11: what each is (sprite, behaviour); the
+      size table per kind (seg5:0x4c28 switch)
+- [ ] When the level is built again (death, password) and what `-0x856` means
+      then (items are not placed when level = `-0x856`)
 - [ ] Object/enemy kinds and their update routines; the player's physics (singles)
 - [ ] Input: `GetKeys` in seg2:0x2c76 and seg5:0x653e, the key settings and where
       "Save Settings" stores them

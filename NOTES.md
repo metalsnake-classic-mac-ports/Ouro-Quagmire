@@ -310,13 +310,86 @@ loop seg5:0x6b4c; on exit `FlushEvents`, `CloseSoundTool`,
 
 ### Levels (seg5:0)
 
-Levels are code: seg5:0 takes the level number `-0xc7c(a5)` and
-switches over **50** cases (`cmpi.w #$32` after `subq #1`); each sets
-`-0xc7a(a5)`, a word through its argument and a long `-0x650(a5)`, then
-places objects by calls with constant arguments (seg5:0x496e,
-0x49ca, 0x4a14, 0x4b84, 0x4c28, 0x4ea2 ...). To read: what each
-builder routine places, so the levels can be dumped (probe the routine
-in Unicorn with stubs, as S.C.Out's level loader).
+Levels are code. `seg5:0(VAR set: INTEGER)` (called by New Game,
+seg2:0x1354, with `&-0x856`) switches twice over the level number
+`-0xc7c(a5)` (1-50):
+
+1. per world: `-0xc7a` = the background **ppat** id, `set^` = the **PICT
+   id of the platform set** (sprite sheet), `-0x650` = a long (205, 273,
+   69, 341; meaning unknown);
+2. per level: the level name into `-0x750` (`String[35]`, copied from a
+   literal after the code, seg5:0x45e8...0x4944), then calls of the
+   builder routines with constant arguments.
+
+Before, seg1:0x55de clears every table (its loop bounds give the
+capacities). `re/tools/emu_levels.py` runs seg5:0 in Unicorn (SetRect in
+Python, Toolbox Random as Park-Miller) and prints, per level, every
+builder call and the tables afterwards: `re/work/diff/levels.txt`.
+`re/tools/render_levels.py` draws them schematically
+(`re/work/levels/level_NN.png`); level 1 matches the screenshot of the
+original to a few pixels (platforms, spikes, domes).
+
+**Builders** (Pascal; arguments in call order; `i` = table index):
+
+| Routine | Table | Cap. | Arguments → fields |
+|---|---|---|---|
+| 0x496e platform | `-0xc8a` + 18 i | 10 | i, x1 (+2), x2 (+4), y (+6), type (byte +1), +8, +10, +12; +0 = 1 (in use), +14..16 cleared |
+| 0x4ea2 teleporter | `-0x8dc` + 18 i | 3 | i, x, platform (+8), dest (+2), a (+4), b (+6); +1 = 1; rect +10 = (plat.y - 70, x, plat.y - 52, x + 27) |
+| 0x4c28 enemy / hazard | `-0xa5a` + 50 i | 7 | i, kind (+4), +6, +10, x, platform, flag (byte +1), chance; placed only if `Random(100) <= chance` (seg1:0x530e = abs(Random) mod n); +0 = +2 = 1, +8 = 1 (kind 2: +8 = +10); rect +14 from a size table per kind, relative to the platform (`seg5:0x4bb8`: x .. x + w, plat.y + dy .. + h); copied to +22; pointers `-0x628 + 4 kind` → `-0xd70 + 4 i`, `-0x5f0 + 4 kind` → `-0xd54 + 4 i` (sprite data per kind?) |
+| 0x4ac0 item | `-0xbd0` + 12 i | 6 | i, kind (+2), x, platform; rect +4 relative to the platform (seg5:0x4a50); +0 = 1 only if level ≠ `-0x856` (always during the build: `-0x856` then holds the set PICT id) |
+| 0x49ca | `-0xb00` + 36 i | 5 | i, +0x20, +0x1a, +0x1c, +0x1e, +0x22, byte +1 (level 2: x 200, y 75 and 220 = two platforms' heights: an **elevator**? to check) |
+| 0x4a14 | `-0xb84` + 8 i | 10 | i, +2, +4, +6, byte +1 |
+| 0x4b84 | `-0xb34` + 8 i | 10 | i, +2, +4, +6 |
+
+Also cleared by seg1:0x55de, not set by the builder: `-0x8a2` + 14 i
+(4 entries; runtime objects, projectiles?).
+
+Kinds used: enemies 1-14 (most: 7, 8 = spikes, 9, 10, 11, 4); items
+1-9, 11. Chances below 100 % in 7 calls (50, 80, 90, 95): **those
+enemies are there or not, by chance, each time the level is built**.
+
+**Worlds** (background ppat / platform set): 1-11 201 or 202 / 133;
+12-20 196 / 170; 21-30 200 / 172; 31-40 139 or 140 / 156; 41-50 130 or
+134 / 174.
+
+**Teleporters and the level graph**: a teleporter with a = 1 is an exit
+to level `dest`; a = 2 or 3 marks where the robot arrives when it comes
+from level `dest`; level 1's first one (dest 0, a 0) is the start. Every
+level has an exit to the next one and an arrival from the previous one,
+except:
+- 9 "Nocturnal Nightmare" has two exits: 10 "The Easy Way" and 11 "The
+  Hard Way"; both lead to 12 (which has arrivals from 10 and 11);
+- 27 "Cliffhanger" has a second exit to 27 itself;
+- 48 "Chose Wisely" exits to 50 "The Final Guard" or 49 "You chose
+  poorly"; 49's only exit leads back to 49 - a dead end (deliberate,
+  by its name);
+- 50 exits to 51: the end of the game.
+b (+6) is 1-6; meaning unknown.
+
+**Names** (`String[35]`): 1 Piece of Cake, 2 Up or Down?, 3 The Three
+Gopherteers, 4 The Hard Way or The Unhealthy Way?, 5 Four Stories High,
+6 Long Way Across, 7 Electric Shock, 8 Balls of Fury, 9 Nocturnal
+Nightmare, 10 The Easy Way, 11 The Hard Way, 12 Three's a Crowd, 13 Take
+the long way!, 14 Witches Everywhere!, 15 Jump or Duck?, 16 Another Long
+Way Across, 17 Bombs Away!, 18 Electric Attraction, 19 Three Levels o'
+Danger, 20 Monster Mash, 21 Jumper's Dream, 22 Timing = Everything, 23
+Long Climb Up, 24 Leap before you Think, 25 You'r Half-Way There!, 26
+Dodge-Ball, 27 Cliffhanger, 28 Don't Look Up, 29 Flying Bullets, 30 Easy
+Way Out, 31 Creaky Floors, 32 Rats!, 33 One Floor - Many Obstacles, 34
+Holy Trap Doors Batman!, 35 A-Wall, 36 Robot from Hell, 37 More Robots
+from Hell, 38 Floor Four Jeopardy, 39 Cats and Dogs, 40 Three Bombs and
+a Bady, 41 Cannons of Candide, 42 Launcher's Rush, 43 Slice of Death, 44
+Under the Knife, 45 Montezuma's Fury, 46 Lead the Way, 47 Mac the Knife,
+48 Chose Wisely, 49 You chose poorly, 50 The Final Guard. The screen
+shows "Level n" and the name ("Level 1 Piece of Cake").
+
+**The robot record** `-0xd30` (passed to seg2:0x79a4, seg3:0xbbe, seg1:
+0x57a0): seg1:0x5530(teleporter, platform) puts it at a teleporter:
+copies the dome rect to `-0xe86`, marks the teleporter (+0), `-0xd28` =
+platform, `-0xd26` = `-0xd24` = 1, rect `-0xd16` = (top plat.y, left
+dome.left + 6, bottom plat.y, right dome.left + 18) - a line on the
+platform under the dome - copied to `-0xd1e`;
+`-0xd29` = (`-0xd10` < 250).
 
 ### Globals (A5-relative, first guesses)
 
@@ -329,9 +402,9 @@ in Unicorn with stubs, as S.C.Out's level loader).
 | -0x596 | 1 = no game frames (the main loop then runs seg3:0x228 once a tick); set/cleared in the event code seg1:0x7aea (suspend/resume?) |
 | -0x59e | single: gravity? 0.2 / 0.1 / 0.6 (Option+G) |
 | -0x5b4 | ticks per frame: 2 (Option+S: 4, 0) |
-| -0x650 | long set per level |
+| -0x650 | long set per world (205, 273, 69, 341) |
 | -0x85c | play state |
-| -0xc7a | set per level (a picture or pattern id? values 0x8b-0xca) |
+| -0xc7a | background ppat id of the level |
 | -0xc7c | level number (1-50); New Game: seg2:0x1354(level) builds it with seg5:0 |
 | -0xd26, -0xd2a | (13 → 15 when -0xd2a set) |
 | -0xd30 | a record passed to seg2:0x79a4 and seg3:0xbbe |
