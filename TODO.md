@@ -41,4 +41,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       for `machine.py`
 
 ## Port
+- [ ] Option: platform set 133's right end edge original (white) / fixed (yellow), see
+      BUGS.md; the pack needs both versions of row 9
 - [ ] Workspace: `quagmire-core`, `quagmire-data`, `quagmire-original`, `ouro-quagmire`

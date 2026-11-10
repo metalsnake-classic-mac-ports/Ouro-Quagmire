@@ -20,6 +20,8 @@ port does (kept / fixed / option) and why.
   makes those pixels opaque: every red platform's right end has a white
   instead of a yellow top edge for its last 28 pixels. Probably an
   accident of how the picture was cut (a lasso selection). Seen in level
-  1's screenshot (both red platforms). Port: kept (the pack holds the
-  sheet as drawn, with the region); a fix would be a different look -
-  to decide with the user.
+  1's screenshot (both red platforms). Port: **option** (decided
+  2026-11-10): a switch between original (white edge, the default for
+  now) and fixed (yellow edge), to compare in play before deciding the
+  default. The pack holds the sheet as drawn (with the region) and the
+  fixed row.
