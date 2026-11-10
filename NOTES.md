@@ -23,6 +23,88 @@ also the small ones - this is the specification of the port.
   (DLOG 139) and a password dialog (DLOG/DITL 999 "PassWord", with the
   sound "What's the password?"). The port plays as registered (rules).
 
+## Running the original (Basilisk II)
+
+`re/tools/make_emu_disk.sh` writes `re/work/emu/`: `quagmire.dsk` (8 MB
+HFS with the game, made from the AppleDouble via MacBinary II and
+`hcopy -m`), `basilisk.prefs` (Performa ROM, System 7.5 + Sound Manager
+3.1 disk from `ouro-tools/systems`, 68040, 16 MB, 640x480x8,
+frameskip 1), `shared/`. Headless with the monitor:
+
+    EMULATOR_MONITOR_PORT=19840 SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy \
+        ../ouro-macemu/BasiliskII/src/Unix/BasiliskII --config re/work/emu/basilisk.prefs
+    python3 -I ../ouro-macemu/tools/emumonitor.py shot x.png
+
+Shut the Mac down from the Finder (Special > Shut Down), not with the
+monitor's `quit`: the System 7.5 disk is shared with the other ports.
+Screenshots of the first run (2026-11-10) are in `re/work/emu/shots/`.
+
+What the first run showed:
+- **Start**: PICT 185 (robot with logo) centred on black, then the
+  **title screen**: menu bar, black screen, PICT 128 at (64, 58) with a
+  credits scroller: a small robot pulls signs along the rail ("Created
+  By Tony Small / America Online - TonyS33", "©1993 by ... Ambrosia",
+  "BE HONEST! PAY SHAREWARE!" ...; the seg3 strings).
+- **Menus** are built in code (there are no `MENU` resources):
+  - File: New Game ⌘N, Abort Game ⌘A, Password Continue... ⌘C, Review
+    Movies..., Print Registration Form... ⌘P, Quit ⌘Q
+  - Game: Pause ⌘P, Sound ⌘S (checked), Set Controls..., Help...
+  (⌘P twice: Pause while playing, the registration form otherwise - to
+  check in the code.)
+- **Set Controls** draws PICT 141 at (64, 121) under a strip of the
+  title (stars) and above the rail; the chosen key is framed in the
+  action's colour. **Default keys**: Left **A**, Right **D**, Up **W**,
+  Down/Duck **S**, Jump **Space**, Special **Q**; the mouse aims (up and
+  down) and its button throws. The picture shows letters, `[ ] ; ' , . /`,
+  Space and the keypad digits: only those can be chosen.
+- **Help** is one page: PICT 180 at (64, 68); a click returns.
+- **New Game** starts a "movie" (seg4): "YEAR: 2042 LOCATION: Dr.
+  Quagmire's Laboratory", a white strip 512 wide with small sprites (the
+  robot, the doctor in his wheelchair, a dome), captions ("The doctor
+  seems nervous...", "Lets see... Computer systems off..."), and "Movie
+  in progress. Press mouse button to skip." A short click did not skip;
+  holding the button for a few seconds did (the movie polls `Button`
+  only now and then).
+- **Level 1 "Piece of Cake"**: the play area 512x364 at (64, 68) on
+  the 640x480 screen: a tiled `ppat` background, the level name in a
+  white box top left, thin platforms, spikes that come out of the
+  platform and go back, two domes (start and exit?). The status bar
+  below (y ≈ 362-410): PASSWORD (a green field), a blue and a red bar
+  with a heart (energy?), three robot heads (lives), three dots, SCORE.
+  The robot dropped off its platform, died and came back out of the
+  left dome.
+- Quitting wrote no file next to the game (nothing changed in the
+  settings, though).
+
+### Palette and gamma
+
+- All 8-bit PICTs except 142, 146 and 154 carry the **standard Mac
+  palette**, identical to `clut` 128 (index 0 white ... 255 black). The
+  screen shows them **index for index** (the pixel counts per colour of
+  PICT 180 match the screenshot exactly): no remapping as in S.C.Out.
+- The screenshots' colours differ by the **video gamma table** of the
+  emulated Mac (also in the Finder, not the game's doing):
+  0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238,
+  255 → 0, 39, 63, 84, 102, 119, 135, 150, 165, 179, 192, 205, 218,
+  231, 243, 255. The port shows the PICT values; to compare a
+  screenshot, undo this table.
+
+### Speed and hidden keys
+
+- `-0x5b4(a5)` = ticks per frame; New Game (seg2:0x1354, also 0x13ba)
+  sets **2 → 30 frames per second** (the main loop waits until
+  `TickCount - start >= 2`).
+- **Option+S** (keys 0x01 + 0x3A, seg5:0x6782; at most once per 40
+  ticks) cycles it 2 → 4 → 0 → 2 (30 fps, 15 fps, as fast as the Mac
+  can) and plays sound 414 "Good".
+- **Option+G** (keys 0x05 + 0x3A, seg5:0x66e0, same 40-tick guard)
+  cycles the single `-0x59e(a5)` 0.2 → 0.1 → 0.6 → 0.2 (constants at
+  seg5:0x6b2e/0x6b38/0x6b42; seg5:0x641e = round(x · 10)), sound 414.
+  New Game sets 0.2. Used by multiplications in seg3 (0x10d8, 0x1118,
+  0x1baa): most likely **gravity**.
+- Keys are read from the `GetKeys` map at `-0x53c(a5)` (16 bytes; key k
+  = bit k mod 8 of byte k / 8).
+
 ## Resources (947)
 
 | Type | Count | What |
@@ -142,8 +224,8 @@ loop seg5:0x6b4c; on exit `FlushEvents`, `CloseSoundTool`,
     seg3:0x40ba(&-0xc7c), seg3:0xbbe(&-0xd30), seg3:0xcdc, seg3:0xc28,
     seg3:0xede, seg3:0x106c, seg3:0x6b8; if the current port is
     `-0xd34` then seg5:0x5e7a (draw to the window?); then wait until
-    `TickCount - start >= -0x5b4(a5)` (**ticks per frame**: the game's
-    speed; value and setting to find).
+    `TickCount - start >= -0x5b4(a5)` (**ticks per frame**, 2 = 30 fps,
+    see "Speed and hidden keys").
   - other state: seg3:0x228 and wait one tick.
 
 ### Levels (seg5:0)
@@ -161,13 +243,16 @@ in Unicorn with stubs, as S.C.Out's level loader).
 | Offset | Meaning |
 |---|---|
 | -0x110 | WaitNextEvent available |
+| -0x12c, -0x130 | `TickCount` for key repeat guards (Option+S/G) and suspend/resume |
 | -0x528, -0x52c | `TickCount` now / at frame start |
-| -0x596 | frame mask? (`(-0x596 - 1) & -0x85c`) |
-| -0x5b4 | ticks per frame |
+| -0x53c | `GetKeys` key map (16 bytes) |
+| -0x596 | 1 = no game frames (the main loop then runs seg3:0x228 once a tick); set/cleared in the event code seg1:0x7aea (suspend/resume?) |
+| -0x59e | single: gravity? 0.2 / 0.1 / 0.6 (Option+G) |
+| -0x5b4 | ticks per frame: 2 (Option+S: 4, 0) |
 | -0x650 | long set per level |
 | -0x85c | play state |
 | -0xc7a | set per level (a picture or pattern id? values 0x8b-0xca) |
-| -0xc7c | level number (1-50) |
+| -0xc7c | level number (1-50); New Game: seg2:0x1354(level) builds it with seg5:0 |
 | -0xd26, -0xd2a | (13 → 15 when -0xd2a set) |
 | -0xd30 | a record passed to seg2:0x79a4 and seg3:0xbbe |
 | -0xd34 | the game window (port) |
@@ -177,6 +262,8 @@ in Unicorn with stubs, as S.C.Out's level loader).
 
 - `re/tools/prepare_work.sh <Quagmire.sit>`: the whole work folder
   (`re/work/`, gitignored): resources, PNGs, disassembly, Ghidra C.
+- `re/tools/make_emu_disk.sh`: game disk and Basilisk II settings
+  (see "Running the original").
 - Shared tools in `../ouro-tools/re` (for this game: AppleDouble input
   for `unpack_app.py`, more trap names in `disasm.py`, JDK choice in
   `ghidra/decompile_all.sh`).

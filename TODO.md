@@ -3,11 +3,13 @@
 Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 
 ## Watch the original
-- [ ] Run Quagmire in Basilisk II (System 7.5 + Sound Manager 3.1 disk from
-      `ouro-tools/systems`, frameskip 1): screenshots of title, menus, keys
-      dialog, level 1; the screen palette (clut 128 vs. what is shown)
-- [ ] Find the default ticks per frame (`-0x5b4(a5)`) and whether a menu
-      changes it
+- [ ] Sound: record a run with `SS_SOUND_FILE` (check it plays, and what
+      "LevelClear" 417 does)
+- [ ] Password Continue, Review Movies, Pause, Abort Game, the registration
+      form (⌘P twice in the menus?); a level end and the password shown
+- [ ] Try Option+S and Option+G in play (speed, gravity?)
+- [ ] Measure a frame in the emulator (a memory read of `-0x5b4` and the
+      frame rate) - needs a peek command or a debug build
 
 ## Reverse engineering
 - [ ] 1-bit mask PICTs (BitsRect) to PNG; look at 129, 130, 151, 181, 182, 184, 190
