@@ -66,6 +66,7 @@ fpu true
 screen win/640/480
 displaycolordepth 8
 frameskip 1
+mag_rate 2
 nocdrom true
 nogui true
 jit false

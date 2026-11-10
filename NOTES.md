@@ -62,9 +62,10 @@ What the first run showed:
   Quagmire's Laboratory", a white strip 512 wide with small sprites (the
   robot, the doctor in his wheelchair, a dome), captions ("The doctor
   seems nervous...", "Lets see... Computer systems off..."), and "Movie
-  in progress. Press mouse button to skip." A short click did not skip;
-  holding the button for a few seconds did (the movie polls `Button`
-  only now and then).
+  in progress. Press mouse button to skip." A short click skips it (the
+  user, on a real run; the monitor's first `hold 300 ms` was not taken,
+  holding 4 s was - why is open, maybe the movie was between polls of
+  `Button` or the click came too early after the menu command).
 - **Level 1 "Piece of Cake"**: the play area 512x364 at (64, 68) on
   the 640x480 screen: a tiled `ppat` background, the level name in a
   white box top left, thin platforms, spikes that come out of the
@@ -264,15 +265,6 @@ in Unicorn with stubs, as S.C.Out's level loader).
   (`re/work/`, gitignored): resources, PNGs, disassembly, Ghidra C.
 - `re/tools/make_emu_disk.sh`: game disk and Basilisk II settings
   (see "Running the original").
-- `re/tools/make_emu_package.sh`: `re/work/dist/Quagmire-Basilisk(.zip)`,
-  Basilisk II + Quagmire to copy to another Mac (Apple Silicon, macOS 15+;
-  no Homebrew): the ouro build with SDL2 compat, SDL3, mpfr and gmp next
-  to it (`@executable_path` / `@loader_path`, signed ad hoc), ROM, a
-  copy of the System 7.5 disk with Quagmire in Startup Items, the game
-  disk, `Quagmire starten.command` (writes the prefs with the folder's
-  paths) and `LIESMICH.txt`. Tested from the unpacked zip: all four
-  libraries load from the folder, the game starts after booting. ROM and
-  system are Apple's: for the user's own Macs only.
 - Shared tools in `../ouro-tools/re` (for this game: AppleDouble input
   for `unpack_app.py`, more trap names in `disasm.py`, JDK choice in
   `ghidra/decompile_all.sh`).

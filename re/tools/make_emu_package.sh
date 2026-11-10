@@ -2,7 +2,8 @@
 # Make a folder (and zip) with Basilisk II and Quagmire that runs on another
 # Mac by double-clicking "Quagmire starten.command" - no Homebrew needed.
 #   re/work/dist/Quagmire-Basilisk/       the folder
-#   re/work/dist/Quagmire-Basilisk.zip    the same, zipped
+#   $SHARE/Quagmire-Basilisk.zip          the same, zipped; SHARE defaults to
+#       the VirtualBuddy share ~/Desktop/VirtualBuddyShared/Shared/Quagmire
 # Contents: the ouro build of Basilisk II with its libraries (SDL2 compat,
 # SDL3, mpfr, gmp) rewritten to load from its own folder and signed ad hoc;
 # the Performa ROM; a copy of the System 7.5 + Sound Manager 3.1 disk with
@@ -19,7 +20,9 @@ T="$(cd "$T" && pwd)"
 EMU="${OURO_MACEMU:-$ROOT/../ouro-macemu}"
 W="$ROOT/re/work"
 OUT="$W/dist/Quagmire-Basilisk"
+SHARE="${SHARE:-$HOME/Desktop/VirtualBuddyShared/Shared/Quagmire}"
 rm -rf "$OUT" "$W/dist/Quagmire-Basilisk.zip"
+mkdir -p "$SHARE"
 mkdir -p "$OUT/bin" "$OUT/disks" "$OUT/rom" "$OUT/shared"
 
 # emulator and libraries
@@ -72,6 +75,7 @@ fpu true
 screen win/640/480
 displaycolordepth 8
 frameskip 1
+mag_rate 2
 scale_nearest true
 scale_integer true
 nocdrom true
@@ -104,10 +108,11 @@ Bedienung
 ---------
 - Spiel: File > New Game (Cmd-N). Tasten: A/D links/rechts, W hoch,
   S ducken, Leertaste springen, Q Spezial; Maus zielen, Klick werfen.
-  Film überspringen: Maustaste ein paar Sekunden halten.
+  Film überspringen: Mausklick.
 - Cmd im Mac = Cmd auf der Tastatur. Die Maus wird vom Fenster
   übernommen; Strg+F5 gibt sie frei bzw. fängt sie wieder.
-- Vollbild: Strg+Return.
+- Vollbild: Strg+Return. Das Fenster ist doppelt vergrößert (mag_rate 2
+  in basilisk.prefs, im Startskript; 1 = Originalgröße).
 - Beenden: im Spiel Cmd-Q, dann im Finder Special > Shut Down.
   (Fenster schließen oder Strg+Esc beendet sofort; dann prüft der Mac
   beim nächsten Start seine Disk.)
@@ -126,5 +131,6 @@ ROM und System sind von Apple: nur für die eigenen Macs, nicht
 weitergeben.
 EOF
 xattr -cr "$OUT" 2>/dev/null || true
-(cd "$W/dist" && ditto -c -k --keepParent Quagmire-Basilisk Quagmire-Basilisk.zip)
-du -sh "$OUT" "$W/dist/Quagmire-Basilisk.zip"
+rm -f "$SHARE/Quagmire-Basilisk.zip"
+(cd "$W/dist" && ditto -c -k --keepParent Quagmire-Basilisk "$SHARE/Quagmire-Basilisk.zip")
+du -sh "$OUT" "$SHARE/Quagmire-Basilisk.zip"
