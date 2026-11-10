@@ -694,6 +694,30 @@ Rust workspace (see README). What is ported and tested:
   `prepare_movers` (seg2:0x53e).
 - The enemies' size rect goes to +0x26 instead of +14 for kinds 11
   (bomb) and 13 (slicer) - found by the test (seg5:0x4de0, 0x4e12).
+- **Still parts of a level** (`quagmire-core::draw::still_parts`, port
+  of seg2:0x5f2): the list of CopyMasks (sheet, source, destination) in
+  the original's order - rocket launchers (and their rect turned into
+  the rocket's start rect, which seg2:0x5f2 does), items, ladders,
+  platforms, walls, teleporter domes (PICT 132, source (46, 0, 64, 27)).
+  `tests/diff_draw.rs`: all 2102 copies of the 50 levels equal the
+  original's (the domes are not in the recording). Planted bugs caught:
+  ladder end piece, platform remainder width, launcher source, ladder
+  piece count. Item kind 10 survives: **no level places item kind 10**
+  ("score / 2" never occurs).
+- Item pictures (seg2:0x5f2): kinds 1, 6, 7, 8 (energy +60, energy
+  full, a life, +5000) share one bottle, kinds 2, 9, 10, 11 (energy -45,
+  energy 0, score / 2, score 0) another - the help's "learn which
+  bottles to pick up"; 3 and 4 (projectiles) and 5 (nothing) have their
+  own pictures.
+- **Pictures and patterns** (`quagmire-original::pict`, `ppat`): Rust
+  ports of `pict.py` (`render`) and `ppat.py`; `tests/pictures.rs`: all
+  59 PICTs and 8 ppats equal the Python output pixel for pixel (planted
+  bugs caught: mask region ignored, 4-bit pixel offset).
+- **Data pack** (`quagmire-data::pack`, built by `quagmire-original::
+  pack` / `ouro-quagmire-extract`): `ouro-quagmire-data.zip` with
+  `levels.txt`, 24 sprite sheets (RGBA, alpha from the mask picture,
+  colours outside the screen palette mapped to the nearest one), 11
+  pictures, 8 patterns, 31 sounds (WAV).
 
 ## Port improvements
 

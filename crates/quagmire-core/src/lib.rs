@@ -4,6 +4,7 @@
 //! Addresses in comments are the original's (`segN:0xOFFSET`, A5 offsets
 //! of globals as `-0x…`); see NOTES.md.
 
+pub mod draw;
 pub mod level;
 pub mod random;
 pub mod rect;

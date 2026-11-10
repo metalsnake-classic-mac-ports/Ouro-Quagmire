@@ -1,26 +1,22 @@
-//! Converts the original Quagmire application into the port's data.
-//! For now it writes the level scripts.
+//! Converts the original Quagmire application into the port's data pack
+//! (`quagmire_data::pack`).
 //!
-//! Usage: ouro-quagmire-extract <Quagmire (AppleDouble .rsrc, MacBinary or fork)> <out dir>
+//! Usage: ouro-quagmire-extract <Quagmire (AppleDouble .rsrc, MacBinary or fork)> <ouro-quagmire-data.zip>
 
-use std::path::PathBuf;
-
-use quagmire_original::{levels, resfork};
+use quagmire_original::{pack, resfork};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 3 {
-        eprintln!("usage: ouro-quagmire-extract <Quagmire.rsrc> <out dir>");
+        eprintln!("usage: ouro-quagmire-extract <Quagmire.rsrc> <ouro-quagmire-data.zip>");
         std::process::exit(2);
     }
     let file = std::fs::read(&args[1]).unwrap_or_else(|e| die(&format!("{}: {e}", args[1])));
     let res = resfork::Resources::parse(&resfork::fork_of(&file)).unwrap_or_else(|e| die(&e.to_string()));
-    let code5 = res.get(b"CODE", 5).unwrap_or_else(|e| die(&e.to_string()));
-    let scripts = levels::extract(&code5[4..]).unwrap_or_else(|e| die(&e.to_string()));
-    let out = PathBuf::from(&args[2]);
-    std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
-    std::fs::write(out.join("levels.txt"), quagmire_data::levels::write(&scripts)).unwrap_or_else(|e| die(&e.to_string()));
-    println!("{} levels", scripts.len());
+    let files = pack::build(&res).unwrap_or_else(|e| die(&e.to_string()));
+    let zip = quagmire_data::pack::write_zip(&files);
+    std::fs::write(&args[2], &zip).unwrap_or_else(|e| die(&format!("{}: {e}", args[2])));
+    println!("{}: {} files, {} bytes", args[2], files.len(), zip.len());
 }
 
 fn die(msg: &str) -> ! {

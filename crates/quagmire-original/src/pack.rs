@@ -1,0 +1,92 @@
+//! Builds the data pack from the original's resources (see
+//! `quagmire_data::pack` for the contents).
+
+use std::collections::BTreeMap;
+
+use quagmire_data::pack::{FORMAT, Image, encode_png, encode_wav};
+
+use crate::bytes::be16;
+use crate::resfork::Resources;
+use crate::{levels, pict, ppat, snd};
+
+/// Sprite sheets and their mask pictures (NOTES.md, "Pictures": sprite N
+/// has its mask in N + 1, except 132/131 and 130/150).
+pub const SHEETS: [(i16, i16); 24] = [
+    (130, 150), (132, 131), (133, 134), (135, 136), (137, 138), (139, 140), (142, 143), (144, 145),
+    (146, 147), (148, 149), (152, 153), (154, 155), (156, 157), (158, 159), (160, 161), (162, 163),
+    (164, 165), (166, 167), (168, 169), (170, 171), (172, 173), (174, 175), (176, 177), (178, 179),
+];
+
+/// Opaque pictures: screens, status bar, keys dialog, logos.
+pub const PICTURES: [i16; 11] = [128, 129, 141, 151, 180, 181, 182, 183, 184, 185, 190];
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Res(#[from] crate::resfork::Error),
+    #[error(transparent)]
+    Pict(#[from] pict::Error),
+    #[error(transparent)]
+    Ppat(#[from] ppat::Error),
+    #[error(transparent)]
+    Levels(#[from] levels::Error),
+    #[error("{0}")]
+    Other(String),
+}
+
+/// The screen palette: `clut` 128 (the standard 8-bit Mac palette).
+pub fn screen_palette(res: &Resources) -> Result<Vec<[u8; 3]>, Error> {
+    let d = res.get(b"clut", 128)?;
+    let n = be16(d, 6) as usize + 1;
+    Ok((0..n).map(|k| [d[8 + k * 8 + 2], d[8 + k * 8 + 4], d[8 + k * 8 + 6]]).collect())
+}
+
+/// A colour as the 8-bit screen shows it: itself if in the palette, else
+/// the nearest palette entry (seen for one colour: QuickDraw drew the
+/// yellow 252/243/5 of PICT 142 as 255/255/0 - NOTES.md).
+pub fn on_screen(c: [u8; 3], pal: &[[u8; 3]]) -> [u8; 3] {
+    if pal.contains(&c) {
+        return c;
+    }
+    *pal.iter()
+        .min_by_key(|p| (0..3).map(|i| (p[i] as i32 - c[i] as i32).pow(2)).sum::<i32>())
+        .unwrap()
+}
+
+fn image(w: usize, h: usize, rgb: &[[u8; 3]], alpha: impl Fn(usize) -> u8) -> Image {
+    let rgba = rgb.iter().enumerate().flat_map(|(i, c)| [c[0], c[1], c[2], alpha(i)]).collect();
+    Image { width: w, height: h, rgba }
+}
+
+pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    let mut files = BTreeMap::new();
+    files.insert("pack.txt".to_string(), format!("{FORMAT}\n").into_bytes());
+    let code5 = res.get(b"CODE", 5)?;
+    let scripts = levels::extract(&code5[4..])?;
+    files.insert("levels.txt".to_string(), quagmire_data::levels::write(&scripts).into_bytes());
+    let pal = screen_palette(res)?;
+    for (sheet, mask) in SHEETS {
+        let s = pict::render(res.get(b"PICT", sheet)?)?;
+        let m = pict::render(res.get(b"PICT", mask)?)?;
+        if (s.width, s.height) != (m.width, m.height) {
+            return Err(Error::Other(format!("PICT {sheet} and its mask {mask} differ in size")));
+        }
+        let rgb: Vec<[u8; 3]> = s.rgb.iter().map(|&c| on_screen(c, &pal)).collect();
+        let img = image(s.width, s.height, &rgb, |i| if m.rgb[i] == [0, 0, 0] { 255 } else { 0 });
+        files.insert(format!("sheets/{sheet}.png"), encode_png(&img, true));
+    }
+    for id in PICTURES {
+        let p = pict::render(res.get(b"PICT", id)?)?;
+        let rgb: Vec<[u8; 3]> = p.rgb.iter().map(|&c| on_screen(c, &pal)).collect();
+        files.insert(format!("pictures/{id}.png"), encode_png(&image(p.width, p.height, &rgb, |_| 255), false));
+    }
+    for id in res.ids(b"ppat") {
+        let p = ppat::decode(res.get(b"ppat", id)?)?;
+        files.insert(format!("patterns/{id}.png"), encode_png(&image(p.width, p.height, &p.rgb, |_| 255), false));
+    }
+    for id in res.ids(b"snd ") {
+        let s = snd::decode(res.get(b"snd ", id)?).ok_or_else(|| Error::Other(format!("snd {id}: not a sampled sound")))?;
+        files.insert(format!("sounds/{id}.wav"), encode_wav(s.rate, &s.samples));
+    }
+    Ok(files)
+}

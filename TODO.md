@@ -48,8 +48,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
-- [ ] Pack: pictures (PICT renderer in Rust, with regions), patterns, sounds, the clut; the
-      extract tool writes `ouro-quagmire-data.zip`
+- [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
 - [ ] Frontend `ouro-quagmire` (SDL3): window, scaling, a level drawn like seg2:0x5f2
 - [ ] Core: the frame (main loop order), robot states, enemies, items - against the
       scenario dumps

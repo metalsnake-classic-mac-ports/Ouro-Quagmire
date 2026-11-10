@@ -16,8 +16,11 @@ port does (kept / fixed / option) and why.
   Maybe meant, maybe not; to see in play (score 30 000 is reachable with
   items of kind 8). Port: keep; an option "a life every 10 000" can be
   proposed.
-- **Item kind 5 does nothing** (seg2:0x4a76 has no case for it). To
-  check which levels place it (levels.txt) and what it looks like.
+- **Item kind 5 does nothing** (seg2:0x4a76 has no case for it). It
+  has its own small picture; one level places it (levels.txt). Port:
+  kept.
+- **Item kind 10 (score / 2) is never placed** - no level script uses
+  it. Port: kept (dead code in the original).
 
 ## Oddities (seen)
 

@@ -10,3 +10,6 @@ repository.workspace = true
 quagmire-core.workspace = true
 quagmire-data.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+png = "0.17"

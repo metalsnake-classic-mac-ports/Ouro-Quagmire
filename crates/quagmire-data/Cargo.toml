@@ -9,3 +9,5 @@ repository.workspace = true
 [dependencies]
 quagmire-core.workspace = true
 thiserror.workspace = true
+png = "0.17"
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
