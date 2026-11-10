@@ -674,6 +674,27 @@ platform under the dome - copied to `-0xd1e`;
 - Ghidra finds few functions in seg2 (8): it is seeded only from the jump
   table; seeding from `link a6` would help (to do).
 
+## The port
+
+Rust workspace (see README). What is ported and tested:
+
+- **Level builder** (`quagmire-core::level`): the scripts are read out of
+  CODE 5 by `quagmire-original::levels` (a small interpreter of the
+  case code: pushes, builder calls, the name copy - `move.l` or a
+  `dbra` loop -, the `rand(2)` branch of level 48) and written as
+  `levels.txt` (`quagmire-data::levels`). `Level::clear` (seg1:0x55de)
+  and `Level::build` (seg5:0 and its builders) fill the tables.
+  `tests/diff_levels.rs`: every call made and every table entry equal
+  the original's for all 50 levels (seed 1: 570 rows), and for seeds
+  2..20 plus a build with the previous level = the level (1000 builds;
+  `re/tools/emu_levels.py --seeds 20`). Planted bugs caught: dome
+  height, chance comparison, item size, the item rule, the random
+  branch, enemy kind 2's start counter, kind 9's size choice, mover
+  fields. Not covered: the enemies' second rect (+0x26) and
+  `prepare_movers` (seg2:0x53e).
+- The enemies' size rect goes to +0x26 instead of +14 for kinds 11
+  (bomb) and 13 (slicer) - found by the test (seg5:0x4de0, 0x4e12).
+
 ## Port improvements
 
 None yet.

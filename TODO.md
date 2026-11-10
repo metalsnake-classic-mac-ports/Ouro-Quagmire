@@ -46,6 +46,12 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       for `machine.py`
 
 ## Port
+- [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
+      by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
+- [ ] Pack: pictures (PICT renderer in Rust, with regions), patterns, sounds, the clut; the
+      extract tool writes `ouro-quagmire-data.zip`
+- [ ] Frontend `ouro-quagmire` (SDL3): window, scaling, a level drawn like seg2:0x5f2
+- [ ] Core: the frame (main loop order), robot states, enemies, items - against the
+      scenario dumps
 - [ ] Option: platform set 133's right end edge original (white) / fixed (yellow), see
       BUGS.md; the pack needs both versions of row 9
-- [ ] Workspace: `quagmire-core`, `quagmire-data`, `quagmire-original`, `ouro-quagmire`

@@ -1,0 +1,12 @@
+[package]
+name = "quagmire-original"
+description = "Reads the original Quagmire Mac application (1993) and tests the port against it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+quagmire-core.workspace = true
+quagmire-data.workspace = true
+thiserror.workspace = true

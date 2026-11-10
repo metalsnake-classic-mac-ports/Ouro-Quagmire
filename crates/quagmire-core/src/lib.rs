@@ -1,0 +1,9 @@
+//! Quagmire's game logic, ported from the original's 68k code (THINK
+//! Pascal, 1993). Pure and deterministic: no I/O; one call of the frame
+//! routine is one pass of the original's main loop (seg5:0x6b4c).
+//! Addresses in comments are the original's (`segN:0xOFFSET`, A5 offsets
+//! of globals as `-0x…`); see NOTES.md.
+
+pub mod level;
+pub mod random;
+pub mod rect;

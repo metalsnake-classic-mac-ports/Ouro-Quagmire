@@ -86,7 +86,10 @@ def record_calls(m):
         m.uc.hook_add(UC_HOOK_CODE, hook, begin=a, end=a)
 
 
-def build(level, seed=1):
+def build(level, seed=1, previous=None):
+    """previous: None = pass -0x856 as the VAR argument (it then holds the
+    set id when the items are built, as New Game's first build); a number
+    = set -0x856 to it and pass a scratch word (as seg2:0x1222 does)."""
     m = machine(seed)
     record_calls(m)
     writes = {}
@@ -99,7 +102,11 @@ def build(level, seed=1):
 
     m.uc.hook_add(UC_HOOK_MEM_WRITE, on_write)
     m.g16(-0xc7c, level)
-    m.call_pascal(5, 0, [(">I", A5 - 0x856)])
+    if previous is None:
+        m.call_pascal(5, 0, [(">I", A5 - 0x856)])
+    else:
+        m.g16(-0x856, previous)
+        m.call_pascal(5, 0, [(">I", A5 - 0x1000)])
     return m, sorted(writes)
 
 
@@ -145,7 +152,30 @@ def tables(m):
     return t
 
 
-if __name__ == "__main__":
+def report(lv, m):
+    name = m.read(-0x750, 36)
+    print(lv, repr(name[1:1 + name[0]].decode("mac_roman")), "ppat", m.g16(-0xc7a),
+          "set", m.g16(-0x856) if m.g16(-0x856) > 100 else 0, "-0x650", m.g32(-0x650))
+    for off, args in m.calls:
+        print("   call %x" % off, args)
+    for name, rows in tables(m).items():
+        for r in rows:
+            print("   ", name, r)
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--seeds"]:
+    # emu_levels.py --seeds N: every level with seeds 2..N and once with
+    # -0x856 = the level itself (seed 1); "# seed S previous P" before each
+    for seed in range(2, int(sys.argv[2]) + 1):
+        for lv in range(1, 51):
+            m, _ = build(lv, seed)
+            print(f"# seed {seed} previous set")
+            report(lv, m)
+    for lv in range(1, 51):
+        m, _ = build(lv, 1, previous=lv)
+        print(f"# seed 1 previous {lv}")
+        report(lv, m)
+elif __name__ == "__main__":
     levels = [int(a) for a in sys.argv[1:]] or list(range(1, 51))
     for lv in levels:
         m, offs = build(lv)

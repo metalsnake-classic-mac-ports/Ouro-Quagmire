@@ -15,8 +15,22 @@ possible, with optional modern extensions.
 Part of *MetalSnake's Classic Mac Ports*; "Ouro" (from Ouroboros) is the
 name of these ports: the old game in a new skin.
 
-Status: analysis of the original, see [NOTES.md](NOTES.md) and
-[TODO.md](TODO.md).
+Status: analysis of the original and the first parts of the port (the
+level builder), see [NOTES.md](NOTES.md) and [TODO.md](TODO.md).
+
+## Building
+
+You need Rust (via [rustup](https://rustup.rs)). The workspace:
+
+- `quagmire-core`: the game logic, no I/O
+- `quagmire-data`: the game's data files (`levels.txt` ...)
+- `quagmire-original`: reads the original application and holds the
+  differential tests against it; `ouro-quagmire-extract` converts it
+
+      cargo run --bin ouro-quagmire-extract -- re/work/orig/Quagmire.rsrc re/work/pack
+      cargo test
+
+The tests against the original are skipped when `re/work` is missing.
 
 ## Working on it
 

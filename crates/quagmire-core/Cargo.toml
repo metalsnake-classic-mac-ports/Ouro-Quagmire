@@ -1,0 +1,9 @@
+[package]
+name = "quagmire-core"
+description = "Game model and simulation of Quagmire (Tony Small, 1993), without any I/O"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

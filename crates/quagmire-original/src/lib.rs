@@ -1,0 +1,9 @@
+//! Everything about the original Mac application: its resources, the
+//! level scripts in its code, and the tests of the port against
+//! recordings of the original's code run in Unicorn (`re/tools/emu_*.py`,
+//! see `tests/`).
+
+pub mod bytes;
+pub mod levels;
+pub mod resfork;
+pub mod text;
