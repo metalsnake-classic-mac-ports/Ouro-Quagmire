@@ -1,0 +1,188 @@
+# Quagmire - notes on the original
+
+How the original works: files, formats, code. Every finding goes here,
+also the small ones - this is the specification of the port.
+
+## The original
+
+- **Quagmire 1.0** (`vers` 1: 1.0 final, file date 1993-09-10), shareware
+  ($10) by **Tony Small** (CelluSoft; AOL "TonyS33"). Credits from the
+  about screen (seg3 strings): title screen by Trevor Powell (Infini-D),
+  background textures by Synesthesia, Sound Tool and Monitor Tool
+  © 1993 Andrew Welch / Ambrosia; "Beat Cal / Stanford" (a Stanford -
+  Berkeley joke, to be read in context).
+- Story (PICT 180): the robot XCJH-56910, a "hum-bot", rescues the
+  kidnapped Dr. Quagmire. "Levels upon levels" with short animated story
+  sequences between some levels; passwords to jump ahead.
+- Source: `Quagmire.sit` (StuffIt 5, Arsenic), one file `Quagmire`:
+  type `APPL`, creator `LtFt`, **resource fork only** (1 187 258 bytes).
+  `unar -k visible` writes it as AppleDouble (`Quagmire.rsrc`);
+  `re/tools/prepare_work.sh` builds the whole work folder from the archive.
+- `SIZE` -1: flags 0x4080, preferred 2 600 000, minimum 2 000 000 bytes.
+- Shareware: "Type Command/P to Register!", a registration dialog
+  (DLOG 139) and a password dialog (DLOG/DITL 999 "PassWord", with the
+  sound "What's the password?"). The port plays as registered (rules).
+
+## Resources (947)
+
+| Type | Count | What |
+|---|---|---|
+| `CODE` | 0-5 | 68k code, see below |
+| `DATA`/`ZERO`/`DREL` | 1 each | initialised globals (THINK runtime); DATA holds only "Printer Dump" |
+| `PICT` | 128-185, 190 | screens and sprite sheets, see below |
+| `snd ` | 398-428 | 31 sounds, all format 1, one sampled sound, 8-bit, 11127.27 Hz (rate 0x2B7745D1) |
+| `ppat` | 130, 134, 139, 140, 196 "Vines", 200 "Lamark", 201, 202 "White" | colour pixel patterns: background textures |
+| `clut` | 128 | 256 colours (2056 bytes) |
+| `cicn` | 128-132 | colour icons (dialogs?) |
+| `DLOG`/`DITL` | 128 About, 139 Registration, 140, 999 Password; ALRT 128 | dialogs |
+| `STR ` | 1000 | the joke text "This, boys and girls, is called an application..." |
+| `LSP ` | 2000 | 18 bytes `0003 2000 0003 2000 0004 0009 1388 0000 0000`; unknown, not yet found in the code |
+| `DDMS` | 808 | 24 bytes each, all identical (`DDIN` 0...0 1 0...); ids 128-440 and scattered up to 32742; no code refers to the type - almost certainly left by a compression utility (DiskDoubler-like), not game data |
+| `ICN#`, `icl8`, `ICON`, `BNDL`, `FREF`, `LtFt`, `hfdr`, `vers`, `SIZE` | | Finder and balloon help |
+
+The game has **no level resources**: levels are built by code (see
+"Levels").
+
+### Sounds
+
+398 Beat, 399 Quagmire, 400 Pow, 401 Wink, 402 EyeDie, 403 Witch,
+404 Throw, 405 HitWall, 406 Electro, 407 WitchDie, 408 Teleporter,
+409 Bad, 410 Die, 411 Bat, 412 Hey, 413 Aya, 414 Good, 415 oomph,
+416 Growl, 417 LevelClear, 418 "What's the password?", 419 EvilHit,
+420 SliceOut, 421 EvilLaunch, 422 SlicerHit, 423 LaunchHit, 424 Launch,
+425 Intro, 426 Jump, 427 FireRock, 428 Thrust.
+
+`snd ` 417 "LevelClear" has **0 sample frames** (50 bytes, loop end
+0xFFFFFFFE) - a silent sound. To check what the game does when it plays it.
+
+### Pictures
+
+All PICT v2 (0x0011 0x02FF). Sprites come in **pairs**: an 8-bit picture
+(odd id from 129 on ... mostly) followed by its 1-bit mask of the same
+frame (`ouro-tools/re/pict.py` decodes only the 8-bit ones; the masks
+need a 1-bit BitsRect decoder - to do). Drawing uses `CopyMask` (A817,
+35 calls, 24 of them in seg2).
+
+| PICT | Size | What |
+|---|---|---|
+| 128 | 512x364 | title screen (Infini-D, Trevor Powell) |
+| 129, 130 | 512x52, 191x52 | (to look at) |
+| 137 / 138 | 397x138 | the player robot, all frames / mask |
+| 141 | 510x247 | the keys dialog: LEFT, RIGHT, UP, DOWN/DUCK, JUMP, SPECIAL on a keyboard picture; mouse up/down aims, click throws |
+| 151 | 512x364 | screen (to look at) |
+| 164 / 165 | 352x153 | story characters (kidnappers, Dr. Quagmire, "The Secretary is Mr. Z!", "Home Sweet Home") |
+| 180 | 512x364 | story / introduction text |
+| 181, 182 | 512x364 | screens (to look at) |
+| 183 "Logo", 185 | 498x342, 308x384 | logo, robot with title |
+| 184 "Logo", 190 "Logo" | 99x73 | not 8-bit (to decode) |
+
+The play screen is **512x364** (title and full-screen pictures).
+
+## The code
+
+- **THINK Pascal** (to be confirmed by the runtime's names): CODE 1
+  starts with the Pascal string runtime (`%_CAT` at seg1:0, `%_COPY` at
+  seg1:0x48), routines end with `movea.l (sp)+,a0; addq #n,sp; jmp (a0)`
+  (Pascal convention: arguments pushed left to right, callee pops,
+  function results in stack space reserved by the caller), the main
+  program is the **last** code (jump table entry 0 = seg5:0x6c70) and
+  calls the runtime init first. Globals A5-relative: below A5 0x1328
+  bytes, above A5 0x500 (CODE 0 header).
+- Segment names: CODE 1 "Main", CODE 2 "%_Profiler" (a name only; it
+  holds game code), 3-5 unnamed.
+- Jump table: 156 entries (seg1 95, seg2 33, seg3 13, seg5 9, seg4 6).
+- **MacsBug names** exist only for Ambrosia's libraries in CODE 1
+  (`dis/syms.txt`): Sound Tool (`OpenSoundTool` ... `DoubleBufferCallBack`,
+  `InitSTVars`, `CreateDoubleBuffer`, from seg1:0x266c) and Monitor Tool
+  (`OpenMonitorTool` ... `CTabToFractClut`: depth switching, clut fades).
+  The game's own routines are unnamed.
+- **Floating point**: `_Pack4` (SANE). The game logic (seg2, seg3, seg5)
+  uses only three operations: `FX2S` 0x100E (single → extended),
+  `FMULI` 0x2004 (extended × int16), `FX2S` 0x1010 (extended → single):
+  `real` (single) variables multiplied by integers. Single × int16 is
+  exact in extended (24 + 16 bits), so the result is single(x · n) with
+  round-to-nearest-even - the same as Rust `((x as f64) * (n as f64)) as
+  f32`. CODE 1 (runtime) uses more (comparisons, conversions to long and
+  int: 0x1000, 0x100A, 0x2002, 0x2006, 0x280E, 0x2810, 0x17/0x19/0x1B
+  environment calls).
+- Random: seg1:0x530e (jump table 68) = `abs(Random) mod n` (Toolbox
+  `Random`, via the runtime's longint mod at seg1:0xeac); called from
+  seg1, seg3 (12x) and seg5.
+
+### Segment roles (first look, from traps and strings)
+
+| Seg | Size | Traps / strings | Role (guess) |
+|---|---|---|---|
+| 1 | 32466 | file I/O, menus, GDevice, palette, printing (`PrGlue`), Sound Tool, Monitor Tool | runtime, init, libraries, menus |
+| 2 | 31350 | `CopyMask` x24, `NewCWindow`, `GetKeys`, "Level ", "PASSWORD:", "INVALID" | play screen, drawing, input, password entry |
+| 3 | 16842 | `SetRect` x109, `SectRect` x24, SANE, `Random`, credits strings | objects / collisions (rect tests), about screen |
+| 4 | 23696 | `Button`, `TickCount`, story text ("Hmmm... the robot!", "Sir, it looks like our only hope maybe that robot.") | story sequences |
+| 5 | 27938 | dialogs (`ModalDialog`), `MenuSelect`, `WaitNextEvent`, `GetKeys`; level builder; main loop | levels, events, main program |
+
+### Main program (seg5:0x6c70)
+
+Runtime init (seg1:0x9c, 0x1fd0, 0x164, 0x17a); `OpenMonitorTool`
+(seg1:0x30e6, depth 8); `OpenSoundTool` (seg1:0x266c); flags; init
+routines (seg1:0x4a64, 0x510e); `HideCursor`; seg2:0x1d38 (window:
+`NewCWindow`); `-0x558(a5)` = 0xBAA? (a low-memory address); seg2:0x32be,
+seg2:0x31f8, seg1:0x7ca8, seg2:0x3f0; cursor; seg2:0x3c8; then the main
+loop seg5:0x6b4c; on exit `FlushEvents`, `CloseSoundTool`,
+`CloseMonitorTool`, `ExitToShell`.
+
+### Main loop (seg5:0x6b4c)
+
+- `-0x110(a5)` = WaitNextEvent available (trap 0x60 address ≠ unimplemented
+  0x9F, via `NGetTrapAddress` at seg1:0x237a).
+- Loops until `-0xe88(a5)` (quit) is 1. Each pass: seg5:0x645a (events,
+  `GetKeys`). Then by state `-0x85c(a5)` (0 = not playing?, 1 = playing,
+  other values?) and `-0x596(a5)`:
+  - **game frame**: `TickCount` → `-0x52c`; seg2:0x14f0(true);
+    seg3:0x948; if `-0xd26` = 13 and `-0xd2a` ≠ 0 then `-0xd26` := 15;
+    seg2:0x4cc4; seg2:0x79a4(&-0xd30); if still playing: seg3:0xd38,
+    seg3:0x40ba(&-0xc7c), seg3:0xbbe(&-0xd30), seg3:0xcdc, seg3:0xc28,
+    seg3:0xede, seg3:0x106c, seg3:0x6b8; if the current port is
+    `-0xd34` then seg5:0x5e7a (draw to the window?); then wait until
+    `TickCount - start >= -0x5b4(a5)` (**ticks per frame**: the game's
+    speed; value and setting to find).
+  - other state: seg3:0x228 and wait one tick.
+
+### Levels (seg5:0)
+
+Levels are code: seg5:0 takes the level number `-0xc7c(a5)` and
+switches over **50** cases (`cmpi.w #$32` after `subq #1`); each sets
+`-0xc7a(a5)`, a word through its argument and a long `-0x650(a5)`, then
+places objects by calls with constant arguments (seg5:0x496e,
+0x49ca, 0x4a14, 0x4b84, 0x4c28, 0x4ea2 ...). To read: what each
+builder routine places, so the levels can be dumped (probe the routine
+in Unicorn with stubs, as S.C.Out's level loader).
+
+### Globals (A5-relative, first guesses)
+
+| Offset | Meaning |
+|---|---|
+| -0x110 | WaitNextEvent available |
+| -0x528, -0x52c | `TickCount` now / at frame start |
+| -0x596 | frame mask? (`(-0x596 - 1) & -0x85c`) |
+| -0x5b4 | ticks per frame |
+| -0x650 | long set per level |
+| -0x85c | play state |
+| -0xc7a | set per level (a picture or pattern id? values 0x8b-0xca) |
+| -0xc7c | level number (1-50) |
+| -0xd26, -0xd2a | (13 → 15 when -0xd2a set) |
+| -0xd30 | a record passed to seg2:0x79a4 and seg3:0xbbe |
+| -0xd34 | the game window (port) |
+| -0xe88 | quit flag |
+
+## Tools
+
+- `re/tools/prepare_work.sh <Quagmire.sit>`: the whole work folder
+  (`re/work/`, gitignored): resources, PNGs, disassembly, Ghidra C.
+- Shared tools in `../ouro-tools/re` (for this game: AppleDouble input
+  for `unpack_app.py`, more trap names in `disasm.py`, JDK choice in
+  `ghidra/decompile_all.sh`).
+- Ghidra finds few functions in seg2 (8): it is seeded only from the jump
+  table; seeding from `link a6` would help (to do).
+
+## Port improvements
+
+None yet.
