@@ -264,6 +264,15 @@ in Unicorn with stubs, as S.C.Out's level loader).
   (`re/work/`, gitignored): resources, PNGs, disassembly, Ghidra C.
 - `re/tools/make_emu_disk.sh`: game disk and Basilisk II settings
   (see "Running the original").
+- `re/tools/make_emu_package.sh`: `re/work/dist/Quagmire-Basilisk(.zip)`,
+  Basilisk II + Quagmire to copy to another Mac (Apple Silicon, macOS 15+;
+  no Homebrew): the ouro build with SDL2 compat, SDL3, mpfr and gmp next
+  to it (`@executable_path` / `@loader_path`, signed ad hoc), ROM, a
+  copy of the System 7.5 disk with Quagmire in Startup Items, the game
+  disk, `Quagmire starten.command` (writes the prefs with the folder's
+  paths) and `LIESMICH.txt`. Tested from the unpacked zip: all four
+  libraries load from the folder, the game starts after booting. ROM and
+  system are Apple's: for the user's own Macs only.
 - Shared tools in `../ouro-tools/re` (for this game: AppleDouble input
   for `unpack_app.py`, more trap names in `disasm.py`, JDK choice in
   `ghidra/decompile_all.sh`).
