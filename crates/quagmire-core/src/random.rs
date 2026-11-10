@@ -43,9 +43,11 @@ mod tests {
 
     #[test]
     fn the_first_toolbox_values_from_seed_one() {
-        // 16807 and 16807² mod (2³¹ − 1) = 282475249
+        // seeds 16807 and 16807² mod (2³¹ − 1) = 282475249 = 0x10D63AF1
         let mut r = Random::new(1);
         assert_eq!(r.toolbox(), 16807);
+        assert_eq!(r.seed, 16807);
+        assert_eq!(r.toolbox(), 0x3AF1);
         assert_eq!(r.seed, 282_475_249);
     }
 }
