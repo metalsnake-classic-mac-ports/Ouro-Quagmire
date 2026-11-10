@@ -173,8 +173,10 @@ them in seg2).
 **A region that cuts a sprite row**: PICT 133's region leaves out row 9,
 columns 0-27 (the region's lines 9 and 10 invert that span and back),
 and some pixels of the domes at the right; drawn without the region the
-row would show. Whether the game's sheet has that gap (and it shows in
-play) is to check in the emulator.
+row would show. **Seen in the original**: that row is the yellow top
+edge of the right end piece of type-1 (red) platforms; level 1's
+screenshot shows white there on both red platforms (56 pixels), as
+`render()` with the region gives (BUGS.md).
 
 | PICT | Size | Depth | What |
 |---|---|---|---|
@@ -337,8 +339,9 @@ level's offscreen (`-0xd94`): rocket launchers (enemy kind 2), items,
 (seg2:0x428: `Level n` and the name, 12 pt, framed in the world's
 colour `-0x650`), teleporters. Platforms are pieces 29 px wide and 8
 high from the set sheet: left end, right end, middle (repeated, the
-last one cut) - type 1 from rows 0-7, type 0 from rows 29-36 (columns
-0-28 left end, ... see `re/work/diff/draw.txt`).
+last one cut). In the set sheet (rects are top, left, bottom, right):
+rows 0-7 left end, 8-15 right end, 16-23 middle; columns 0-28 type 1,
+29-57 type 0 (`re/work/diff/draw.txt`).
 `re/tools/emu_draw.py` runs seg2:0x5f2 in Unicorn after the builder,
 with marker pointers in the port tables, records every CopyMask (sheet,
 source, mask and destination rects, call site) into

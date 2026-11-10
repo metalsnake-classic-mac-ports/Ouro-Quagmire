@@ -15,7 +15,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       with a short click by hand)
 - [ ] The 16-colour-palette sprites (135, 139, 142, 146, 154) on screen: which
       standard colours QuickDraw picks (only the yellow is seen: index 5)
-- [ ] PICT 133's region gap (row 9, columns 0-27): visible in play?
 
 ## Reverse engineering
 - [ ] Where each sprite sheet is cut into frames (source rects in the code), and

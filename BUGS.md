@@ -9,3 +9,17 @@ port does (kept / fixed / option) and why.
   level-clear sound was lost when the resources were edited, or it is
   meant to be silent. To check: who plays 417, and whether the original
   plays anything at a level's end. Port: open.
+
+## Oddities (seen)
+
+- **A white line on the right end of red platforms.** PICT 133 (the
+  platform set of levels 1-11) is a PackBitsRgn whose mask region leaves
+  out row 9, columns 0-27 - the yellow top edge of the right end piece
+  of type-1 platforms. DrawPicture draws only inside the region, so the
+  offscreen copy of the sheet keeps white there, and the mask (PICT 134)
+  makes those pixels opaque: every red platform's right end has a white
+  instead of a yellow top edge for its last 28 pixels. Probably an
+  accident of how the picture was cut (a lasso selection). Seen in level
+  1's screenshot (both red platforms). Port: kept (the pack holds the
+  sheet as drawn, with the region); a fix would be a different look -
+  to decide with the user.
