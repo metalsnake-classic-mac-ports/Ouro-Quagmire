@@ -364,7 +364,7 @@ sprite 152, 7 bats 154, 8 spikes 158, 9 "BOOM!" 160, 10 striped thing
 | Routine | Table | Cap. | Arguments → fields |
 |---|---|---|---|
 | 0x496e platform | `-0xc8a` + 18 i | 10 | i, x1 (+2), x2 (+4), y (+6), type (byte +1), +8, +10, +12; +0 = 1 (in use), +14..16 cleared |
-| 0x4ea2 teleporter | `-0x8dc` + 18 i | 3 | i, x, platform (+8), dest (+2), a (+4), b (+6); +1 = 1; rect +10 = (plat.y - 70, x, plat.y - 52, x + 27) |
+| 0x4ea2 teleporter | `-0x8dc` + 18 i | 3 | i, x, platform (+8), dest level (+2), arrival teleporter there (+4), its platform (+6); +1 = 1; rect +10 = (plat.y - 70, x, plat.y - 52, x + 27) |
 | 0x4c28 enemy / hazard | `-0xa5a` + 50 i | 7 | i, kind (+4), +6, +10, x, platform, flag (byte +1), chance; placed only if `Random(100) <= chance` (seg1:0x530e = abs(Random) mod n); +0 = +2 = 1, +8 = 1 (kind 2: +8 = +10); rect +14 from a size table per kind, relative to the platform (`seg5:0x4bb8`: x .. x + w, plat.y + dy .. + h); copied to +22; pointers `-0x628 + 4 kind` → `-0xd70 + 4 i`, `-0x5f0 + 4 kind` → `-0xd54 + 4 i` (sprite data per kind?) |
 | 0x4ac0 item | `-0xbd0` + 12 i | 6 | i, kind (+2), x, platform; rect +4 relative to the platform (seg5:0x4a50); +0 = 1 only if level ≠ `-0x856` (always during the build: `-0x856` then holds the set PICT id); drawn from the set sheet (seg2:0x82e) |
 | 0x49ca moving platform | `-0xb00` + 36 i | 5 | i, position (+0x20), from (+0x1a), to (+0x1c), fixed coordinate (+0x1e), speed? (+0x22), horizontal (byte +1); seg2:0x53e gives it a 31x6 rect at +0xa and +2: vertical (+1 = 0): left = +0x1e, top = +0x20; horizontal: left = +0x20, top = +0x1e. Level 2: vertical at x 450 between y 75 and 220 (the two platforms); level 35: horizontal at y 240, x 220-340. Drawn each frame, not by seg2:0x5f2 |
@@ -386,19 +386,34 @@ enemies are there or not, by chance, each time the level is built**.
 12-20 196 / 170; 21-30 200 / 172; 31-40 139 or 140 / 156; 41-50 130 or
 134 / 174.
 
-**Teleporters and the level graph**: a teleporter with a = 1 is an exit
-to level `dest`; a = 2 or 3 marks where the robot arrives when it comes
-from level `dest`; level 1's first one (dest 0, a 0) is the start. Every
-level has an exit to the next one and an arrival from the previous one,
-except:
-- 9 "Nocturnal Nightmare" has two exits: 10 "The Easy Way" and 11 "The
-  Hard Way"; both lead to 12 (which has arrivals from 10 and 11);
-- 27 "Cliffhanger" has a second exit to 27 itself;
-- 48 "Chose Wisely" exits to 50 "The Final Guard" or 49 "You chose
-  poorly"; 49's only exit leads back to 49 - a dead end (deliberate,
-  by its name);
-- 50 exits to 51: the end of the game.
-b (+6) is 1-6; meaning unknown.
+**Teleporters and the level graph**: every teleporter leads somewhere
+(seg2:0x1222, "teleport through teleporter i"): to level `dest`,
+arriving at that level's teleporter `a` on its platform `b`
+(seg1:0x5530(a, b) puts the robot there; `-0x858` = a, kept for a
+restart after death). Teleporters work both ways: level 1's exit leads
+to level 2's teleporter 1, and that one leads back to level 1's
+teleporter 2. `dest` 0 (level 1's first teleporter, where the game
+starts) ends the game when used. The robot uses a teleporter by
+standing under it and pressing the special key (help page 151).
+Every level leads to the next one and back to the previous one, except:
+- 9 "Nocturnal Nightmare" leads to 10 "The Easy Way" and 11 "The Hard
+  Way"; both lead to 12 (which leads back to both);
+- 27 "Cliffhanger" has a third teleporter to itself (teleporter 1);
+- 48 "Chose Wisely" leads to 50 "The Final Guard" and 49 "You chose
+  poorly"; both of 49's teleporters lead to 49 itself - a dead end
+  (deliberate, by its name);
+- 50 leads to 51: the end of the game.
+
+**The previous level** `-0x856`: on a level change (seg2:0x1222) it
+becomes the level left, unless the robot goes back to exactly that
+level (then it stays). The item builder (seg5:0x4ac0) places no items
+when the new level equals `-0x856`: going back into the level just left
+gives no new items; any other way in fills them again. (`-0x856` also
+receives the set id from seg5:0 at New Game, then -5.)
+
+**After a level** (seg2:0x49c8): leaving level 10 or 11, 20, 30, 40
+plays a story movie (seg4:0x2b6a, 0x1fea, 0x1938, 0x1086); level 50
+plays seg4:0x48c6 and ends the game.
 
 **Names** (`String[35]`): 1 Piece of Cake, 2 Up or Down?, 3 The Three
 Gopherteers, 4 The Hard Way or The Unhealthy Way?, 5 Four Stories High,
