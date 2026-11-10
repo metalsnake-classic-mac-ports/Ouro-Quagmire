@@ -718,6 +718,17 @@ Rust workspace (see README). What is ported and tested:
   `levels.txt`, 24 sprite sheets (RGBA, alpha from the mask picture,
   colours outside the screen palette mapped to the nearest one), 11
   pictures, 8 patterns, 31 sounds (WAV).
+- **Frontend** `ouro-quagmire` (crate `quagmire`, SDL3): for now a level
+  viewer - the level built by the core and drawn from the pack
+  (`render::level_picture`: pattern tiled, still parts copied); ← →
+  change the level, integer scaling; `--screenshot FILE.bmp` without a
+  window. Level 1 compared with the original's screenshot (gamma
+  undone): both domes, the platforms and the background equal pixel for
+  pixel; missing are the name box, the status bar (inside the play
+  window, at the bottom), the robot and the moving enemies. The pack is
+  read from the command line, `QUAGMIRE_DATA`, next to the program or
+  `re/work/` - not built into the program (whether converted data may
+  ship is the user's decision).
 
 ## Port improvements
 

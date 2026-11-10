@@ -49,7 +49,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
-- [ ] Frontend `ouro-quagmire` (SDL3): window, scaling, a level drawn like seg2:0x5f2
+- [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
+      (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
 - [ ] Core: the frame (main loop order), robot states, enemies, items - against the
       scenario dumps
 - [ ] Option: platform set 133's right end edge original (white) / fixed (yellow), see

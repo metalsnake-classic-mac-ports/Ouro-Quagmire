@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/quagmire-core", "crates/quagmire-data", "crates/quagmire-original"]
+members = ["crates/quagmire-core", "crates/quagmire-data", "crates/quagmire-original", "crates/quagmire"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,3 +12,5 @@ repository = "https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire"
 quagmire-core = { path = "crates/quagmire-core" }
 quagmire-data = { path = "crates/quagmire-data" }
 thiserror = "2"
+anyhow = "1"
+sdl3 = "0.20"

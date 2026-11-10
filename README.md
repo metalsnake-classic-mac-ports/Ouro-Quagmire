@@ -26,9 +26,15 @@ You need Rust (via [rustup](https://rustup.rs)). The workspace:
 - `quagmire-data`: the game's data files (`levels.txt` ...)
 - `quagmire-original`: reads the original application and holds the
   differential tests against it; `ouro-quagmire-extract` converts it
+  into the data pack
+- `quagmire`: the game, `ouro-quagmire` (SDL3; for now a level viewer:
+  ← → change the level)
 
-      cargo run --bin ouro-quagmire-extract -- re/work/orig/Quagmire.rsrc re/work/pack
+      cargo run --release --bin ouro-quagmire-extract -- re/work/orig/Quagmire.rsrc re/work/ouro-quagmire-data.zip
+      cargo run --release --bin ouro-quagmire -- re/work/ouro-quagmire-data.zip
       cargo test
+
+SDL3 comes from Homebrew on macOS (`brew install sdl3`).
 
 The tests against the original are skipped when `re/work` is missing.
 
