@@ -32,12 +32,13 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] When the level is built again (death, password) and what `-0x856` means
       then (items are not placed when level = `-0x856`)
 - [ ] Object/enemy kinds and their update routines; the player's physics (singles)
-- [ ] The robot states one by one (actions seg2:0x4056 ... 0x42ba, landing 0x391a,
-      ladders, teleporting 45/50, ducking, throwing); a running jump
+- [ ] Robot states not yet seen: 15-17, 40/41 duck, 45 (teleport arrival?), 46; the
+      landing rules (seg2:0x391a), walls, being hit by enemies; read the state code for
+      the exact numbers behind the seen ones
 - [ ] The projectile (seg3:0x106c, record around `-0xc9e`), enemies (seg3:0x40ba and
       its per-kind routines), items, moving platforms (seg3:0xd38/0xcdc)
-- [ ] Frame runner: a dump per frame (robot, objects, sounds) for the differential
-      tests; random scenarios (keys, levels)
+- [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
+      kind; the dump to cover all state the port keeps (enemy fields, items, score)
 - [ ] Password check and display (seg1:0x6fba ff., seg2:0xfea)
 - [ ] Story sequences (seg4) and when they play
 - [ ] The `LSP ` 2000 resource; who reads it

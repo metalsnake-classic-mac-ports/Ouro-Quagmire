@@ -54,6 +54,23 @@ def new_game(m):
     m.call_pascal(2, 0x13ba, [])
 
 
+def start_level(m, level, teleporter=1, platform=1):
+    """New Game, but into any level: what seg2:0x13ba does, with the hidden
+    teleporter (seg5:0x4ea2(1, x 0, platform 0, dest, a, b)) leading to
+    `level`, its teleporter `teleporter` on platform `platform`."""
+    for off, ch in KEYS.items():
+        m.g16(off, ord(ch))
+    m.g16(-0x5b4, 2)
+    m.write(-0x59e, struct.pack(">f", struct.unpack(">f", struct.pack(">f", 0.2))[0]))
+    m.g16(-0xc7c, 5)
+    m.g16(-0x856, 0)
+    m.g8(-0x85c, 1)
+    m.call_pascal(5, 0x4ea2, [(">h", 1), (">h", 0), (">h", 0), (">h", level),
+                              (">h", teleporter), (">h", platform)])
+    m.call_pascal(1, 0x5736, [(">I", m.a5 - 0xd30)])
+    m.call_pascal(2, 0x1222, [(">h", 1)])
+
+
 def password_continue(m, level, teleporter=2):
     """What Password Continue calls after a right password: seg2:0x1354."""
     m.call_pascal(2, 0x1354, [(">h", level), (">h", teleporter)])
@@ -86,11 +103,73 @@ def step(m, inp):
     return True
 
 
+def dump(m, frame, sounds):
+    """One line of the frame dump: the robot record's main fields and the
+    sounds started this frame."""
+    r = m.read
+    rect = struct.unpack(">4h", r(-0xd16, 8))
+    src = struct.unpack(">4h", r(-0xd0e, 8))
+    return (f"{frame} lv {m.g16(-0xc7c)} st {m.g16(-0xd26)}.{m.g16(-0xd24)} rect {rect[0]},{rect[1]},{rect[2]},{rect[3]}"
+            f" src {src[0]},{src[1]},{src[2]},{src[3]} face {m.g8(-0xd29)} plat {m.g16(-0xd28)}"
+            f" v {m.g16(-0xd20)} hp {m.g16(-0xd00)} lives {m.g16(-0xd04)} shots {m.g16(-0xca6)}"
+            f" P {m.g8(-0xc9e)}:{','.join(str(v) for v in struct.unpack('>4h', r(-0xc94, 8)))}"
+            + "".join(f" M{i} {','.join(str(v) for v in struct.unpack('>4h', r(-0xb00 + 36 * i + 2, 8)))}"
+                      for i in range(1, 6) if m.g8(-0xb00 + 36 * i))
+            + "".join(f" E{i}k{m.g16(-0xa5a + 50 * i + 4)} {m.g16(-0xa5a + 50 * i + 8)}/{m.g16(-0xa5a + 50 * i + 12)}"
+                      f" {','.join(str(v) for v in struct.unpack('>4h', r(-0xa5a + 50 * i + 14, 8)))}"
+                      for i in range(1, 8) if m.g8(-0xa5a + 50 * i))
+            + (" snd " + ",".join(str(i) for _, i in sounds) if sounds else ""))
+
+
+KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "space": 0x31}
+
+
+def run(m, inp, frames, script, out):
+    """script: {frame: input} with input a "+"-list of key names ("d",
+    "d+space"), "click" (mouse button down), "mouse=x,y" (window
+    coordinates), "-" for nothing; it holds until the next entry. Writes
+    one dump line per frame to out (a list)."""
+    for f in range(frames):
+        if f in script:
+            names = [n for n in script[f].split("+") if n not in ("-", "")]
+            inp.button = "click" in names
+            for n in names:
+                if n.startswith("mouse="):
+                    x, y = n[6:].split(",")
+                    inp.mouse = (int(x), int(y))
+            inp.keys = {KEYCODES[k] for k in names if k in KEYCODES}
+        n = len(SOUNDS)
+        step(m, inp)
+        out.append(dump(m, f, SOUNDS[n:]))
+
+
+def parse_script(text):
+    """"45:d 50:- 60:space" -> {45: "d", 50: "-", 60: "space"}"""
+    return {int(k): v for k, v in (t.split(":", 1) for t in text.split())}
+
+
 def robot(m):
     return (m.g16(-0xd26), m.g16(-0xd24), struct.unpack(">4h", m.read(-0xd16, 8)), m.g16(-0xd00))
 
 
-if __name__ == "__main__":
+def main():
+    """emu_frame.py LEVEL FRAMES "SCRIPT" [teleporter platform]"""
+    level, frames, script = int(sys.argv[1]), int(sys.argv[2]), parse_script(sys.argv[3])
+    tp = (int(sys.argv[4]), int(sys.argv[5])) if len(sys.argv) > 5 else (1, 1)
+    m, inp = setup()
+    m.a5 = __import__("machine").A5
+    if level == 0:
+        new_game(m)
+    else:
+        start_level(m, level, *tp)
+    out = []
+    run(m, inp, frames, script, out)
+    print("\n".join(out))
+
+
+if __name__ == "__main__" and len(sys.argv) > 3:
+    main()
+elif __name__ == "__main__":
     frames = int(sys.argv[1]) if len(sys.argv) > 1 else 60
     m, inp = setup()
     m.a5 = __import__("machine").A5

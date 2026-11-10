@@ -161,23 +161,34 @@ frame, the deltas mirrored when it faces left. `re/tools/robot_anim.py`
 lists all states and steps (`re/work/diff/robot_states.txt`, 180 of the
 198 steps; the rest have computed arguments).
 
-Seen in the frame runner (level 1):
-- **state 1, appear**: 43 frames, the rect grows 1 px a frame from the
-  platform up to 44 px; sound 398 "Beat" (priority 12);
-- **state 0** stand (36 sub-states of idle frames), 13 another idle
-  state;
-- **state 5, roll** right: 4 px a frame, frames 6-7-8 repeating, sound
-  428 "Thrust"; releasing the key: state 6 (stop, 5 frames);
-- **state 10, fall**: speed v from 10, each frame down by
-  `trunc(gravity · 4 · v) - 6` (gravity `-0x59e` = 0.2: 2, 2, 3, 4, 5,
-  6, 6, 7, ...), v + 1; seg2:0x391a checks landing; below the window
-  (top > portRect.bottom 364) sub-state 3: **energy -7 a frame** (sound
-  413 "Aya") until ≤ 0, then a life is lost (seg2:0x141e) and the robot
-  appears again at the arrival teleporter;
-- **state 7, jump**: up 6, 5, 4, 3, 2, 2, 1, 0 px and down the same way
-  (23 px high, 15 frames), sound 426 "Jump";
-- state 30 disintegrate (death when energy ≤ 0: seg2:0x4cc4, sound 410
-  "Die"); 40/41 duck; 21-23, 26 ladder; 45, 50 teleporting (to check).
+Seen in the frame runner (scenarios in `re/tools/scenarios.txt`):
+
+| State | What | Seen |
+|---|---|---|
+| 0 | stand (36 idle frames) | |
+| 1 | appear: 43 frames, the rect grows 1 px a frame out of the platform to 44 px; sound 398 "Beat" (priority 12) | New Game, after a teleport, after a lost life |
+| 3 / 4 | turn to face left / right (6 frames), then roll | |
+| 5 | roll: 4 px a frame, frames 6-7-8 repeating, sound 428 "Thrust" | |
+| 6 | stop rolling (about 5 frames) | |
+| 7 | jump standing: up 6, 5, 4, 3, 2, 2, 1, 0 px and down the same (23 px, 15 frames), sound 426 "Jump" | |
+| 10 | fall: speed v from 10, down `trunc(gravity · 4 · v) - 6` a frame (gravity `-0x59e` 0.2: 2, 2, 3, 4, 5, 6, 6, 7 ...), v + 1; seg2:0x391a lands; below the window (top > portRect.bottom 364): sub-state 3, **energy -7 a frame** (sound 413 "Aya") until ≤ 0, then a life is lost (seg2:0x141e) | rolling off a platform |
+| 11 | running jump: jump while rolling with the roll past its 4th frame (seg2:0x4220; earlier the jump is kept in `-0x54d`); about 12 frames, 40 px far | onto the lift in level 2 |
+| 13 | idle (after standing a frame) | |
+| 12 / 14 | throw (from 0 / from 13): 5 frames, sound 427 "FireRock", a 4x4 projectile towards the mouse (record `-0xc9e` flag, rect `-0xc94`), projectiles - 1 | |
+| 20 / 22 / 21 | to the ladder going up (x snaps to the ladder), climb up (18-frame cycle, about 0.9 px a frame), hang | `w` at a ladder |
+| 26 / 24 | step off at the top, turn away from the ladder | |
+| 25 / 23 | to the ladder going down, climb down | `s` at a ladder top |
+| 30 | disintegrate (energy ≤ 0: seg2:0x4cc4, sound 410 "Die"), 21 frames, then a life is lost | |
+| 40 / 41 | duck | |
+| 50 / 55 | teleport: 14 frames, then 49 frames dissolving (the rect shrinks to nothing), then the next level is built and state 1 | `q` under a dome |
+
+Hazards seen: the mine (enemy kind 9, 12 x 5) takes half the energy
+(-57) and plays 400 "Pow"; spikes (kind 8) set the energy to 0 when they
+are up - their counter (+8) runs 20..59 down (rect top 217) and 300..
+337 coming up and going down (top 201 = fully up); the timing comes
+from the builder's arguments (+6, +10). A rolling robot passed spikes
+that were down. The lift (moving platform) moves 1 px a frame; the robot
+standing on it moves with it.
 
 ### The frame runner (`re/tools/emu_frame.py`)
 
@@ -194,7 +205,15 @@ calls are recorded). Presentation routines are skipped (fades
 seg2:0x280/0x2cc, menus 0x310/0x274, title 0x3f0, menu bar region
 0x202, pattern 0x11c6). The play window and the offscreen are GrafPorts
 with portRect (0, 0, 364, 512) - the code reads the window's bottom.
-Not done yet: a dump format and comparing against a port.
+`dump()` writes one line a frame: level, state.sub-state, robot rect,
+source rect, facing, platform, `-0xd20`, energy, lives, projectiles, the
+projectile (flag and rect), every moving platform's rect (M), every
+enemy's kind, counter, flag and rect (E), the sounds started.
+`re/tools/run_scenarios.py` runs `re/tools/scenarios.txt` (level, frames,
+an optional placement of the robot, a key/mouse script) and writes
+`re/work/diff/scenarios/NAME.txt` - reproducible (Random from seed 1),
+the reference for the port's frame tests. `re/tools/dump_changes.py`
+shows only the state changes of a dump.
 
 ## Resources (947)
 
