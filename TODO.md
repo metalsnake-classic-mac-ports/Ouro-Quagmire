@@ -10,10 +10,17 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Try Option+S and Option+G in play (speed, gravity?)
 - [ ] Measure a frame in the emulator (a memory read of `-0x5b4` and the
       frame rate) - needs a peek command or a debug build
+- [ ] Help: why only page 180 showed (151 and 181 are help pages too); the
+      monitor's short clicks were sometimes not taken (the movie skip works
+      with a short click by hand)
+- [ ] The 16-colour-palette sprites (135, 139, 142, 146, 154) on screen: which
+      standard colours QuickDraw picks (only the yellow is seen: index 5)
+- [ ] PICT 133's region gap (row 9, columns 0-27): visible in play?
 
 ## Reverse engineering
-- [ ] 1-bit mask PICTs (BitsRect) to PNG; look at 129, 130, 151, 181, 182, 184, 190
-- [ ] `ppat` and `clut` 128 to PNG / palette
+- [ ] Where each sprite sheet is cut into frames (source rects in the code), and
+      which `ppat` each level uses
+- [ ] `cicn` 128-132: decode and find their use
 - [ ] Seed Ghidra with routine starts from `link a6` (seg2 shows only 8 functions)
 - [ ] Name the routines of the main loop (seg2:0x14f0, 0x4cc4, 0x79a4; seg3:0x948,
       0xd38, 0x40ba, 0xbbe, 0xcdc, 0xc28, 0xede, 0x106c, 0x6b8; seg5:0x5e7a)

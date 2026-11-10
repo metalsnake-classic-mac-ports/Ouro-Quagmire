@@ -140,26 +140,105 @@ The game has **no level resources**: levels are built by code (see
 
 ### Pictures
 
-All PICT v2 (0x0011 0x02FF). Sprites come in **pairs**: an 8-bit picture
-(odd id from 129 on ... mostly) followed by its 1-bit mask of the same
-frame (`ouro-tools/re/pict.py` decodes only the 8-bit ones; the masks
-need a 1-bit BitsRect decoder - to do). Drawing uses `CopyMask` (A817,
-35 calls, 24 of them in seg2).
+All PICT v2 (0x0011 0x02FF) except 152, 184 and 190 (PICT v1). Every
+picture is one bitmap opcode (183: four PackBitsRect bands); most are
+PackBitsRgn (0x99) with a **mask region**, so `DrawPicture` draws only
+inside that region. `ouro-tools/re/pict.py` (`render`) walks the
+opcodes and draws them as QuickDraw does, region included. Depths: 8 bit
+(the colour sprites and screens), 4 bit (135, 139), 1 bit (the masks,
+152; v1 BitMaps 152/184/190, BitsRgn 0x91 in 136, 153, 155, 159, 163,
+167).
 
-| PICT | Size | What |
-|---|---|---|
-| 128 | 512x364 | title screen (Infini-D, Trevor Powell) |
-| 129, 130 | 512x52, 191x52 | (to look at) |
-| 137 / 138 | 397x138 | the player robot, all frames / mask |
-| 141 | 510x247 | the keys dialog: LEFT, RIGHT, UP, DOWN/DUCK, JUMP, SPECIAL on a keyboard picture; mouse up/down aims, click throws |
-| 151 | 512x364 | screen (to look at) |
-| 164 / 165 | 352x153 | story characters (kidnappers, Dr. Quagmire, "The Secretary is Mr. Z!", "Home Sweet Home") |
-| 180 | 512x364 | story / introduction text |
-| 181, 182 | 512x364 | screens (to look at) |
-| 183 "Logo", 185 | 498x342, 308x384 | logo, robot with title |
-| 184 "Logo", 190 "Logo" | 99x73 | not 8-bit (to decode) |
+The 8-bit pictures carry the standard palette (`clut` 128) except 142,
+146, 154; those and the 4-bit ones (135, 139) use colours of the Mac's
+**16-colour system palette** that are not in the 256-colour one:
+(252,243,5) yellow, (255,100,2) orange, (221,8,6) red, (2,171,234)
+cyan, (0,0,212) blue, (144,113,58) and (86,44,5) brown, (192,192,192)
+and (128,128,128) grey. Drawn on the 8-bit screen, QuickDraw replaces
+them through its inverse table. Seen: the yellow arrow of 142 in the
+keys dialog is index 5 (255,255,0), the nearest standard colour. The
+nearest colours for the rest would be 23 (255,102,0), 216 (221,0,0),
+192 (0,153,255), 211 (0,0,204), 94 (153,102,51), 137 (102,51,0),
+247 (187,187,187), 249 (136,136,136) - not seen yet (the inverse
+table works with 4 bits per channel and may pick another one). The
+pack should hold these sprites in the screen colours.
+
+**Sprites and masks**: sprite N has its 1-bit mask in N + 1, except
+131 = mask of 132 and 150 = mask of 130 (checked by size and cover: no
+colour pixel outside its mask, except 137 (6 pixels), 130 (4), 172 (1),
+174 (12) - `CopyMask` does not draw those). White pixels inside a mask
+are drawn white (opaque). Drawing uses `CopyMask` (A817, 35 calls, 24 of
+them in seg2).
+
+**A region that cuts a sprite row**: PICT 133's region leaves out row 9,
+columns 0-27 (the region's lines 9 and 10 invert that span and back),
+and some pixels of the domes at the right; drawn without the region the
+row would show. Whether the game's sheet has that gap (and it shows in
+play) is to check in the emulator.
+
+| PICT | Size | Depth | What |
+|---|---|---|---|
+| 128 | 512x364 | 8 | title screen (Infini-D, Trevor Powell) |
+| 129 | 512x52 | 8 | the status bar: frame, password box, energy arrow and heart, "SCORE:" |
+| 130 / 150 | 191x52 | 8 / 1 | the credits sign on its cart, robot frames pulling it (title screen) |
+| 132 / 131 | 57x64 | 8 / 1 | small items: door/panel, robot head, sparks, a dome |
+| 133 / 134 | 118x32 | 8 / 1 | level set: platforms (red/green/yellow), pipes, poles, bottles, domes |
+| 135 / 136 "Eyeball Mask" | 21x240 | 4 / 1 | eyeballs (frames), blue eyes, a spark |
+| 137 / 138 | 397x138 | 8 / 1 | the player robot, all frames |
+| 139 / 140 | 112x57 | 4 / 1 | rocket launcher (two), fiery explosions |
+| 141 | 510x247 | 8 | the keys dialog: LEFT, RIGHT, UP, DOWN/DUCK, JUMP, SPECIAL on a keyboard picture; mouse up/down aims, click throws |
+| 142 / 143 | 120x55 | 8 / 1 | buttons OK, Cancel, Save Settings, check boxes, the arrow cursor (keys dialog) |
+| 144 / 145 | 63x162 | 8 / 1 | a red dragon/bird creature, 6 frames |
+| 146 / 147 | 69x46 | 8 / 1 | bars/cages (?), 6 frames |
+| 148 / 149 | 66x108 | 8 / 1 | the witch on a broom, "POW!" |
+| 151 | 512x364 | 8 | help page: teleporters ("stand underneath and press the special key"), items, the scoreboard (password e.g. "greendog", lower case; healthometer; bot cards = lives; projectiles, at most 10) |
+| 152 / 153 | 37x19 | 1 / 1 | small black-and-white sprites (bats?) |
+| 154 / 155 | 33x19 | 8 / 1 | bats |
+| 156 / 157 | 118x32 | 8 / 1 | level set: wooden platforms, vines |
+| 158 / 159 | 25x107 | 8 / 1 | spikes / flames (frames) |
+| 160 / 161 | 97x47 | 8 / 1 | "BOOM!" |
+| 162 / 163 | 17x27 | 8 / 1 | a small striped object (spring?) |
+| 164 / 165 | 352x153 | 8 / 1 | story characters (kidnappers, Dr. Quagmire, "The Secretary is Mr. Z!", "Home Sweet Home") |
+| 166 / 167 | 31x32 | 8 / 1 | a bomb / mine |
+| 168 / 169 | 94x65 | 8 / 1 | a red-headed robot enemy, frames |
+| 170 / 171, 172 / 173, 174 / 175 | 118x32 | 8 / 1 | more level sets (platforms, poles, bottles) |
+| 176 / 177 | 101x16 | 8 / 1 | a ramp and arrow/spike strips |
+| 178 / 179 | 89x53 | 8 / 1 | a man with a gun / guard (frames) |
+| 180 | 512x364 | 8 | help page 1: the story and the game |
+| 181 | 512x364 | 8 | help page: "Hints & Tips" (trap doors, 10 000 points = extra life, one projectile at a time, bottles ...) |
+| 182 | 512x364 | 8 | "About The Author": photo of Tony Small, special thanks (Andrew Welch, Trevor Powell, Jason Pareti, John Calhoun, Dave Mark, Katherine Tompkins; testers), "Many of the digitized sounds are courtesy of Sound Library 2000" |
+| 183 "Logo" | 498x342 | 8 | logo (four bands) |
+| 184 "Logo" = 190 "Logo" | 99x73 | 1 | a scribbled signature/logo (identical resources) |
+| 185 | 308x384 | 8 | the robot with the title (shown first at start) |
+
+Help in the emulator showed only page 1 (180) and a click went back to
+the title; 151 and 181 are help pages too - when they are shown is to
+find in the code.
 
 The play screen is **512x364** (title and full-screen pictures).
+
+### Patterns (`ppat`)
+
+`ouro-tools/re/ppat.py` decodes them: PixPat type 1 (full colour), an
+unpacked PixMap tile and its own colour table; the 1-bit fallback
+pattern is 50 % grey (`aa55...`) in all. All colours lie in the standard
+palette (so they are drawn without change on the 8-bit screen). All
+tile seamlessly.
+
+| ppat | Tile | Depth / colours | Look |
+|---|---|---|---|
+| 130 | 128x128 | 8 / 47 | pale turquoise streaks |
+| 134 | 128x128 | 8 / 102 | blue-pink worm texture |
+| 139 | 128x128 | 8 / 28 | red lava rock |
+| 140 | 64x64 | 8 / 19 | orange-yellow flames |
+| 196 "Vines" | 128x128 | 8 / 33 | green vines on black |
+| 200 "Lamark" | 128x128 | 8 / 58 | dark brown-gold rubble |
+| 201 | 128x128 | 8 / 56 | turquoise streaks (level 1) |
+| 202 "White" | 128x128 | 4 / 8 | white-grey marble |
+
+**Level 1 uses ppat 201**, tiled from the top left corner of the play
+area (screenshot with the gamma undone: 282 of 348 samples equal, the
+rest are sprites and the name box).
 
 ## The code
 
@@ -265,9 +344,21 @@ in Unicorn with stubs, as S.C.Out's level loader).
   (`re/work/`, gitignored): resources, PNGs, disassembly, Ghidra C.
 - `re/tools/make_emu_disk.sh`: game disk and Basilisk II settings
   (see "Running the original").
+- `re/tools/make_emu_package.sh`: `re/work/dist/Quagmire-Basilisk/` and
+  the zip in the VirtualBuddy share (`~/Desktop/VirtualBuddyShared/Shared/
+  Quagmire`, `SHARE=` to change; the prefs set `mag_rate 2` for Retina
+  screens): Basilisk II + Quagmire to copy to another Mac (Apple Silicon, macOS 15+;
+  no Homebrew): the ouro build with SDL2 compat, SDL3, mpfr and gmp next
+  to it (`@executable_path` / `@loader_path`, signed ad hoc), ROM, a
+  copy of the System 7.5 disk with Quagmire in Startup Items, the game
+  disk, `Quagmire starten.command` (writes the prefs with the folder's
+  paths) and `LIESMICH.txt`. Tested from the unpacked zip: all four
+  libraries load from the folder, the game starts after booting. ROM and
+  system are Apple's: for the user's own Macs only.
 - Shared tools in `../ouro-tools/re` (for this game: AppleDouble input
   for `unpack_app.py`, more trap names in `disasm.py`, JDK choice in
-  `ghidra/decompile_all.sh`).
+  `ghidra/decompile_all.sh`, an opcode walker for all PICTs in
+  `pict.py`, `ppat.py`).
 - Ghidra finds few functions in seg2 (8): it is seeded only from the jump
   table; seeding from `link a6` would help (to do).
 

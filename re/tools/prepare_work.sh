@@ -9,7 +9,7 @@
 #   re/work/.venv/     Python with capstone and unicorn
 #   re/work/app/       unpack_app.py layout: rsrc/, code/, resources.txt;
 #                      code_patched/ and decomp/ (Ghidra C per segment)
-#   re/work/png/       every 8-bit PICT as PNG
+#   re/work/png/       every PICT (PICT_n.png) and ppat tile (ppat_n.png) as PNG
 #   re/work/dis/       disassembly of each segment (seg1.s ... seg5.s) and
 #                      the MacsBug names (syms.txt)
 # Needs: unar (brew), python3, Ghidra (brew) with a Homebrew JDK.
@@ -28,7 +28,10 @@ cp "$W/orig/x/Quagmire.rsrc" "$W/orig/Quagmire.rsrc"
 PY="$W/.venv/bin/python -I"
 $PY "$T/re/unpack_app.py" "$W/orig/Quagmire.rsrc" "$W/app"
 for f in "$W"/app/rsrc/PICT_*.bin; do
-    $PY "$T/re/pict.py" "$f" "$W/png/$(basename "$f" .bin).png" >/dev/null 2>&1 || true
+    $PY "$T/re/pict.py" "$f" "$W/png/$(basename "$f" .bin).png" >/dev/null
+done
+for f in "$W"/app/rsrc/ppat_*.bin; do
+    $PY "$T/re/ppat.py" "$f" "$W/png/$(basename "$f" .bin).png" >/dev/null
 done
 for f in "$W"/app/code/seg*.bin; do
     n=$(basename "$f" .bin | sed 's/seg0*//')
