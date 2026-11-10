@@ -32,9 +32,13 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] When the level is built again (death, password) and what `-0x856` means
       then (items are not placed when level = `-0x856`)
 - [ ] Object/enemy kinds and their update routines; the player's physics (singles)
-- [ ] Input: `GetKeys` in seg2:0x2c76 and seg5:0x653e, the key settings and where
-      "Save Settings" stores them
-- [ ] Passwords: how they are made and checked (seg2 "PASSWORD:")
+- [ ] The robot states one by one (actions seg2:0x4056 ... 0x42ba, landing 0x391a,
+      ladders, teleporting 45/50, ducking, throwing); a running jump
+- [ ] The projectile (seg3:0x106c, record around `-0xc9e`), enemies (seg3:0x40ba and
+      its per-kind routines), items, moving platforms (seg3:0xd38/0xcdc)
+- [ ] Frame runner: a dump per frame (robot, objects, sounds) for the differential
+      tests; random scenarios (keys, levels)
+- [ ] Password check and display (seg1:0x6fba ff., seg2:0xfea)
 - [ ] Story sequences (seg4) and when they play
 - [ ] The `LSP ` 2000 resource; who reads it
 - [ ] Confirm THINK Pascal (runtime routine shapes) and note its calling convention

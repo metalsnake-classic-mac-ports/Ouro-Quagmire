@@ -105,6 +105,96 @@ What the first run showed:
   0x1baa): most likely **gravity**.
 - Keys are read from the `GetKeys` map at `-0x53c(a5)` (16 bytes; key k
   = bit k mod 8 of byte k / 8).
+- **Option+T** (0x11, seg5:0x65d6): energy 114, lives 3, projectiles 10,
+  sound 414; **Option+.** (0x2e, 0x6552; at most every 25 ticks): the
+  moving platforms' field +0x22 of all five set to `rand(2)`, or all
+  cleared if the first is set (to read: speed/direction?). All of these
+  set `-0xd9e` ("cheated"; seg2:0x49c8 then plays no movies after levels
+  10-40 and only checks for level 50).
+
+### Input in play (seg5:0x645a)
+
+- While playing, every frame: `GetKeys` into `-0x53c`; then for every key
+  code 0..127 that is down (held keys act every frame, no edges, no
+  auto-repeat): seg5:0x619e turns the code into a character by a fixed
+  **US layout** table (0 → `a`, 1 → `s`, 2 → `d` ...; code 10, the ISO
+  key left of 1, also gives `v`), and each of the six bindings equal to
+  it calls its action on the robot record: left `-0xeb4` → seg2:0x4056,
+  right `-0xeb2` → 0x40ec, down `-0xeb0` → 0x4182, up `-0xeae` →
+  0x3fcc, jump `-0xeac` → 0x4220, special `-0xeaa` → 0x42ba. Keys are
+  visited in code order, so with D (2) and Space (49) down together
+  right acts first (seen in the frame runner: no jump then). In state
+  13 the key is kept in `-0x108` for later and the state becomes 15.
+  The previous map is copied to `-0x54c`.
+- The mouse button (`Button`) while playing calls seg2:0x4916 (throw:
+  `-0xca6` = projectiles left > 0 → state 12, then 14) unless one is
+  in flight (`-0xc9e`, `-0xc82` ≤ 7).
+- Events (`GetNextEvent`, or `WaitNextEvent` when the trap exists) only
+  when not playing: menu keys, update events.
+
+### "Quagmire Prefs" (seg1:0x510e reads, 0x4fbe writes defaults)
+
+A text file of numbers (THINK Pascal `read`/`write`): 36 (a check: any
+other value and the file is written anew with defaults), the six key
+bindings as character codes (left, right, down, up, jump, special;
+defaults `a d s w` space `q`), 15 random numbers (ignored), **9 × 7
+password letters** into `-0xf00 + 8 k` (k 0..8; one password per 5
+levels: Password Continue calls seg2:0x1354(level 5, 10, ..., 45,
+teleporter 2)), then 108 more random numbers as padding. The defaults
+draw every password letter with seg1:0x4cfa = `a` + rand(12) - 1, i.e.
+**`a`..`l`, generated at random when the file is first written**: each
+copy of the game has its own passwords (the help page's "greendog" is
+only an example). The port keeps them the same way: made once,
+stored with the settings.
+
+### The robot (record `-0xd30`, seg2:0x79a4 → 0x4d2a)
+
+State `-0xd26`, sub-state `-0xd24` (frame counter), rect `-0xd16`
+(top, left, bottom, right; the robot is 44 high), source rect in the
+robot sheet PICT 137 `-0xd0e`, facing `-0xd29` (1 = right), energy
+`-0xd00` (114 full), lives `-0xd04`, projectiles `-0xca6` (10), fall
+speed `-0xd20`, platform `-0xd28`. seg2:0x4d2a switches over the state
+(0..55, seg2:0x7816) and in most states over the sub-state; an
+animation step is seg2:0x7a10(next sub-state, source rect, deltas for
+left, top, right, bottom): the robot's motion is scripted frame by
+frame, the deltas mirrored when it faces left. `re/tools/robot_anim.py`
+lists all states and steps (`re/work/diff/robot_states.txt`, 180 of the
+198 steps; the rest have computed arguments).
+
+Seen in the frame runner (level 1):
+- **state 1, appear**: 43 frames, the rect grows 1 px a frame from the
+  platform up to 44 px; sound 398 "Beat" (priority 12);
+- **state 0** stand (36 sub-states of idle frames), 13 another idle
+  state;
+- **state 5, roll** right: 4 px a frame, frames 6-7-8 repeating, sound
+  428 "Thrust"; releasing the key: state 6 (stop, 5 frames);
+- **state 10, fall**: speed v from 10, each frame down by
+  `trunc(gravity · 4 · v) - 6` (gravity `-0x59e` = 0.2: 2, 2, 3, 4, 5,
+  6, 6, 7, ...), v + 1; seg2:0x391a checks landing; below the window
+  (top > portRect.bottom 364) sub-state 3: **energy -7 a frame** (sound
+  413 "Aya") until ≤ 0, then a life is lost (seg2:0x141e) and the robot
+  appears again at the arrival teleporter;
+- **state 7, jump**: up 6, 5, 4, 3, 2, 2, 1, 0 px and down the same way
+  (23 px high, 15 frames), sound 426 "Jump";
+- state 30 disintegrate (death when energy ≤ 0: seg2:0x4cc4, sound 410
+  "Die"); 40/41 duck; 21-23, 26 ladder; 45, 50 teleporting (to check).
+
+### The frame runner (`re/tools/emu_frame.py`)
+
+The original's game logic in Unicorn, one main-loop pass per call:
+seg5:0x645a (input), seg2:0x14f0(true), seg3:0x948, the 13 → 15 rule,
+seg2:0x4cc4, seg2:0x79a4(robot), then seg3:0xd38, 0x40ba(level),
+0xbbe(robot), 0xcdc, 0xc28, 0xede, 0x106c, 0x6b8, seg5:0x5e7a - the
+order of seg5:0x6b80. New Game is seg2:0x13ba (a hidden teleporter into
+level 1, teleporter 1, platform 1). `re/tools/toolbox.py` stands in for
+the Toolbox: rect arithmetic, SANE (with the rounding direction and the
+inexact flag), NumToString, `GetKeys`/`Button`/`GetMouse`/`TickCount`
+from a script; drawing and sound only pop their arguments (PlaySound
+calls are recorded). Presentation routines are skipped (fades
+seg2:0x280/0x2cc, menus 0x310/0x274, title 0x3f0, menu bar region
+0x202, pattern 0x11c6). The play window and the offscreen are GrafPorts
+with portRect (0, 0, 364, 512) - the code reads the window's bottom.
+Not done yet: a dump format and comparing against a port.
 
 ## Resources (947)
 
@@ -269,9 +359,17 @@ rest are sprites and the name box).
   f32`. CODE 1 (runtime) uses more (comparisons, conversions to long and
   int: 0x1000, 0x100A, 0x2002, 0x2006, 0x280E, 0x2810, 0x17/0x19/0x1B
   environment calls).
-- Random: seg1:0x530e (jump table 68) = `abs(Random) mod n` (Toolbox
-  `Random`, via the runtime's longint mod at seg1:0xeac); called from
-  seg1, seg3 (12x) and seg5.
+- **TRUNC and ROUND** (THINK Pascal runtime): seg1:0x1a8 (jump table 15)
+  and seg1:0x1ac take a pointer to an extended and return a longint:
+  FPROCENTRY, FSETENV(0x6000 = round toward zero), FX2L; ROUND then
+  tests the inexact exception (FTESTXCP 4) and, if set, converts
+  `±(|x| + 0.5)` again: halves round away from zero. seg1:0x4b9c (a
+  single by value → integer) is a truncation too: the fall speed below
+  only matches with it. `0x100A` FCPX compares (extended vs single) into
+  the condition codes (less: N, C; equal: Z; unordered: V).
+- **Random**: seg1:0x530e(n) (jump table 68) = `abs(Random) · n div
+  32768 + 1`, i.e. **1..n** (long multiply seg1:0xeac, long divide
+  seg1:0xe82); called from seg1, seg3 (12x) and seg5.
 
 ### Segment roles (first look, from traps and strings)
 
@@ -365,7 +463,7 @@ sprite 152, 7 bats 154, 8 spikes 158, 9 "BOOM!" 160, 10 striped thing
 |---|---|---|---|
 | 0x496e platform | `-0xc8a` + 18 i | 10 | i, x1 (+2), x2 (+4), y (+6), type (byte +1), +8, +10, +12; +0 = 1 (in use), +14..16 cleared |
 | 0x4ea2 teleporter | `-0x8dc` + 18 i | 3 | i, x, platform (+8), dest level (+2), arrival teleporter there (+4), its platform (+6); +1 = 1; rect +10 = (plat.y - 70, x, plat.y - 52, x + 27) |
-| 0x4c28 enemy / hazard | `-0xa5a` + 50 i | 7 | i, kind (+4), +6, +10, x, platform, flag (byte +1), chance; placed only if `Random(100) <= chance` (seg1:0x530e = abs(Random) mod n); +0 = +2 = 1, +8 = 1 (kind 2: +8 = +10); rect +14 from a size table per kind, relative to the platform (`seg5:0x4bb8`: x .. x + w, plat.y + dy .. + h); copied to +22; pointers `-0x628 + 4 kind` → `-0xd70 + 4 i`, `-0x5f0 + 4 kind` → `-0xd54 + 4 i` (sprite data per kind?) |
+| 0x4c28 enemy / hazard | `-0xa5a` + 50 i | 7 | i, kind (+4), +6, +10, x, platform, flag (byte +1), chance; placed only if `rand(100) <= chance` (seg1:0x530e: 1..100); +0 = +2 = 1, +8 = 1 (kind 2: +8 = +10); rect +14 from a size table per kind, relative to the platform (`seg5:0x4bb8`: x .. x + w, plat.y + dy .. + h); copied to +22; pointers `-0x628 + 4 kind` → `-0xd70 + 4 i`, `-0x5f0 + 4 kind` → `-0xd54 + 4 i` (sprite data per kind?) |
 | 0x4ac0 item | `-0xbd0` + 12 i | 6 | i, kind (+2), x, platform; rect +4 relative to the platform (seg5:0x4a50); +0 = 1 only if level ≠ `-0x856` (always during the build: `-0x856` then holds the set PICT id); drawn from the set sheet (seg2:0x82e) |
 | 0x49ca moving platform | `-0xb00` + 36 i | 5 | i, position (+0x20), from (+0x1a), to (+0x1c), fixed coordinate (+0x1e), speed? (+0x22), horizontal (byte +1); seg2:0x53e gives it a 31x6 rect at +0xa and +2: vertical (+1 = 0): left = +0x1e, top = +0x20; horizontal: left = +0x20, top = +0x1e. Level 2: vertical at x 450 between y 75 and 220 (the two platforms); level 35: horizontal at y 240, x 220-340. Drawn each frame, not by seg2:0x5f2 |
 | 0x4a14 wall | `-0xb84` + 8 i | 10 | i, y1 (+2), y2 (+4), x (+6), type (byte +1); drawn like a platform standing up, 4 kinds of pieces (seg2:0xd3e...0xf0c). Level 35 "A-Wall": a vine wall at x 310, y 20-180 |
