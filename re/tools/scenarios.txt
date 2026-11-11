@@ -1,6 +1,8 @@
 # Scenarios for the frame runner (re/tools/run_scenarios.py).
 # name | level (0 = New Game) | frames | place (after 45 frames: x,bottom,platform[,frames instead of 45] or -) | script
-# script: frame:input, input = "+"-list of keys a s d w q space, click, mouse=x,y, or "-"
+# script: frame:input, input = "+"-list of keys a s d w q space, click, mouse=x,y, or "-";
+#   e<i>.<p6|sub|p10|p12|top|left>=<value> sets an enemy field once (top, left: the rect
+#   moved there, the old rect with it) - for states play rarely gives
 start_idle      | 0 | 200 | -           | -
 aim_bands_l1    | 0 | 645 | -           | 0:mouse=200,-23 20:mouse=200,-22 40:mouse=200,5 60:mouse=200,6 80:mouse=200,33 100:mouse=200,34 120:mouse=200,61 140:mouse=200,62 160:mouse=200,89 180:mouse=200,90 200:mouse=200,117 220:mouse=200,118 240:mouse=200,145 260:mouse=200,146 280:mouse=200,173 300:mouse=200,174 320:mouse=200,201 340:mouse=200,202 360:mouse=200,229 380:mouse=200,230 400:mouse=200,257 420:mouse=200,258 440:mouse=200,285 460:mouse=200,286 480:mouse=200,313 500:mouse=200,314 520:mouse=200,341 540:mouse=200,342 560:mouse=200,369 580:mouse=200,370 600:mouse=200,397 620:mouse=200,398
 aim_l1          | 0 | 120 | -           | 0:mouse=200,300 50:mouse=200,20 90:mouse=200,150
@@ -100,3 +102,8 @@ mine_arm_b_l2   | 2 | 60 | 258,220,1  | 0:mouse=300,180
 mine_edge_c_l30 | 30 | 70 | 148,100,1  | 0:d+mouse=300,285 4:mouse=300,285 30:click+mouse=300,285 32:mouse=300,285
 mine_edge_d_l30 | 30 | 70 | 147,100,1  | 0:d+mouse=300,285 4:mouse=300,285 30:click+mouse=300,285 32:mouse=300,285
 mine_detonate_l2 | 2 | 80 | 404,220,1 | 0:a+mouse=300,180 4:mouse=300,180 30:click+mouse=300,180 32:mouse=300,180 49:click+mouse=300,180 51:mouse=300,180
+bat_throw_l34   | 34 | 450 | 360,270,2  | 0:a+mouse=300,180 4:mouse=300,180 100:click+mouse=300,180 102:mouse=300,180 125:click+mouse=300,180 127:mouse=300,180 150:click+mouse=300,180 152:mouse=300,180 175:click+mouse=300,180 177:mouse=300,180 200:click+mouse=300,180 202:mouse=300,180 225:click+mouse=300,180 227:mouse=300,180 250:click+mouse=300,180 252:mouse=300,180 275:click+mouse=300,180 277:mouse=300,180 300:click+mouse=300,180 302:mouse=300,180 325:click+mouse=300,180 327:mouse=300,180 350:click+mouse=300,180 352:mouse=300,180 375:click+mouse=300,180 377:mouse=300,180
+bat_hit_twice_l34 | 34 | 60 | - | 0:e1.p6=500+e1.sub=500
+bat_gone_l34    | 34 | 40 | - | 0:e1.p6=500+e1.sub=28+e1.top=188
+bat_hit_hanging_l34 | 34 | 60 | - | 0:e1.sub=500
+bat_level_l34   | 34 | 70 | 360,270,2 | 0:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 6:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 12:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 18:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 24:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 30:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 36:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 42:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 48:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 54:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300

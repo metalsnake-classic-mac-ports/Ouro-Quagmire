@@ -70,6 +70,16 @@ port does (kept / fixed / option) and why.
   wall draws the robot 2 px inside it until sub-state 6 pushes it back
   (wall_restart_l13). Port: kept.
 
+- **A falling bat hit again pays every frame** (seg3:0x2eec, 0xede): a
+  hit bat falls with +6 = 500; seg3:0xede does not leave falling bats out,
+  so a second projectile sets its sub-state to 500 again, and the bat's
+  routine then adds 1500 points, sets the sub-state to +6 (500) - and
+  next frame sees 500 again: 1500 points every frame until the bat has
+  fallen out of the window (about 50 000 from the ceiling, with an extra
+  life at 10 000). Seen in the Unicorn run (bat_hit_twice_l34, the state
+  set by the script). Probably not meant. Port: kept; a fix (no hits on
+  falling bats, or +6 kept apart from the sub-state) would change how
+  the game plays - to decide.
 - **Spikes reset by a projectile hit that never comes** (seg3:0x1530):
   the spikes' routine turns sub-state 500 (what seg3:0xede sets for an
   enemy hit by a projectile) into 1, but seg3:0xede leaves spikes out, so

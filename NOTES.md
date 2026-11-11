@@ -419,6 +419,21 @@ the rolling frames) - not for the mine's blast.
   bottom - 4): large: energy 0; small: energy div 2 once (the flag).
   511: source and rect empty (a point at the top left); 512: inactive.
   A projectile also sets it off (seg3:0xede → 500).
+- **Bat (7, seg3:0x2eec).** Every frame first rand(200) = 25: sound 411
+  priority 1 (a chirp). 500 (hit): score + 1500, sub-state = +6 (the
+  sub-state before), +6 = 500 (falling). 1: source (26, 5, 33, 14), +38
+  cleared, 2 (hanging); at 2, rand(130) = 50 drops it (10); hanging and
+  hit: 10 and +6 = 0 - it only flies off. +6 = 500: 25-27 fold the wings
+  (to 28), the rect 6 px down a frame, gone when its top passes the
+  window's bottom + 10 (364 + 10); it still hurts. Then by sub-state:
+  10-13 drop from the ceiling (to 20), 20-25 flap (25 → 20). +6 = sub-
+  state (unless 500). At 20 (as just set): for each axis rand(8) (into
+  +10): 1-4 one px towards the robot (its top + 20, its left + 5 against
+  the bat's top, left + 7), 5-6 away, 7-8 not; the check is done from
+  both sides, the second with the moved rect. The speed (+38 top = dy,
+  left = dx) is the rect minus the old rect (this frame's move); the
+  other frames it moves by that speed. Touching the robot's full rect:
+  energy - 1 a frame (not in states 1, 50, 55).
 - **seg3:0xede**, with a projectile in flight and not exploding (kind <
   1000): every active enemy (all seven, so one throw can hit several)
   whose rect meets the projectile's (kind 7: 4 px larger) - sub-state
@@ -1029,9 +1044,7 @@ Rust workspace (see README). What is ported and tested:
   product never falls below an integer), the energy clamp without its
   -100 exception (never written), landing with `old bottom ≤ top` (the
   robot then stood there and only leaves it through an open trap door,
-  which blocks the landing). Survived, not reached yet: the extra lives
-  at 10 000 / 20 000 and the four-lives limit (the score does not change
-  without items and enemies), the riding feet rect ± 1, the horizontal
+  which blocks the landing). Survived, not reached yet: the riding feet rect ± 1, the horizontal
   mover's turn (level 4's mover never hits its end exactly: 29 px at 2
   a frame). The other walk_* scenarios meet enemies first.
   Walls (level 13: rolling and a running jump into both walls, a roll
@@ -1055,6 +1068,21 @@ Rust workspace (see README). What is ported and tested:
   (seg3:0xc28 copies it anyway). Not reached: the exceptions for states
   1 and 50 (a hazard going off while the robot appears or enters a
   dome).
+  Bats (watch, walk and take scenarios of levels 6, 9, 34; throws at
+  them; states set by the script: a falling bat hit again, a hanging one
+  hit, a falling one at top 374, one level with the robot at its turn),
+  caught: the chirp and its priority, the 1500 points, the sub-state
+  after a hit, the hanging source, the drop chance, the hanging hit's
+  sub-state, the fall, the end below the window (+ 9, `<=`), the wing
+  and drop frames, moving away, the robot's top + 20 and left + 5, both
+  `>=` checks, the speed, moving at 20, the touch (- 2, the narrowed
+  rect). Survived, equivalent: the hanging hit's +6 = 0 (overwritten in
+  the same frame), the second vertical check's `<=` (after the first
+  moved the bat, equality only remains with no step), `p6 < 500` as
+  `< 499`. The double hit also reached the extra life at 10 000 and the
+  limit of four lives: caught there the 20 000 test, the limit of 4 and
+  the extra life's sound priority; 10 000 → 10 001 survives (the score
+  passes 10 000 by 1500 steps; exactly 10 000 needs two items of kind 8).
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

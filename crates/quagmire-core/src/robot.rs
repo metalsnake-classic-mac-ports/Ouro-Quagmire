@@ -15,7 +15,7 @@ use crate::game::{Game, aim_group};
 use crate::rect::Rect;
 
 /// The play window's bottom (its portRect, seg2:0x31f8).
-const WINDOW_BOTTOM: i16 = 364;
+pub(crate) const WINDOW_BOTTOM: i16 = 364;
 const STAND: [i16; 4] = [78, 49, 90, 93];
 
 impl Game {

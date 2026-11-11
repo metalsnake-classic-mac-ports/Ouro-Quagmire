@@ -148,8 +148,11 @@ KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "s
 def run(m, inp, frames, script, out):
     """script: {frame: input} with input a "+"-list of key names ("d",
     "d+space"), "click" (mouse button down), "mouse=x,y" (window
-    coordinates), "-" for nothing; it holds until the next entry. Writes
-    one dump line per frame to out (a list)."""
+    coordinates), "-" for nothing; it holds until the next entry; and
+    "e<i>.<field>=<value>" sets an enemy's field once (p6, sub, p10, p12:
+    +6, +8, +10, +12; top, left: the rect and the old rect moved, the rect to it) to reach states
+    play rarely gives. Writes one dump
+    line per frame to out (a list)."""
     for f in range(frames):
         if f in script:
             names = [n for n in script[f].split("+") if n not in ("-", "")]
@@ -158,6 +161,20 @@ def run(m, inp, frames, script, out):
                 if n.startswith("mouse="):
                     x, y = n[6:].split(",")
                     inp.mouse = (int(x), int(y))
+                elif n.startswith("e") and "." in n:
+                    i, rest = n[1:].split(".", 1)
+                    field, v = rest.split("=")
+                    b = -0xa5a + 50 * int(i)
+                    if field in ("top", "left"):
+                        # the rect and the old rect moved by the same
+                        t, l, bo, r = struct.unpack(">4h", m.read(b + 14, 8))
+                        d = int(v) - (t if field == "top" else l)
+                        for o in (14, 22):
+                            t, l, bo, r = struct.unpack(">4h", m.read(b + o, 8))
+                            t, bo, l, r = (t + d, bo + d, l, r) if field == "top" else (t, bo, l + d, r + d)
+                            m.write(b + o, struct.pack(">4h", t, l, bo, r))
+                    else:
+                        m.g16(b + {"p6": 6, "sub": 8, "p10": 10, "p12": 12}[field], int(v))
             inp.keys = {KEYCODES[k] for k in names if k in KEYCODES}
         n = len(SOUNDS)
         step(m, inp)

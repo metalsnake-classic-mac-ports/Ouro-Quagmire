@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 2] = [8, 9];
+pub const PORTED_KINDS: [i16; 3] = [7, 8, 9];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -22,10 +22,11 @@ impl Game {
                 continue;
             }
             match e.kind {
+                7 => self.bat(i),
                 8 => self.spikes(i),
                 9 => self.mine(i),
                 // 1 seg3:0x38de, 2 0x1f42, 3 0x2118, 4 0x245e, 5 0x2bea,
-                // 6 0x3484, 7 0x2eec, 10 seg1:0x6c14, 11 0x6842,
+                // 6 0x3484, 10 seg1:0x6c14, 11 0x6842,
                 // 12 0x622c, 13 0x5d32, 14 0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
@@ -165,6 +166,117 @@ impl Game {
             e.active = false;
         }
         e.sub += 1;
+    }
+
+    /// Kind 7, a bat (seg3:0x2eec): hangs (sub-state 2) until rand(130) =
+    /// 50, drops (10-13), then flaps (20-25); at 20 it picks a new speed,
+    /// each axis 1 px towards the robot (4 in 8), away (2 in 8) or not.
+    /// +6 holds the sub-state before (500: hit, falling), +38 the speed
+    /// (top: dy, left: dx). Touching the robot: energy - 1 a frame.
+    fn bat(&mut self, i: usize) {
+        if self.rng.rand(200) == 25 {
+            self.sound(411, 1);
+        }
+        let e = &mut self.level.enemies[i];
+        if e.sub == 500 {
+            // hit (seg3:0xede): back to the sub-state before, falling
+            self.robot.score += 1500;
+            e.sub = e.p6;
+            e.p6 = 500;
+        }
+        if e.sub == 1 {
+            e.source = Rect::set(26, 5, 33, 14);
+            e.zone = Rect::default();
+            e.sub = 2;
+        }
+        if e.sub == 2 && self.rng.rand(130) == 50 {
+            self.level.enemies[i].sub = 10;
+        }
+        let e = &mut self.level.enemies[i];
+        if e.sub == 2 && e.p6 == 500 {
+            // hit while hanging: it only flies off
+            e.sub = 10;
+            e.p6 = 0;
+        }
+        if self.level.enemies[i].p6 == 500 {
+            match self.level.enemies[i].sub {
+                25 => self.enemy_anim(i, 26, [16, 0, 29, 5], [1, 0, -1, 1]),
+                26 => self.enemy_anim(i, 27, [16, 6, 25, 11], [2, 0, -2, 0]),
+                27 => self.enemy_anim(i, 28, [16, 11, 25, 17], [0, 0, 0, 1]),
+                _ => {}
+            }
+            let e = &mut self.level.enemies[i];
+            e.rect.top += 6;
+            e.rect.bottom += 6;
+            if crate::robot::WINDOW_BOTTOM + 10 < e.rect.top {
+                e.active = false;
+            }
+        }
+        match self.level.enemies[i].sub {
+            10 => self.enemy_anim(i, 11, [16, 11, 25, 17], [-1, 4, 1, 1]),
+            11 => self.enemy_anim(i, 12, [16, 6, 25, 11], [0, 2, 0, 1]),
+            12 => self.enemy_anim(i, 13, [16, 0, 29, 5], [-2, 2, 2, 2]),
+            13 => self.enemy_anim(i, 20, [0, 0, 15, 4], [-1, 3, 1, 2]),
+            20 => self.enemy_anim(i, 21, [0, 5, 15, 9], [0; 4]),
+            21 => self.enemy_anim(i, 22, [0, 10, 15, 14], [0; 4]),
+            22 => self.enemy_anim(i, 23, [0, 15, 15, 19], [0; 4]),
+            23 => self.enemy_anim(i, 24, [0, 10, 15, 14], [0; 4]),
+            24 => self.enemy_anim(i, 25, [0, 5, 15, 9], [0; 4]),
+            25 => self.enemy_anim(i, 20, [0, 0, 15, 4], [0; 4]),
+            _ => {}
+        }
+        let e = &mut self.level.enemies[i];
+        if e.p6 < 500 {
+            e.p6 = e.sub;
+        }
+        if e.sub == 20 && e.p6 < 500 {
+            // towards the robot: 1-4, away: 5-6, still: 7-8
+            let toward = |r: i16| match r {
+                1..=4 => 1,
+                5 | 6 => -1,
+                _ => 0,
+            };
+            let r = self.rng.rand(8);
+            let e = &mut self.level.enemies[i];
+            e.p10 = r;
+            let y = self.robot.rect.top + 20;
+            if y >= e.rect.top {
+                e.rect.top += toward(r);
+                e.rect.bottom += toward(r);
+            }
+            if y <= e.rect.top {
+                e.rect.top -= toward(r);
+                e.rect.bottom -= toward(r);
+            }
+            let r = self.rng.rand(8);
+            let e = &mut self.level.enemies[i];
+            e.p10 = r;
+            let x = self.robot.rect.left + 5;
+            if x >= e.rect.left + 7 {
+                e.rect.left += toward(r);
+                e.rect.right += toward(r);
+            }
+            if x <= e.rect.left + 7 {
+                e.rect.left -= toward(r);
+                e.rect.right -= toward(r);
+            }
+            e.zone.left = e.rect.left - e.old_rect.left;
+            e.zone.top = e.rect.top - e.old_rect.top;
+        }
+        let e = &mut self.level.enemies[i];
+        if e.p6 < 500 && e.sub != 20 {
+            let (dx, dy) = (e.zone.left, e.zone.top);
+            e.rect.left += dx;
+            e.rect.top += dy;
+            e.rect.right += dx;
+            e.rect.bottom += dy;
+        }
+        let hit = sect(self.robot.rect, self.level.enemies[i].rect);
+        let r = self.level.enemies[i].rect;
+        self.scratch = if hit { crate::game::intersection(self.robot.rect, r) } else { Rect::default() };
+        if hit && self.vulnerable() {
+            self.robot.energy -= 1;
+        }
     }
 
     /// seg3:0xc28: the enemies shown into the sprite queue (drawing); their

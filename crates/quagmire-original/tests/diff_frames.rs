@@ -26,7 +26,7 @@ fn key(name: &str) -> Option<usize> {
 /// Sounds only the enemies play (NOTES.md, "Sounds").
 const ENEMY_SOUNDS: [i16; 13] = [400, 401, 402, 403, 404, 406, 407, 411, 419, 420, 421, 422, 423];
 
-fn apply(script: &str, input: &mut Input) {
+fn apply(script: &str, input: &mut Input, game: &mut Game) {
     let names: Vec<&str> = script.split('+').filter(|n| *n != "-" && !n.is_empty()).collect();
     input.button = names.contains(&"click");
     input.keymap = [0; 16];
@@ -34,6 +34,33 @@ fn apply(script: &str, input: &mut Input) {
         if let Some(m) = n.strip_prefix("mouse=") {
             let (x, y) = m.split_once(',').unwrap();
             input.mouse = (x.parse().unwrap(), y.parse().unwrap());
+        } else if let Some((i, rest)) = n.strip_prefix('e').and_then(|r| r.split_once('.')) {
+            // "e<i>.<field>=<value>": an enemy's field set once (top, left:
+            // the rect moved there, the old rect with it)
+            let (field, v) = rest.split_once('=').unwrap();
+            let e = &mut game.level.enemies[i.parse::<usize>().unwrap()];
+            let v: i16 = v.parse().unwrap();
+            match field {
+                "p6" => e.p6 = v,
+                "sub" => e.sub = v,
+                "p10" => e.p10 = v,
+                "p12" => e.p12 = v,
+                "top" => {
+                    let d = v - e.rect.top;
+                    for r in [&mut e.rect, &mut e.old_rect] {
+                        r.top += d;
+                        r.bottom += d;
+                    }
+                }
+                "left" => {
+                    let d = v - e.rect.left;
+                    for r in [&mut e.rect, &mut e.old_rect] {
+                        r.left += d;
+                        r.right += d;
+                    }
+                }
+                _ => panic!("field {field}"),
+            }
         } else if let Some(k) = key(n) {
             input.keymap[k >> 3] |= 1 << (k & 7);
         }
@@ -120,7 +147,7 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
     let mut frames = 0;
     for (f, line) in text.lines().skip(1).take(limit).enumerate() {
         if let Some(s) = script.get(&f) {
-            apply(s, &mut input);
+            apply(s, &mut input, &mut game);
         }
         game.frame(&input);
         if let Some(u) = game.unported.take() {
@@ -183,10 +210,13 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
                 )
             })
             .collect();
-        assert_eq!(mine, theirs, "{name} frame {f}: enemies");
-        let mut mine: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
-        // while kinds not ported are about, the enemies' sounds are left out
+        // kinds not ported draw random numbers too: while one is about, the
+        // others' random choices (and sounds) cannot be compared
         let others = game.level.enemies[1..=7].iter().any(|e| e.active && !PORTED_KINDS.contains(&e.kind));
+        if !others {
+            assert_eq!(mine, theirs, "{name} frame {f}: enemies");
+        }
+        let mut mine: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
         let sounds: Vec<(i16, i16)> = if allowed.contains(&"enemies") && others {
             mine.retain(|(id, _)| !ENEMY_SOUNDS.contains(id));
             sounds.into_iter().filter(|(id, _)| !ENEMY_SOUNDS.contains(id)).collect()
@@ -463,6 +493,24 @@ fn survey() {
             Ok(Some((k, why))) => println!("{name}: {k}/{total} {}", why.unwrap_or_default()),
             Ok(None) => {}
             Err(e) => println!("{name}: DIFF {}", e.downcast_ref::<String>().map(|s| s.lines().next().unwrap_or("").to_string()).unwrap_or_default()),
+        }
+    }
+}
+
+#[test]
+fn bats() {
+    // level 6: a bat drops and flies about the robot standing still;
+    // level 9: walking among four (they touch the robot, which falls off
+    // the screen); level 34: projectiles at the bats coming near (a hit:
+    // 1500 points, the bat falls off the screen); a falling bat hit again
+    // (set by the script): 1500 points every frame until it is gone - an
+    // extra life at 10 000, none at 20 000 (four lives at most); a hanging
+    // bat hit (it flies off), a falling bat's top reaching 374 (gone below
+    // 364 + 10), a bat put level with the robot's top + 20 at its turn
+    for (name, frames) in [("watch_k7_l6", 400), ("walk_a_l9", 300), ("walk_d_l9", 300), ("take_k4_l9", 60), ("bat_throw_l34", 450), ("bat_hit_twice_l34", 60), ("bat_hit_hanging_l34", 60), ("bat_gone_l34", 40), ("bat_level_l34", 70)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
         }
     }
 }
