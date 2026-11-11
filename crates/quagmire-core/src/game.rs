@@ -483,9 +483,7 @@ impl Game {
     /// seg2:0x79a4
     fn robot_frame(&mut self) {
         self.robot_states();
-        if self.level.walls[1..=10].iter().any(|w| w.active) {
-            self.unported("walls (seg2:0x78c2)");
-        }
+        self.walls();
         let r = &self.robot;
         let hurt = r.energy < r.energy_shown && r.state != 45 && !(r.state == 10 && r.sub == 3);
         if hurt && self.playing {
@@ -493,6 +491,33 @@ impl Game {
         }
         if self.robot.state == 0 {
             self.robot.rect.right = self.robot.rect.left + 12;
+        }
+    }
+
+    /// seg2:0x78c2: a wall (8 px wide for the robot, any kind) pushes the
+    /// robot out by the way it faces (facing right: to the wall's left
+    /// edge) - not in a roll's first frames (state 5 up to sub-state 5).
+    /// The SectRect's result (`-0xe7e`) is read by nobody.
+    fn walls(&mut self) {
+        if !self.playing || self.robot.mode == 5 {
+            return;
+        }
+        for i in 1..=10 {
+            let w = self.level.walls[i];
+            if !w.active {
+                continue;
+            }
+            self.scratch = Rect::set(w.x, w.y1, w.x + 8, w.y2);
+            let wall = self.scratch;
+            if !crate::input::sect(self.robot.rect, wall) {
+                continue;
+            }
+            if self.robot.state != 5 || self.robot.sub > 5 {
+                let r = &mut self.robot.rect;
+                let d = if self.robot.facing_right { wall.left - r.right } else { wall.right - r.left };
+                r.left += d;
+                r.right += d;
+            }
         }
     }
 

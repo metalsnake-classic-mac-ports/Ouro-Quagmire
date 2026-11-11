@@ -59,6 +59,17 @@ port does (kept / fixed / option) and why.
   (a debug cheat, marks the game "cheated": no movies after levels
   10-40). Port: kept, as a cheat.
 
+- **Walls push by facing, not by side** (seg2:0x78c2): a robot
+  overlapping a wall is moved to the wall's left edge when it faces
+  right and to its right edge when it faces left - whichever side it is
+  on. Moving, the robot always faces where it goes, so it is stopped
+  correctly; one overlapping a wall while facing away (not seen) would
+  be put through it. Port: kept.
+- **A roll starts 2 px into a wall**: the push-out skips the first
+  frames of a roll (state 5, sub-state ≤ 5), so a roll started at a
+  wall draws the robot 2 px inside it until sub-state 6 pushes it back
+  (wall_restart_l13). Port: kept.
+
 ## Oddities (seen)
 
 - **A white line on the right end of red platforms.** PICT 133 (the

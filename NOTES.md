@@ -304,6 +304,22 @@ thrown is n = projectiles left.
   window (left > 512, right < 0, top > 364, bottom < 0) it is gone.
   Hitting enemies is not in this routine.
 
+### Walls (seg2:0x78c2)
+
+Wall table `-0xb84` + 8 i (i 1..10): active, kind (byte +1), y1, y2, x.
+seg2:0x78c2 runs after the state machine (seg2:0x79a4), only while
+playing and not in mode 5: per active wall, the rect (y1, x, y2, x + 8)
+into the scratch rect `-0xe86`; if the robot's rect meets it (SectRect's
+result into `-0xe7e`, read by nobody) and the robot is not in the first
+frames of a roll (state 5 with sub-state ≤ 5), the robot is pushed out
+horizontally by the side it faces: facing right its right edge goes to
+the wall's left, facing left its left edge to the wall's right - so a
+robot facing away from a wall it overlaps would jump through it (not
+seen: the robot turns in place). Every kind stops the robot; only for
+projectiles does kind 0 not count (seg3:0x106c, 6 px wide there). A
+roll started at a wall goes 2 px into it for its first frames (sub-state
+≤ 5) and is pushed back at sub-state 6.
+
 ### Ladders (seg2:0x3b4c, 0x3d58, 0x4bba)
 
 Ladder table `-0xb34` + 8 i (i 1..10): active, from (the upper platform),
@@ -979,6 +995,12 @@ Rust workspace (see README). What is ported and tested:
   without items and enemies), the riding feet rect ± 1, the horizontal
   mover's turn (level 4's mover never hits its end exactly: 29 px at 2
   a frame). The other walk_* scenarios meet enemies first.
+  Walls (level 13: rolling and a running jump into both walls, a roll
+  started at a wall; level 23: projectiles), caught: the 8 px width, both
+  push-outs (± 1), the state-5 exception and its sub-state bound (> 4,
+  > 6), mode 5, no walls at all; projectiles: kind 0 ignored, the 6 px
+  width (5 and 7, with a throw whose left edge reaches the wall's right
+  edge exactly and one short of it), no walls.
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up
@@ -997,7 +1019,7 @@ Rust workspace (see README). What is ported and tested:
   and 5 px, only with no projectiles), the idle cycle's wrap (sub-state
   36 → 1; a porting slip found by throw_all: with projectiles left the
   robot never idles). Survived, not reached: hitting itself (t > 10;
-  no throw came back), walls of kind 0 (no walls in levels 1 and 2), the
+  no throw came back), the
   exit at bottom < 0 exactly, a click at kind 1000 exactly, the slot's
   flag (not in the dump; nothing reads it yet).
   Not yet compared: enemies, items, the sprite queue.

@@ -33,7 +33,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       then (items are not placed when level = `-0x856`)
 - [ ] Object/enemy kinds and their update routines; the player's physics (singles)
 - [ ] Robot states not yet seen: 15-17, 40/41 duck, 45 (teleport arrival?), 46; the
-      landing rules (seg2:0x391a), walls, being hit by enemies; read the state code for
+      landing rules (seg2:0x391a), being hit by enemies; read the state code for
       the exact numbers behind the seen ones
 - [ ] The projectile (seg3:0x106c, record around `-0xc9e`), enemies (seg3:0x40ba and
       its per-kind routines), items, moving platforms (seg3:0xd38/0xcdc)
@@ -51,14 +51,13 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
-- [ ] Core frame, next: walls (seg2:0x78c2), the
-      Option keys, the enemies one kind at a time (seg3:0x40ba, 0xede), the sprite
+- [ ] Core frame, next: the Option keys, the enemies one kind at a time (seg3:0x40ba, 0xede), the sprite
       queue - each against a scenario dump
 - [ ] Tests still to reach: an extra life at 10 000 / 20 000 and the four-lives limit
       (needs scoring), riding a mover's feet rect, a horizontal mover hitting its end
       exactly; the walk_* scenarios of levels 9-20 once enemies are ported; up at a
       ladder's top with no projectiles (the snap without a ladder found); a projectile
-      hitting the robot itself, or walls (levels with walls, after seg2:0x78c2)
+      hitting the robot itself
 - [ ] Projectiles: which sheet the pictures (0,0,4,4) ... and the burst (28,46 ...)
       come from (seg3:0x12f2 CopyMask from `-0xd94`)
 - [ ] Scenario dumps from other levels than via New Game (start_level) in diff_frames
