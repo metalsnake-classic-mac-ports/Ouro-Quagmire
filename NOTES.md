@@ -446,6 +446,17 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Red dragon (3, seg3:0x2118).** +6 ≥ 500 (hit; seg3:0xede sets +6,
+  not the sub-state, for kind 3): at 500 score + 100; + 1 a frame; past
+  570 back to 1 - frozen and harmless meanwhile (a hit while frozen
+  starts it again, with another 100). Else the robot's narrowed rect (no
+  arm) meeting it: energy - 2 a frame. 1-9: a step, the rect 1 px a
+  frame the way the flag +1 says (1 right, 0 left), sources (0, 27 / 54
+  / 81 / 108 / 135 / 108 / 81 / 54 / 27, 31, + 27); at 9 +12 + 1: if not
+  +10, 2, else -16 and +12 = 1. -16 .. 0 a pause: -16, -8 (0, 0, 31, 27),
+  -14, -6 (0, 27, 31, 54), the others only count (source left 0, right
+  31); 0: (0, 0, 31, 27), the flag turned, 1. Facing left (flag ≠ 1)
+  the source is 32 px further right.
 - **Red robot (12, seg1:0x622c).** First, at 21 or 31 (its shot): the
   robot's rect 4 px narrower at the sides and the top meeting it empties
   the energy. 581: sub-state = +12. 1-4 walk left ((57 / 38 / 19 / 0, 0,
@@ -1207,6 +1218,11 @@ Rust workspace (see README). What is ported and tested:
   the difference), |dy| = dx, a slope beyond 4 (the clamp), the right
   exit at 512 exactly, a real projectile hit (the robot was always shot
   first; the stun was set by the script).
+  Dragons (levels 2-4 walking, turning, touching; level 3: shot many
+  times, and once until it thaws), caught: the points, the frozen time
+  and the way back, the harm, the pause frames, the steps' pictures,
+  the turn, the step count and its reset, the pause source, the
+  mirroring.
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

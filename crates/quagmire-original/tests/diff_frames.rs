@@ -600,3 +600,16 @@ fn red_robots() {
         }
     }
 }
+
+#[test]
+fn dragons() {
+    // levels 2-4: red dragons walking, turning, touching the robot (-2 a
+    // frame); level 3: projectiles at one (100 points, frozen 70 frames;
+    // one hit only: it thaws)
+    for (name, frames) in [("watch_k3_l3", 400), ("walk_a_l4", 300), ("walk_d_l4", 300), ("ladder_tap_l4", 80), ("dragon_throw_l3", 300), ("dragon_thaw_l3", 300)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}

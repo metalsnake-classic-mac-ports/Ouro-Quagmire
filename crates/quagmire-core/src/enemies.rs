@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 8] = [2, 4, 7, 8, 9, 10, 11, 12];
+pub const PORTED_KINDS: [i16; 9] = [2, 3, 4, 7, 8, 9, 10, 11, 12];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -23,6 +23,7 @@ impl Game {
             }
             match e.kind {
                 2 => self.launcher(i),
+                3 => self.dragon(i),
                 4 => self.barrier(i),
                 7 => self.bat(i),
                 8 => self.spikes(i),
@@ -30,7 +31,7 @@ impl Game {
                 10 => self.piston(i),
                 11 => self.bomb(i),
                 12 => self.red_robot(i),
-                // 1 seg3:0x38de, 3 0x2118, 5 0x2bea,
+                // 1 seg3:0x38de, 5 0x2bea,
                 // 6 0x3484, 13 seg1:0x5d32, 14 seg1:0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
@@ -761,6 +762,65 @@ impl Game {
         }
         let e = &mut self.level.enemies[i];
         e.p6 = e.sub;
+    }
+
+    /// Kind 3, a red dragon (seg3:0x2118): walks 1 px a frame the way the
+    /// flag +1 says (set: right) in 9-frame steps (1-9), +12 counting
+    /// them; after +10 steps it pauses (-16 .. 0) and turns. Touching it:
+    /// energy - 2 a frame. Hit (+6 = 500): 100 points, frozen and harmless
+    /// for 70 frames. Facing left its pictures are 32 px further right.
+    fn dragon(&mut self, i: usize) {
+        let e = &mut self.level.enemies[i];
+        if e.p6 >= 500 {
+            if e.p6 == 500 {
+                self.robot.score += 100;
+            }
+            e.p6 += 1;
+            if e.p6 > 570 {
+                e.p6 = 1;
+            }
+            return;
+        }
+        if sect(self.robot_body(), self.level.enemies[i].rect) && self.vulnerable() {
+            self.robot.energy -= 2;
+        }
+        let d = if self.level.enemies[i].flag != 0 { 1 } else { -1 };
+        const WALK: [(i16, i16); 9] = [(27, 54), (54, 81), (81, 108), (108, 135), (135, 162), (108, 135), (81, 108), (54, 81), (27, 54)];
+        let s = self.level.enemies[i].sub;
+        match s {
+            -16 | -8 => self.enemy_anim(i, s + 1, [0, 0, 31, 27], [0; 4]),
+            -14 | -6 => self.enemy_anim(i, s + 1, [0, 27, 31, 54], [0; 4]),
+            0 => {
+                self.enemy_anim(i, 1, [0, 0, 31, 27], [0; 4]);
+                let e = &mut self.level.enemies[i];
+                e.flag = if e.flag != 0 { 0 } else { 1 };
+            }
+            1..=9 => {
+                let (t, b) = WALK[(s - 1) as usize];
+                self.enemy_anim(i, s + 1, [0, t, 31, b], [d, 0, d, 0]);
+                if s == 9 {
+                    let e = &mut self.level.enemies[i];
+                    e.p12 += 1;
+                    if e.p12 != e.p10 {
+                        e.sub = 2;
+                    } else {
+                        e.sub = -16;
+                        e.p12 = 1;
+                    }
+                }
+            }
+            _ => {
+                let e = &mut self.level.enemies[i];
+                e.sub += 1;
+                e.source.left = 0;
+                e.source.right = 31;
+            }
+        }
+        let e = &mut self.level.enemies[i];
+        if e.flag != 1 {
+            e.source.left += 32;
+            e.source.right += 32;
+        }
     }
 
     /// seg3:0xc28: the enemies shown into the sprite queue (drawing); their
