@@ -50,14 +50,11 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       core's state; the piston's rod pieces stamped into / erased from the
       offscreen; the bomb launcher and its fuse; the slicer's base, the red
       robot's picture while its shot flies, the crawlers' holes
-- [ ] Decide: the falling bat that pays 1500 points every frame when hit
-      again (BUGS.md) - keep, or an option, the sprite queue - each against a scenario dump
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -
       not reached by a scenario yet
-- [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its end
-      exactly; up at a
-      ladder's top with no projectiles (the snap without a ladder found); a projectile
-      hitting the robot itself
+- [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its
+      end exactly; up at a ladder's top with no projectiles (the snap without a ladder
+      found); a projectile hitting the robot itself
 - [ ] Frontend: draw `Game::sprites` over the level picture (not over the status
       bar band 292..344); map the sheets to the pack: which PICT `-0xd74`/`-0xd7c`
       (robot), `-0xd84` (movers), `-0xd90` (projectile and burst) and per enemy
