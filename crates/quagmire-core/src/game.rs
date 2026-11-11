@@ -141,6 +141,9 @@ pub struct Game {
     pub projectile_w82: i16,
     /// Sounds started this frame.
     pub sounds: Vec<Sound>,
+    /// No lives left (seg2:0x141e): the frontend waits for the sounds,
+    /// plays 416 and goes back to the title.
+    pub game_over: bool,
     /// The first part of the original this frame needed that is not ported.
     pub unported: Option<String>,
 }
@@ -175,6 +178,7 @@ impl Game {
             scratch: Rect::default(),
             projectile_w82: 0,
             sounds: Vec::new(),
+            game_over: false,
             unported: None,
         }
     }
@@ -234,7 +238,7 @@ impl Game {
     }
 
     /// seg1:0x57a0: one of the five flags by `mode`.
-    fn mode_flags(&mut self) {
+    pub(crate) fn set_mode_flags(&mut self) {
         let r = &mut self.robot;
         r.mode_flags = [false; 5];
         let flag = match r.mode {
@@ -256,7 +260,7 @@ impl Game {
         self.robot.dying = false;
         self.robot.throwing = false;
         self.robot.mode = 1;
-        self.mode_flags();
+        self.set_mode_flags();
         let r = &mut self.robot;
         r.energy = ENERGY_FULL;
         r.score = 0;
@@ -287,6 +291,7 @@ impl Game {
         // after clearing (seg1:0x55de) - the random numbers are drawn twice
         self.build(dest);
         self.robot.lives = lives;
+        self.status_bar(false);
         self.level.clear();
         self.build(dest);
         crate::draw::still_parts(&mut self.level);
@@ -318,7 +323,7 @@ impl Game {
         r.rect = Rect::set(dome.left + 6, y, dome.left + 18, y);
         r.old_rect = r.rect;
         r.mode = 1;
-        self.mode_flags();
+        self.set_mode_flags();
         self.robot.facing_right = self.robot.rect.right < 250;
     }
 
@@ -331,7 +336,7 @@ impl Game {
         if self.paused || !self.playing {
             return;
         }
-        // seg2:0x14f0(true): the status bar (its rules are not ported yet)
+        self.status_bar(true);
         // seg3:0x948: the sprite queue is cleared (drawing)
         if self.robot.state == 13 && self.robot.dying {
             self.robot.state = 15;
@@ -342,15 +347,89 @@ impl Game {
             // seg3:0xd38 movers, 0x40ba enemies, 0xbbe/0xcdc/0xc28 sprite
             // queue, 0xede enemies against the robot, 0x106c projectile
             // and items, 0x6b8 drawing: not ported yet
-            if self.level.movers[1..=5].iter().any(|m| m.active) {
-                self.unported("movers (seg3:0xd38)");
-            }
+            self.movers();
             if self.level.enemies[1..=7].iter().any(|e| e.active) {
                 self.unported("enemies (seg3:0x40ba, 0xede)");
             }
             self.robot_sprite();
+            // seg3:0xcdc: the movers into the sprite queue; rect = rect2
+            for m in &mut self.level.movers[1..=5] {
+                if m.active {
+                    m.rect = m.rect2;
+                }
+            }
             self.aim(input);
         }
+    }
+
+    /// seg2:0x14f0(sound): the status bar. Its drawing is the frontend's;
+    /// these are the rules inside it (seg2:0x16b8, 0x17c8, 0x1988, 0x15e6).
+    pub(crate) fn status_bar(&mut self, sound: bool) {
+        let r = &mut self.robot;
+        // energy bar: 0..114 (but -100 stays), then shown
+        if r.energy > ENERGY_FULL {
+            r.energy = ENERGY_FULL;
+        }
+        if r.energy < 0 && r.energy != -100 {
+            r.energy = 0;
+        }
+        r.energy_shown = r.energy;
+        // score: an extra life when passing 10 000 and 20 000 only
+        let mut extra = false;
+        if r.score_shown != r.score {
+            if (r.score >= 10_000 && r.score_shown < 10_000) || (r.score >= 20_000 && r.score_shown < 20_000 && r.score_shown != -1) {
+                r.lives += 1;
+                extra = true;
+            }
+            r.score_shown = r.score;
+        }
+        // projectiles
+        r.w8c = r.projectiles;
+        // lives (`-0xd06` shown): at most 4; an odd reset when the shown
+        // value is negative (seg2:0x163e) - seg2:0x1222 restores the lives
+        // around it
+        if r.w2a != r.lives && r.w2a <= r.lives {
+            if r.w2a < 0 && !(r.w2a == -1 && r.lives == 3) {
+                r.w2a = 0;
+                r.lives = 0;
+            }
+            if r.lives > 4 {
+                r.lives = 4;
+                r.w2a = 0;
+            }
+        }
+        r.w2a = r.lives;
+        if extra && sound {
+            self.sound(412, 28);
+        }
+    }
+
+    /// seg2:0x141e: a life lost - the robot appears again at the
+    /// teleporter it last came out of; with no lives left the game is over.
+    pub(crate) fn life_lost(&mut self) {
+        self.robot.lives -= 1;
+        if self.robot.lives == -1 {
+            // waits until the sound channels are quiet, plays 416, fades,
+            // shows the title: the frontend's part
+            self.sound(416, 13);
+            self.playing = false;
+            self.robot.state = 0;
+            self.game_over = true;
+            return;
+        }
+        let r = &mut self.robot;
+        r.projectiles = 10;
+        for i in 1..=10 {
+            r.b[i] = (true, 1);
+        }
+        r.aim = 2;
+        r.sub = 1;
+        r.state = 1;
+        r.energy = ENERGY_FULL;
+        r.dying = false;
+        let t = self.arrival;
+        let p = self.level.teleporters[t as usize].platform;
+        self.place(t, p);
     }
 
     /// seg2:0x4cc4
@@ -405,6 +484,53 @@ impl Game {
             }
             // the rest draws the lights; d7 is left as (d7 mod 11) mod 3
             d7 = (d7 % 11) % 3;
+        }
+    }
+
+    /// seg3:0xd38: the movers move and turn at the ends of their range; the
+    /// robot steps on (mode 4, "platform" = the mover) or off (mode 1).
+    fn movers(&mut self) {
+        for i in 1..=5 {
+            let mut m = self.level.movers[i];
+            if !m.active {
+                continue;
+            }
+            let v = m.speed;
+            if m.horizontal {
+                m.rect2.left += v;
+                m.rect2.right += v;
+                if m.rect2.right >= m.to || m.rect2.left <= m.from {
+                    m.speed = -m.speed;
+                }
+            } else {
+                m.rect2.top += v;
+                m.rect2.bottom += v;
+                if m.rect2.bottom >= m.to || m.rect2.top <= m.from {
+                    m.speed = -m.speed;
+                }
+            }
+            self.level.movers[i] = m;
+            let r = self.robot.rect;
+            let feet = Rect::set(r.left + 3, r.bottom - m.speed - 2, r.right - 3, r.bottom + 2);
+            self.scratch = feet;
+            if crate::input::sect(feet, m.rect2) {
+                self.robot.mode = 4;
+                self.set_mode_flags();
+                self.robot.platform = i as i16;
+                let h = self.robot.rect.bottom - self.robot.rect.top;
+                self.robot.rect.bottom = m.rect2.top;
+                self.robot.rect.top = self.robot.rect.bottom - h;
+            }
+            if self.robot.platform == i as i16 && self.robot.mode_flags[2] {
+                let r = self.robot.rect;
+                let feet = Rect::set(r.left + 2, r.bottom - 5, r.right - 2, r.bottom + 2);
+                let on = crate::input::sect(feet, m.rect2);
+                self.scratch = if on { intersection(feet, m.rect2) } else { Rect::default() };
+                if !on {
+                    self.robot.mode = 1;
+                }
+                self.set_mode_flags();
+            }
         }
     }
 
@@ -463,4 +589,10 @@ pub fn aim_group(aim: i16) -> i16 {
         15..=17 => 5,
         _ => 0,
     }
+}
+
+/// QuickDraw `SectRect`'s result (empty: all 0).
+pub(crate) fn intersection(a: Rect, b: Rect) -> Rect {
+    let r = Rect::new(a.top.max(b.top), a.left.max(b.left), a.bottom.min(b.bottom), a.right.min(b.right));
+    if r.top >= r.bottom || r.left >= r.right { Rect::default() } else { r }
 }

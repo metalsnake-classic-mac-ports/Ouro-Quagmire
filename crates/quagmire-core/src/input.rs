@@ -328,7 +328,7 @@ impl Game {
     /// seg2:0x35fc: the trap doors of platform `p` (x at +8, +10, +12; 0 =
     /// none) under `r`: one not open yet opens (sound 408, its part of the
     /// platform erased) - true if one opened now.
-    fn trap_doors(&mut self, p: i16, r: Rect) -> bool {
+    pub(crate) fn trap_doors(&mut self, p: i16, r: Rect) -> bool {
         let feet = if r.bottom - r.top > 6 { Rect::set(r.left + 2, r.bottom - 8, r.right - 2, r.bottom + 2) } else { r };
         let mut opened = false;
         for k in 0..3 {

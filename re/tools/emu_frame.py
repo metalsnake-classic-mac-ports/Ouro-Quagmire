@@ -123,6 +123,8 @@ def dump(m, frame, sounds):
             + "".join(f" I{i}k{m.g16(-0xbd0 + 12 * i + 2)}" for i in range(1, 7) if m.g8(-0xbd0 + 12 * i))
             + f" P {m.g8(-0xc9e)}:{','.join(str(v) for v in struct.unpack('>4h', r(-0xc94, 8)))}"
             + "".join(f" M{i} {','.join(str(v) for v in struct.unpack('>4h', r(-0xb00 + 36 * i + 2, 8)))}"
+                      f"/{','.join(str(v) for v in struct.unpack('>4h', r(-0xb00 + 36 * i + 10, 8)))}"
+                      f" v{m.g16(-0xb00 + 36 * i + 0x22)}"
                       for i in range(1, 6) if m.g8(-0xb00 + 36 * i))
             + "".join(" " + enemy(m, i) for i in range(1, 8) if m.g8(-0xa5a + 50 * i))
             + (" snd " + ",".join(str(i) for _, i in sounds) if sounds else ""))

@@ -63,6 +63,11 @@ fn run(name: &str, allowed: &[&str]) -> Option<usize> {
 /// With `stop`: compare until the first frame that needs a part not
 /// ported yet (other than `allowed`) and return how far it got and why.
 fn run_to(name: &str, allowed: &[&str], stop: bool) -> Option<(usize, Option<String>)> {
+    run_limited(name, allowed, stop, usize::MAX)
+}
+
+/// As `run_to`, comparing at most `limit` frames.
+fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option<(usize, Option<String>)> {
     let scripts = common::scripts()?;
     let path = common::work_file(&format!("diff/scenarios/{name}.txt"))?;
     let text = std::fs::read_to_string(path).unwrap();
@@ -96,7 +101,7 @@ fn run_to(name: &str, allowed: &[&str], stop: bool) -> Option<(usize, Option<Str
         game.robot.platform = v[2];
     }
     let mut frames = 0;
-    for (f, line) in text.lines().skip(1).enumerate() {
+    for (f, line) in text.lines().skip(1).take(limit).enumerate() {
         if let Some(s) = script.get(&f) {
             apply(s, &mut input);
         }
@@ -109,6 +114,17 @@ fn run_to(name: &str, allowed: &[&str], stop: bool) -> Option<(usize, Option<Str
         }
         let (robot, sounds) = recorded_robot(line);
         assert_eq!(robot_line(&game), robot, "{name} frame {f}");
+        // the movers: " M<i> t,l,b,r/t,l,b,r v<speed>" (rects at +2 and +10)
+        let movers: Vec<String> = line.split(" M").skip(1).map(|m| m.split(" E").next().unwrap().split(" snd").next().unwrap().trim().to_string()).collect();
+        let mine: Vec<String> = (1..=5)
+            .filter(|&i| game.level.movers[i].active)
+            .map(|i| {
+                let m = game.level.movers[i];
+                let (r, q) = (m.rect, m.rect2);
+                format!("{i} {},{},{},{}/{},{},{},{} v{}", r.top, r.left, r.bottom, r.right, q.top, q.left, q.bottom, q.right, m.speed)
+            })
+            .collect();
+        assert_eq!(mine, movers, "{name} frame {f}: movers");
         let mine: Vec<i16> = game.sounds.iter().map(|s| s.id).collect();
         assert_eq!(mine, sounds, "{name} frame {f}: sounds");
         frames += 1;
@@ -153,5 +169,55 @@ fn turning_and_rolling_in_level_2() {
     if let Some((n, why)) = run_to("items_roll_l2", &["enemies", "movers"], true) {
         eprintln!("items_roll_l2: {n} frames equal, then {why:?}");
         assert_eq!(why, None);
+    }
+}
+
+#[test]
+fn running_jump_onto_the_lift() {
+    // level 2: roll right, running jump over the gap onto the lift, ride it
+    if let Some((n, why)) = run_to("running_jump_l2", &["enemies"], true) {
+        eprintln!("running_jump_l2: {n} frames equal, then {why:?}");
+        assert!(n >= 295, "up to the running jump");
+    }
+}
+
+#[test]
+fn hard_landing() {
+    // level 2: off platform 2 (y 75) onto platform 1 (y 220): energy - 2 x 15
+    if let Some((n, why)) = run_to("hard_landing_l2", &["enemies"], true) {
+        eprintln!("hard_landing_l2: {n} frames equal, then {why:?}");
+        assert_eq!(why, None);
+    }
+}
+
+#[test]
+fn trap_door() {
+    // level 31: roll left over platform 1's trap door, fall through - until
+    // the robot meets a mine (enemies are not ported yet)
+    if let Some((n, why)) = run_limited("trapdoor_l31", &["enemies"], true, 105) {
+        eprintln!("trapdoor_l31: {n} frames equal, then {why:?}");
+        assert_eq!((n, why), (105, None));
+    }
+}
+
+#[test]
+fn walking_off() {
+    // level 4: walk left off platform 1 and on. The other walk_* scenarios
+    // meet enemies (not ported yet) and are kept for later.
+    if let Some((n, why)) = run_to("walk_a_l4", &["enemies"], true) {
+        eprintln!("walk_a_l4: {n} frames equal, then {why:?}");
+        assert_eq!((n, why), (300, None));
+    }
+}
+
+#[test]
+fn landing_steps_6_and_7() {
+    // level 1: a standing jump lands with a last step of 6 (no harm); placed
+    // 8 px above the platform, with 7 (energy - 14)
+    for name in ["jump6_l1", "jump7_l1"] {
+        if let Some((n, why)) = run_to(name, &["enemies"], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (60, None));
+        }
     }
 }

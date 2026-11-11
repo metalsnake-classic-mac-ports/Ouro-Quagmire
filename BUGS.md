@@ -35,6 +35,13 @@ port does (kept / fixed / option) and why.
 - **`*` and `+` on the wrong key codes** in seg5:0x619e (0x42 / 0x46
   instead of the keypad's 0x43 / 0x45). Harmless: the keys dialog does
   not offer them. Port: kept.
+- **Lives reset when the shown count is negative** (seg2:0x15e6): if
+  the shown lives `-0xd06` are below 0 (other than -1 with 3 lives),
+  lives and shown lives become 0. Lives are never negative in play, so
+  it does not show. Port: kept.
+- **A dead check for energy -100** (seg2:0x16b8): the energy is not
+  clamped to 0 when it is -100, but nothing ever sets the energy to
+  -100 (only the shown energy). Port: kept.
 - **The arrow keys with Option move the robot** 2 px a step anywhere
   (a debug cheat, marks the game "cheated": no movies after levels
   10-40). Port: kept, as a cheat.

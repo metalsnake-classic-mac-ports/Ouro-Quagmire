@@ -316,11 +316,27 @@ The status bar is drawn every frame (`seg2:0x14f0(true)`, first in the
 frame) and its parts change the game state - the port has to do the
 same at the same point of the frame:
 - seg2:0x16b8 (energy bar): energy above 114 becomes 114 (so item 1
-  never overfills), below 0 becomes 0 (except the value -100);
-- seg2:0x17c8 (score): score `-0xcfa`, shown score `-0xcfe`; when the
-  score passes **10 000 or 20 000** (shown below, score at or above),
-  lives + 1 and sound 412 "Hey" - only these two, no extra life after
-  20 000 (BUGS.md).
+  never overfills), below 0 becomes 0 (except the value -100, which no
+  routine writes into `-0xd00`: only the shown energy `-0xd02` is set to
+  -100, by seg1:0x56f0, so the bar is drawn whole); then shown energy =
+  energy. The robot's hurt sound (seg2:0x79a4) compares the two, so the
+  status bar has to run first in the frame;
+- seg2:0x17c8(sound) (score): score `-0xcfa`, shown score `-0xcfe`; when
+  the score passes **10 000 or 20 000** (shown below, score at or above;
+  for 20 000 also shown ≠ -1), lives + 1 and, if the argument is true,
+  sound 412 "Hey" (priority 28) - only these two, no extra life after
+  20 000 (BUGS.md); then shown = score;
+- seg2:0x1988 (projectiles): shown `-0xca4` follows `-0xca6`, drawing only;
+- seg2:0x1aa8: only `rts`;
+- seg2:0x15e6 (lives): shown `-0xd06` against lives `-0xd04`. Shown
+  above lives: drawing only. Otherwise: shown < 0 (but not shown -1 with
+  3 lives) clears both; lives above 4 become 4 (the bar holds four
+  heads) and shown 0; then the heads are drawn one by one; at the end
+  shown = lives.
+
+seg2:0x1222 (teleporting) calls `seg2:0x14f0(false)` between the two
+level builds, with the lives saved before and restored after it. The
+port: `Game::status_bar` (the rules only; drawing is the frontend's).
 
 ### Aiming (seg5:0x5e7a, every frame)
 
@@ -354,7 +370,8 @@ seg2:0x280/0x2cc, menus 0x310/0x274, title 0x3f0, menu bar region
 with portRect (0, 0, 364, 512) - the code reads the window's bottom.
 `dump()` writes one line a frame: level, state.sub-state, robot rect,
 source rect, facing, platform, `-0xd20`, energy, lives, projectiles, the
-projectile (flag and rect), every moving platform's rect (M), every
+projectile (flag and rect), every moving platform's rects at +2 and
++10 and its speed +0x22 (`M<i> t,l,b,r/t,l,b,r v<speed>`), every
 enemy's kind, counter, flag and rect (E), the sounds started.
 `re/tools/run_scenarios.py` runs `re/tools/scenarios.txt` (level, frames,
 an optional placement of the robot, a key/mouse script) and writes
@@ -802,17 +819,37 @@ Rust workspace (see README). What is ported and tested:
   trace is the random numbers drawn - same probabilities, kept in the
   port for equal random sequences), placing the robot
   (seg1:0x5530), its start values (seg1:0x5736/0x56f0/0x57a0), the
-  death check, the robot's frame (seg2:0x79a4) with states 0, 1, 12,
-  13, 15, 16, 17, the arrival dome's sound (seg3:0x96c) and aiming
-  (seg5:0x5e7a, screen height 480). What is not ported yet sets
-  `Game::unported`. `tests/diff_frames.rs` plays the scenarios'
-  scripts into the port and compares the robot's fields and the sounds
-  every frame: start_idle (200 frames), aim_l1 (120), aim_bands_l1
-  (645: the mouse just above and on every band boundary) - equal.
+  death check, the status bar's rules (seg2:0x14f0), the robot's
+  frame (seg2:0x79a4) with states 0, 1, 3-7, 10-13, 15-17 (standing,
+  appearing, turning, rolling, stopping, jumping, falling, running
+  jump, aiming), landing (seg2:0x391a), trap doors (seg2:0x35fc),
+  losing a life (seg2:0x141e), the movers and riding them (seg3:0xd38),
+  the arrival dome's sound (seg3:0x96c) and aiming (seg5:0x5e7a, screen
+  height 480). What is not ported yet sets `Game::unported`.
+  `tests/diff_frames.rs` plays the scenarios' scripts into the port and
+  compares the robot's fields, the movers and the sounds every frame:
+  start_idle (200 frames), aim_l1 (120), aim_bands_l1 (645: the mouse
+  just above and on every band boundary), roll_fall_l1, items_roll_l2,
+  running_jump_l2 (520, onto the lift and riding it), hard_landing_l2,
+  jump6_l1 / jump7_l1 (landing steps 6 and 7: the damage threshold),
+  walk_a_l4 (300: two falls out of the window, two lives lost),
+  trapdoor_l31 (105 frames, up to a mine) - equal.
   Planted bugs caught: arm delta, appear source, band boundary (only
   with aim_bands_l1), dome sound frame, facing at arrival, the
-  projectile rule. Not yet compared: enemies, the sprite queue, the
-  status bar.
+  projectile rule, fall step rounded instead of truncated, damage factor
+  and threshold (5 and 7; only with jump6/jump7), the vertical mover's
+  turn (`>=` → `>`; only after the dump got the +10 rect), shown energy
+  not set. Survived, equivalent: single rounding of the fall step left
+  out (gravity 0.1, 0.2, 0.6 are all slightly above as singles, so the
+  product never falls below an integer), the energy clamp without its
+  -100 exception (never written), landing with `old bottom ≤ top` (the
+  robot then stood there and only leaves it through an open trap door,
+  which blocks the landing). Survived, not reached yet: the extra lives
+  at 10 000 / 20 000 and the four-lives limit (the score does not change
+  without items and enemies), the riding feet rect ± 1, the horizontal
+  mover's turn (level 4's mover never hits its end exactly: 29 px at 2
+  a frame). The other walk_* scenarios meet enemies first. Not yet
+  compared: enemies, items, the sprite queue.
 - QuickDraw's `randSeed` is `-0xb4(a5)` (`thePort` at `-0x36`, minus
   126); the main program seeds it from the clock (`GetDateTime`).
 - **Frontend** `ouro-quagmire` (crate `quagmire`, SDL3): for now a level

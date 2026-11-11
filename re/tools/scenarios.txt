@@ -12,6 +12,23 @@ teleport_l1     | 1 | 200 | 476,225,2   | 5:q 8:-
 throw_l1        | 1 | 80  | 140,220,3   | 0:mouse=300,150 5:click+mouse=300,150 7:mouse=300,150
 items_roll_l2   | 2  | 140 | 200,75,2    | 2:d 60:-
 items_take_l2   | 2  | 140 | 226,75,2    | 2:q 5:- 30:d 46:- 50:q 53:-
+trapdoor_l31     | 31 | 160 | -           | 50:a 150:-
+hard_landing_l2  | 2  | 120 | 390,75,2    | 2:d 40:-
+jump6_l1         | 1  | 60  | 140,220,3   | 2:space 4:-
+jump7_l1         | 1  | 60  | 140,212,3   | 2:space 4:-
+# walking off to the left / right: falls of other heights, movers
+walk_a_l4       | 4  | 300 | - | 50:a 250:-
+walk_d_l4       | 4  | 300 | - | 50:d 250:-
+walk_a_l9       | 9  | 300 | - | 50:a 250:-
+walk_d_l9       | 9  | 300 | - | 50:d 250:-
+walk_a_l10      | 10 | 300 | - | 50:a 250:-
+walk_d_l10      | 10 | 300 | - | 50:d 250:-
+walk_a_l11      | 11 | 300 | - | 50:a 250:-
+walk_d_l11      | 11 | 300 | - | 50:d 250:-
+walk_a_l13      | 13 | 300 | - | 50:a 250:-
+walk_d_l13      | 13 | 300 | - | 50:d 250:-
+walk_a_l20      | 20 | 300 | - | 50:a 250:-
+walk_d_l20      | 20 | 300 | - | 50:d 250:-
 # enemies, robot standing still (watch)
 watch_k1_l5     | 5  | 400 | - | -
 watch_k2_l8     | 8  | 400 | - | -

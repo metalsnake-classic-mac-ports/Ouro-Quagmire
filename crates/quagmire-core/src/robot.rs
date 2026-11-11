@@ -3,14 +3,268 @@
 //! the source rect in the robot sheet, moves the robot's rect and sets
 //! the next sub-state (seg2:0x7a10, [`Game::anim`]).
 //!
-//! Ported: 0 stand, 1 appear, 12 / 13 aim, 15 (the aim lowered after
-//! dying), 16 / 17 the arm moving down / up. Other states set
+//! Ported: 0 stand, 1 appear, 3 / 4 turn, 5 roll, 6 stop, 7 jump, 10 fall,
+//! 11 running jump, 12 / 13 aim, 15 (the aim lowered), 16 / 17 the arm
+//! moving down / up; landing (seg2:0x391a). Other states set
 //! `Game::unported`.
 
 use crate::game::{Game, aim_group};
 use crate::rect::Rect;
 
+/// The play window's bottom (its portRect, seg2:0x31f8).
+const WINDOW_BOTTOM: i16 = 364;
+const STAND: [i16; 4] = [78, 49, 90, 93];
+
 impl Game {
+    /// The vertical step of jumps and falls: `trunc(single(gravity · 4 ·
+    /// v)) - 6` (SANE in extended, rounded to single, seg1:0x4b9c truncates).
+    fn fall_step(&self) -> i16 {
+        let x = (self.gravity as f64) * 4.0 * (self.robot.v as f64);
+        ((x as f32) as f64).trunc() as i16 - 6
+    }
+
+    /// The part of jumps after a step: speed + 1, the step's height kept in
+    /// `-0x132`, landing; returns (landed, step).
+    fn after_step(&mut self) -> (bool, i16) {
+        self.robot.v += 1;
+        let step = self.robot.rect.bottom - self.robot.old_rect.bottom;
+        (self.landing(), step)
+    }
+
+    /// seg2:0x763a: jump standing.
+    fn jump(&mut self) {
+        if self.robot.sub == 1 {
+            self.sound(426, 3);
+            self.robot.v = 1;
+            self.robot.sub = 10;
+        }
+        match self.robot.sub {
+            10 => {
+                let d = self.fall_step();
+                self.anim(10, STAND, [0, d, 0, d]);
+                let (landed, step) = self.after_step();
+                if landed {
+                    self.robot.sub = 11;
+                    self.robot.v = step;
+                }
+                if self.robot.rect.top > WINDOW_BOTTOM {
+                    self.robot.sub = 3;
+                    self.sound(413, 20);
+                    self.robot.state = 10;
+                }
+            }
+            11 => {
+                // a hard landing hurts: 2 x the last step above 6 px
+                if self.robot.v > 6 {
+                    self.robot.energy -= 2 * self.robot.v;
+                }
+                self.anim(16, [114, 4, 126, 47], [0, 1, 0, 0]);
+            }
+            16 => {
+                self.robot.state = 0;
+                self.anim(1, STAND, [0, -1, 0, 0]);
+                self.robot.b5 = false;
+            }
+            _ => {
+                self.anim(1, STAND, [0; 4]);
+                self.robot.state = 0;
+            }
+        }
+    }
+
+    /// seg2:0x71aa: fall.
+    fn fall(&mut self) {
+        match self.robot.sub {
+            1 => {
+                if self.robot.energy > -1 {
+                    self.robot.dying = false;
+                }
+                self.robot.v = 10;
+                self.anim(2, STAND, [0; 4]);
+            }
+            2 => {
+                let d = self.fall_step();
+                self.anim(2, STAND, [0, d, 0, d]);
+                let (landed, step) = self.after_step();
+                if landed {
+                    self.robot.b5 = false;
+                    self.robot.state = 7;
+                    self.robot.sub = 11;
+                    self.robot.v = step;
+                }
+                if self.robot.rect.top > WINDOW_BOTTOM {
+                    self.robot.sub = 3;
+                    self.sound(413, 20);
+                }
+            }
+            3 => {
+                // below the window: energy - 7 a frame
+                self.robot.dying = true;
+                self.robot.energy -= 7;
+                self.anim(3, STAND, [0; 4]);
+                if self.robot.energy <= 0 {
+                    self.robot.sub = 11;
+                }
+            }
+            11 => {
+                self.life_lost();
+                if self.playing {
+                    self.dome_lights(self.robot.sub);
+                }
+            }
+            _ => {
+                self.anim(1, STAND, [0; 4]);
+                self.robot.state = 0;
+            }
+        }
+    }
+
+    /// seg2:0x7398: jump while rolling.
+    fn running_jump(&mut self) {
+        if self.robot.sub == 1 {
+            self.robot.sub = 10;
+            self.robot.v = 1;
+            self.sound(426, 4);
+        }
+        const FLY: [i16; 4] = [60, 4, 77, 48];
+        match self.robot.sub {
+            10 => {
+                let d = self.fall_step();
+                self.anim(10, FLY, [4, d, 4, d]);
+                let (landed, step) = self.after_step();
+                if landed {
+                    self.robot.sub = 11;
+                    if step > 6 {
+                        self.robot.energy -= 2 * step;
+                    }
+                }
+                if self.robot.rect.top > WINDOW_BOTTOM {
+                    self.robot.sub = 3;
+                    self.sound(413, 20);
+                    self.robot.state = 10;
+                }
+            }
+            11 => self.anim(16, [153, 4, 170, 47], [3, 1, 3, 0]),
+            16 => {
+                if self.robot.b5 {
+                    self.anim(10, FLY, [4, -1, 4, 0]);
+                    self.jump_kept = false;
+                    self.robot.sub = 6;
+                    self.robot.state = 5;
+                } else {
+                    self.anim(16, FLY, [4, -1, 4, 0]);
+                    self.robot.state = 6;
+                }
+            }
+            _ => {
+                self.anim(1, STAND, [0; 4]);
+                self.robot.state = 0;
+            }
+        }
+        // on a mover: held back (seg2:0x75b2)
+        if self.robot.sub > 10 && self.robot.mode_flags[2] {
+            let src = self.robot.source;
+            let s = [src.left, src.top, src.right, src.bottom];
+            if self.robot.sub <= 16 {
+                self.anim(self.robot.sub, s, [-2, 0, -2, 0]);
+            }
+        }
+        if !self.sound_channels.contains(&3) {
+            self.sound(428, 3);
+        }
+    }
+
+    /// seg2:0x3516: the feet narrowed by the arm (aiming, throwing) or the
+    /// roll.
+    fn feet_for_landing(&self, feet: &mut Rect) {
+        let r = &self.robot;
+        if r.state == 13 || r.state == 14 {
+            let n = match r.aim {
+                4..=7 | 12..=14 => 3,
+                8..=11 => 5,
+                _ => 0,
+            };
+            if n != 0 {
+                if r.facing_right {
+                    feet.right -= n;
+                } else {
+                    feet.left += n;
+                }
+            }
+        }
+        if r.state == 5 && r.sub >= 3 {
+            if r.facing_right {
+                feet.left += 4;
+            } else {
+                feet.right -= 4;
+            }
+        }
+    }
+
+    /// seg2:0x391a: has the robot landed on a platform (not over a trap
+    /// door) or a mover? Puts it on top.
+    pub(crate) fn landing(&mut self) -> bool {
+        let mut landed = false;
+        for i in 1..=10 {
+            let p = self.level.platforms[i];
+            if !p.active {
+                continue;
+            }
+            let s = Rect::set(p.x1, p.y, p.x2, p.y + 5);
+            self.scratch = s;
+            let r = self.robot.rect;
+            let mut feet = Rect::set(r.left + 2, r.bottom - 8, r.right - 2, r.bottom);
+            self.feet_for_landing(&mut feet);
+            let over = feet.right > s.left && feet.left < s.right;
+            if over && self.robot.old_rect.bottom < s.top && r.bottom >= s.top && !self.trap_doors(i as i16, r) {
+                landed = true;
+                self.robot.platform = i as i16;
+                self.robot.rect.bottom = p.y;
+                self.robot.rect.top = p.y - 44;
+            }
+        }
+        if landed {
+            return true;
+        }
+        for i in 1..=5 {
+            let m = self.level.movers[i];
+            if !m.active {
+                continue;
+            }
+            let mut s = Rect::set(m.rect2.left, m.rect2.top, m.rect2.right, m.rect2.top + 4);
+            if m.horizontal {
+                s.left += m.speed;
+                s.right += m.speed;
+                if m.speed > 0 {
+                    s.left += 1;
+                    s.right -= m.speed;
+                } else {
+                    s.left -= m.speed;
+                    s.right -= 1;
+                }
+            }
+            self.scratch = s;
+            let r = self.robot.rect;
+            let feet = Rect::set(r.left + 2, r.bottom - 8, r.right - 2, r.bottom);
+            if feet.right > s.left && feet.left < s.right && self.robot.old_rect.bottom - 1 < s.top && r.bottom + 1 >= s.top {
+                landed = true;
+                self.robot.platform = i as i16;
+                self.robot.rect.bottom = m.rect2.top;
+                self.robot.rect.top = m.rect2.top - 44;
+                self.robot.mode_flags[2] = true;
+                self.set_mode_flags();
+                if m.horizontal {
+                    self.robot.rect.left += m.speed;
+                    self.robot.rect.right += m.speed;
+                } else {
+                    self.robot.rect.top += m.speed;
+                    self.robot.rect.bottom += m.speed;
+                }
+            }
+        }
+        landed
+    }
+
     /// seg2:0x7a10: source rect (left, top, right, bottom), deltas added to
     /// the robot's left, top, right, bottom - mirrored when it faces left
     /// (left and right deltas swapped and negated) - and the next sub-state.
@@ -46,12 +300,20 @@ impl Game {
             self.dome_lights(self.robot.sub);
         }
         if self.robot.mode_flags[2] || self.b54e {
-            self.unported("riding a mover (seg2:0x4d4e)");
+            // riding a mover (seg2:0x4d4e)
+            let m = self.level.movers[self.robot.platform as usize];
+            if m.horizontal {
+                self.robot.rect.left += m.speed;
+                self.robot.rect.right += m.speed;
+            } else {
+                let h = self.robot.rect.bottom - self.robot.rect.top;
+                self.robot.rect.bottom = m.rect2.top + 1;
+                self.robot.rect.top = self.robot.rect.bottom - h;
+            }
         }
         if self.robot.state == 0 {
             self.ready_projectile();
         }
-        const STAND: [i16; 4] = [78, 49, 90, 93];
         // the arm per aim group: source rects
         const ARM: [[i16; 4]; 5] = [[139, 49, 150, 93], [323, 49, 338, 93], [187, 49, 204, 93], [259, 49, 274, 93], [91, 49, 102, 93]];
         match self.robot.state {
@@ -241,6 +503,9 @@ impl Game {
                     }
                 }
             }
+            7 => self.jump(),
+            10 => self.fall(),
+            11 => self.running_jump(),
             s => self.unported(format!("robot state {s}")),
         }
     }
