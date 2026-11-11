@@ -285,14 +285,6 @@ impl Game {
         r.sub = next;
     }
 
-    /// seg2:0x4916 (from the state machine, the robot standing): ready a
-    /// projectile.
-    fn ready_projectile(&mut self) {
-        if self.robot.projectiles > 0 && self.robot.state == 0 {
-            self.robot.state = 12;
-            self.robot.sub = 1;
-        }
-    }
 
     /// seg2:0x4d2a
     pub(crate) fn robot_states(&mut self) {
@@ -313,7 +305,8 @@ impl Game {
             }
         }
         if self.robot.state == 0 {
-            self.ready_projectile();
+            // seg2:0x4916 with the robot standing: ready a projectile
+            self.throw();
         }
         // the arm per aim group: source rects
         const ARM: [[i16; 4]; 5] = [[139, 49, 150, 93], [323, 49, 338, 93], [187, 49, 204, 93], [259, 49, 274, 93], [91, 49, 102, 93]];
@@ -327,7 +320,9 @@ impl Game {
                         let left = 13 * (s - 2);
                         self.anim(s + 1, [left, 49, left + 12, 93], [0; 4]);
                     }
-                    9..=36 => self.anim(s + 1, STAND, [0; 4]),
+                    9..=35 => self.anim(s + 1, STAND, [0; 4]),
+                    // seg2:0x5a6e: the idle cycle starts again
+                    36 => self.anim(1, STAND, [0; 4]),
                     _ => {
                         self.anim(1, STAND, [0; 4]);
                         self.robot.state = 0;
@@ -504,6 +499,7 @@ impl Game {
                     }
                 }
             }
+            14 => self.throw_steps(),
             7 => self.jump(),
             10 => self.fall(),
             11 => self.running_jump(),

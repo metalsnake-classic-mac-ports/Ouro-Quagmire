@@ -125,6 +125,15 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
             })
             .collect();
         assert_eq!(mine, movers, "{name} frame {f}: movers");
+        // the projectile: " P flag:old/rect s<source> k<kind> t<time> v<vx>,<vy>"
+        let theirs = line.split(" P ").nth(1).unwrap().split(" M").next().unwrap().split(" E").next().unwrap().split(" snd").next().unwrap().trim();
+        let p = &game.robot;
+        let rr = |x: quagmire_core::rect::Rect| format!("{},{},{},{}", x.top, x.left, x.bottom, x.right);
+        let mine = format!(
+            "{}:{}/{} s{} k{} t{} v{},{}",
+            p.throwing as u8, rr(p.p_old), rr(p.p_rect), rr(p.p_source), p.p_kind, p.p_time, p.p_vx, p.p_vy
+        );
+        assert_eq!(mine, theirs, "{name} frame {f}: projectile");
         let mine: Vec<i16> = game.sounds.iter().map(|s| s.id).collect();
         assert_eq!(mine, sounds, "{name} frame {f}: sounds");
         frames += 1;
@@ -275,5 +284,22 @@ fn ducking() {
     if let Some((n, why)) = run_to("duck_l1", &["enemies"], true) {
         eprintln!("duck_l1: {n} frames equal, then {why:?}");
         assert_eq!((n, why), (160, None));
+    }
+}
+
+#[test]
+fn throwing() {
+    // one throw; a second click blows it up in flight; all aims facing
+    // right and left (bursting on platforms); all ten projectiles, then up
+    // beside the ladder standing (state 0: the arm's reach counts; b and c
+    // just outside the reach of 3 and 5 px); the button held: the
+    // projectile bursts at t = 8
+    for (name, frames) in
+        [("throw_l1", 80), ("throw_detonate_l1", 80), ("throw_aims_l1", 380), ("throw_aims_left_l1", 400), ("throw_all_l2", 400), ("throw_all_b_l2", 400), ("throw_all_c_l2", 400), ("throw_hold_l1", 80)]
+    {
+        if let Some((n, why)) = run_limited(name, &["enemies"], true, frames) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
     }
 }

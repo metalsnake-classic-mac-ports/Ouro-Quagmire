@@ -93,6 +93,19 @@ pub struct Robot {
     pub aim: i16,
     /// +0x92 (`-0xc9e`): a projectile in flight
     pub throwing: bool,
+    /// +0x94 (`-0xc9c`): the projectile's source rect (PICT 132)
+    pub p_source: Rect,
+    /// +0x9c (`-0xc94`): its rect last frame
+    pub p_old: Rect,
+    /// +0xa4 (`-0xc8c`): its rect
+    pub p_rect: Rect,
+    /// +0xac (`-0xc84`): its kind (1, 2) or, exploding, 1000..1004
+    pub p_kind: i16,
+    /// +0xae (`-0xc82`): frames since thrown
+    pub p_time: i16,
+    /// +0xb0, +0xb2 (`-0xc80`, `-0xc7e`): its speed
+    pub p_vx: i16,
+    pub p_vy: i16,
 }
 
 /// The game state the original keeps in its globals.
@@ -138,8 +151,6 @@ pub struct Game {
     pub menu: Option<crate::input::MenuCommand>,
     /// `-0xe86`: the scratch rect many routines share
     pub scratch: Rect,
-    /// `-0xc82`
-    pub projectile_w82: i16,
     /// Sounds started this frame.
     pub sounds: Vec<Sound>,
     /// No lives left (seg2:0x141e): the frontend waits for the sounds,
@@ -177,7 +188,6 @@ impl Game {
             key_kept: crate::input::NO_KEY,
             menu: None,
             scratch: Rect::default(),
-            projectile_w82: 0,
             sounds: Vec::new(),
             game_over: false,
             unported: None,
@@ -346,8 +356,8 @@ impl Game {
         self.robot_frame();
         if self.playing {
             // seg3:0xd38 movers, 0x40ba enemies, 0xbbe/0xcdc/0xc28 sprite
-            // queue, 0xede enemies against the robot, 0x106c projectile
-            // and items, 0x6b8 drawing: not ported yet
+            // queue, 0xede enemies against the robot, 0x106c projectile,
+            // 0x6b8 drawing
             self.movers();
             if self.level.enemies[1..=7].iter().any(|e| e.active) {
                 self.unported("enemies (seg3:0x40ba, 0xede)");
@@ -359,6 +369,7 @@ impl Game {
                     m.rect = m.rect2;
                 }
             }
+            self.projectile();
             self.aim(input);
         }
     }

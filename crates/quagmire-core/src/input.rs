@@ -81,8 +81,9 @@ impl Game {
     pub(crate) fn input(&mut self, input: &Input) {
         if input.button {
             if !self.paused && self.playing {
-                if !self.robot.throwing || self.projectile_far() {
-                    self.unported("throwing (seg2:0x4916 from the mouse button)");
+                // seg5:0x6476: unless a projectile has just been thrown
+                if !self.robot.throwing || self.robot.p_time > 7 {
+                    self.throw();
                 }
             } else {
                 self.unported("a click outside play (seg5:0x6148)");
@@ -170,11 +171,6 @@ impl Game {
             }
         }
         self.keymap_before = self.keymap;
-    }
-
-    /// seg5:0x6476: the mouse button throws unless a projectile is near.
-    fn projectile_far(&self) -> bool {
-        self.projectile_w82 > 7
     }
 
     /// seg2:0x4056

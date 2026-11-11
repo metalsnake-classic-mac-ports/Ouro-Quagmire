@@ -122,6 +122,9 @@ def dump(m, frame, sounds):
             f" score {m.g32(-0xcfa)}"
             + "".join(f" I{i}k{m.g16(-0xbd0 + 12 * i + 2)}" for i in range(1, 7) if m.g8(-0xbd0 + 12 * i))
             + f" P {m.g8(-0xc9e)}:{','.join(str(v) for v in struct.unpack('>4h', r(-0xc94, 8)))}"
+            + f"/{','.join(str(v) for v in struct.unpack('>4h', r(-0xc8c, 8)))}"
+            + f" s{','.join(str(v) for v in struct.unpack('>4h', r(-0xc9c, 8)))}"
+            + f" k{m.g16(-0xc84)} t{m.g16(-0xc82)} v{m.g16(-0xc80)},{m.g16(-0xc7e)}"
             + "".join(f" M{i} {','.join(str(v) for v in struct.unpack('>4h', r(-0xb00 + 36 * i + 2, 8)))}"
                       f"/{','.join(str(v) for v in struct.unpack('>4h', r(-0xb00 + 36 * i + 10, 8)))}"
                       f" v{m.g16(-0xb00 + 36 * i + 0x22)}"

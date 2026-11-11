@@ -21,6 +21,13 @@ ladder_even_down_l14 | 14 | 260 | 434,130,3 | 2:s 240:-
 running_jump_l2 | 2 | 520 | -           | 50:d 66:- 286:d 295:d+space 298:-
 teleport_l1     | 1 | 200 | 476,225,2   | 5:q 8:-
 throw_l1        | 1 | 80  | 140,220,3   | 0:mouse=300,150 5:click+mouse=300,150 7:mouse=300,150
+throw_detonate_l1 | 1 | 80 | 140,220,3 | 0:mouse=300,150 5:click 7:- 20:click 22:-
+throw_aims_l1   | 1 | 380 | 140,220,3 | 0:mouse=300,-32 8:click+mouse=300,-32 10:mouse=300,-32 40:mouse=300,24 48:click+mouse=300,24 50:mouse=300,24 80:mouse=300,80 88:click+mouse=300,80 90:mouse=300,80 120:mouse=300,136 128:click+mouse=300,136 130:mouse=300,136 160:mouse=300,192 168:click+mouse=300,192 170:mouse=300,192 200:mouse=300,248 208:click+mouse=300,248 210:mouse=300,248 240:mouse=300,304 248:click+mouse=300,304 250:mouse=300,304 280:mouse=300,360 288:click+mouse=300,360 290:mouse=300,360 320:mouse=300,416 328:click+mouse=300,416 330:mouse=300,416
+throw_aims_left_l1 | 1 | 400 | 140,220,3 | 0:a 4:- 20:mouse=300,-32 28:click+mouse=300,-32 30:mouse=300,-32 60:mouse=300,24 68:click+mouse=300,24 70:mouse=300,24 100:mouse=300,80 108:click+mouse=300,80 110:mouse=300,80 140:mouse=300,136 148:click+mouse=300,136 150:mouse=300,136 180:mouse=300,192 188:click+mouse=300,192 190:mouse=300,192 220:mouse=300,248 228:click+mouse=300,248 230:mouse=300,248 260:mouse=300,304 268:click+mouse=300,304 270:mouse=300,304 300:mouse=300,360 308:click+mouse=300,360 310:mouse=300,360 340:mouse=300,416 348:click+mouse=300,416 350:mouse=300,416
+throw_all_l2    | 2 | 400 | 131,220,1 | 0:mouse=200,108 10:click 12:- 40:click 42:- 70:click 72:- 100:click 102:- 130:click 132:- 160:click 162:- 190:click 192:- 220:click 222:- 250:click 252:- 280:click 282:- 310:click 312:- 350:w+mouse=200,108 370:mouse=200,108
+throw_all_b_l2  | 2 | 400 | 132,220,1 | 0:mouse=200,108 10:click 12:- 40:click 42:- 70:click 72:- 100:click 102:- 130:click 132:- 160:click 162:- 190:click 192:- 220:click 222:- 250:click 252:- 280:click 282:- 310:click 312:- 350:w+mouse=200,108 370:mouse=200,108
+throw_all_c_l2  | 2 | 400 | 133,220,1 | 0:mouse=200,220 10:click 12:- 40:click 42:- 70:click 72:- 100:click 102:- 130:click 132:- 160:click 162:- 190:click 192:- 220:click 222:- 250:click 252:- 280:click 282:- 310:click 312:- 350:w+mouse=200,220 370:mouse=200,220
+throw_hold_l1   | 1 | 80  | 140,220,3   | 0:mouse=300,150 5:click+mouse=300,150 40:mouse=300,150
 items_roll_l2   | 2  | 140 | 200,75,2    | 2:d 60:-
 items_take_l2   | 2  | 140 | 226,75,2    | 2:q 5:- 30:d 46:- 50:q 53:-
 trapdoor_l31     | 31 | 160 | -           | 50:a 150:-

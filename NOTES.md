@@ -238,6 +238,41 @@ from the builder's arguments (+6, +10). A rolling robot passed spikes
 that were down. The lift (moving platform) moves 1 px a frame; the robot
 standing on it moves with it.
 
+### Throwing and the projectile (seg2:0x4916, 0x689e, 0x4524; seg3:0x106c)
+
+The projectile lives in the robot record: `-0xc9e` in flight, `-0xc9c`
+source rect, `-0xc94` last frame's rect, `-0xc8c` rect, `-0xc84` kind
+(from the slot) or 1000-1004 exploding, `-0xc82` frames since thrown
+(t), `-0xc80` / `-0xc7e` speed x / y. The ten slots `-0xcd2 + 4 n`
+(byte: still there, word: kind; all kind 1 at a new game) - the one
+thrown is n = projectiles left.
+- seg2:0x4916 (the mouse button, seg5:0x6476: only with no projectile
+  in flight or t > 7; also the state machine with the robot standing):
+  with projectiles left, state 0 → 12 (ready), 13 → 14 (throw); a
+  projectile still in flight (kind < 1000) **explodes** (kind 1000,
+  sound 405 "Explode"? priority 3, rect 2 px wider to the left, 1 px to
+  the top and right). Holding the button throws and, at t = 8, blows
+  that projectile up.
+- State 14 (seg2:0x689e): 6 frames by aim group, the arm swinging out
+  over three pictures and back; sound 427 at sub-state 4; at the end
+  seg2:0x4524 launches it and the state goes back to 13, or 15 with
+  none left.
+- seg2:0x4524: the rect (4 x 4) at (3, -1), (14, 0), (18, 15), (15,
+  23), (3, 29) from the robot's left side and top by aim group (from the
+  right side facing left); kind and picture from the slot (seg2:0x18ae:
+  kind 1 (0,0,4,4), kind 2 (0,4,4,8); other kinds leave the scratch
+  rect `-0xe7e` as it was - BUGS.md); projectiles - 1; t = 0; speed
+  (seg2:0x44f8) vy = aim - 9, vx = 8 - |aim - 9|, mirrored facing left.
+- seg3:0x106c every frame in flight: after 10 frames it **hits the robot
+  itself** (energy 0) if it meets the robot's rect narrowed by 4 px
+  (not in states 1 and 55); it moves by (vx, vy + trunc(single(gravity
+  · t))); the explosion's pictures 1000-1003 (its rect grows by 1 and
+  shrinks), at 1004 it is gone; it explodes on walls of kind ≠ 0 (rect
+  x .. x + 6) and on platforms not red (kind ≠ 1; y .. y + 8) - over a
+  trap door that door opens instead (seg2:0x35fc); t + 1; out of the
+  window (left > 512, right < 0, top > 364, bottom < 0) it is gone.
+  Hitting enemies is not in this routine.
+
 ### Ladders (seg2:0x3b4c, 0x3d58, 0x4bba)
 
 Ladder table `-0xb34` + 8 i (i 1..10): active, from (the upper platform),
@@ -860,7 +895,8 @@ Rust workspace (see README). What is ported and tested:
   jump, aiming), landing (seg2:0x391a), trap doors (seg2:0x35fc),
   losing a life (seg2:0x141e), the movers and riding them (seg3:0xd38),
   ladders (states 20-26, seg2:0x3b4c, 0x3d58, 0x4bba) and ducking (40,
-  41),
+  41), throwing (12-14, seg2:0x4916, 0x4524) and the projectile
+  (seg3:0x106c),
   the arrival dome's sound (seg3:0x96c) and aiming (seg5:0x5e7a, screen
   height 480). What is not ported yet sets `Game::unported`.
   `tests/diff_frames.rs` plays the scenarios' scripts into the port and
@@ -876,7 +912,11 @@ Rust workspace (see README). What is ported and tested:
   ladder_tap_l2 / _l4 (released in state 20), ladder_top_l2,
   ladder_even_l14 / ladder_even_down_l14 (a ladder whose ends the climb
   meets exactly; the latter up to frame 235, where an enemy hits),
-  reach_a_l2 / reach_b_l2, duck_l1 - equal.
+  reach_a_l2 / reach_b_l2, duck_l1, throw_l1, throw_detonate_l1,
+  throw_hold_l1, throw_aims_l1 / throw_aims_left_l1 (every second aim,
+  both ways, bursting on platforms), throw_all_l2 / _b / _c (all ten,
+  then up beside the ladder standing, at and just outside the arm's
+  reach) - equal. The dump has the projectile's fields since then.
   Planted bugs caught: arm delta, appear source, band boundary (only
   with aim_bands_l1), dome sound frame, facing at arrival, the
   projectile rule, fall step rounded instead of truncated, damage factor
@@ -904,6 +944,15 @@ Rust workspace (see README). What is ported and tested:
   for a robot standing on the platform (it is 44 px high); "dying"
   while climbing down (needs enemies); the two checks short-circuited
   (the second only sets `-0xd20`, which leaving the ladder overwrites).
+  Throwing, caught: the fall's trunc, vy, mirroring vx, the launch
+  rects (both ways), the arm's frames, the throw sound's frame, the
+  burst rects, red platforms, the button's t > 7, the ladder reach (3
+  and 5 px, only with no projectiles), the idle cycle's wrap (sub-state
+  36 → 1; a porting slip found by throw_all: with projectiles left the
+  robot never idles). Survived, not reached: hitting itself (t > 10;
+  no throw came back), walls of kind 0 (no walls in levels 1 and 2), the
+  exit at bottom < 0 exactly, a click at kind 1000 exactly, the slot's
+  flag (not in the dump; nothing reads it yet).
   Not yet compared: enemies, items, the sprite queue.
 - QuickDraw's `randSeed` is `-0xb4(a5)` (`thePort` at `-0x36`, minus
   126); the main program seeds it from the clock (`GetDateTime`).

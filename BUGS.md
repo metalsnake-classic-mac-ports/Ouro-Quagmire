@@ -48,6 +48,14 @@ port does (kept / fixed / option) and why.
   top), and the snap is not undone. Only in state 0, so only with no
   projectiles left (otherwise the robot aims). Not seen yet. Port:
   kept.
+- **The robot's own projectile kills it** (seg3:0x106c): more than 10
+  frames after the throw, a projectile meeting the robot sets the
+  energy to 0. Probably meant (a thrown rock falling back). Port: kept.
+- **A projectile kind other than 1 and 2** (seg2:0x18ae) leaves the
+  scratch rect `-0xe7e` as the projectile's picture - whatever was last
+  there. Whether such kinds occur depends on the items (not read yet).
+  Port: keeps the picture it had (a stale read; to decide when items
+  are ported).
 - **The arrow keys with Option move the robot** 2 px a step anywhere
   (a debug cheat, marks the game "cheated": no movies after levels
   10-40). Port: kept, as a cheat.
