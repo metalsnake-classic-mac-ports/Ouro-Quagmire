@@ -1,5 +1,5 @@
 # Scenarios for the frame runner (re/tools/run_scenarios.py).
-# name | level (0 = New Game) | frames | place (after 45 frames: x,bottom,platform or -) | script
+# name | level (0 = New Game) | frames | place (after 45 frames: x,bottom,platform[,frames instead of 45] or -) | script
 # script: frame:input, input = "+"-list of keys a s d w q space, click, mouse=x,y, or "-"
 start_idle      | 0 | 200 | -           | -
 aim_bands_l1    | 0 | 645 | -           | 0:mouse=200,-23 20:mouse=200,-22 40:mouse=200,5 60:mouse=200,6 80:mouse=200,33 100:mouse=200,34 120:mouse=200,61 140:mouse=200,62 160:mouse=200,89 180:mouse=200,90 200:mouse=200,117 220:mouse=200,118 240:mouse=200,145 260:mouse=200,146 280:mouse=200,173 300:mouse=200,174 320:mouse=200,201 340:mouse=200,202 360:mouse=200,229 380:mouse=200,230 400:mouse=200,257 420:mouse=200,258 440:mouse=200,285 460:mouse=200,286 480:mouse=200,313 500:mouse=200,314 520:mouse=200,341 540:mouse=200,342 560:mouse=200,369 580:mouse=200,370 600:mouse=200,397 620:mouse=200,398
@@ -81,3 +81,22 @@ throw_wall0_l13 | 13 | 60  | 470,275,2  | 0:mouse=300,150 5:click+mouse=300,150 
 throw_wall1_l23 | 23 | 60  | 260,270,1  | 0:mouse=300,150 5:click+mouse=300,150 7:mouse=300,150
 throw_wall1_left_l23 | 23 | 50 | 261,270,1 | 0:a 4:- 20:mouse=300,150 25:click+mouse=300,150 27:mouse=300,150
 throw_wall1_left2_l23 | 23 | 50 | 262,270,1 | 0:a 4:- 20:mouse=300,150 25:click+mouse=300,150 27:mouse=300,150
+spikes_stand_l1 | 1 | 200 | 216,220,3  | -
+spikes_roll_l1  | 1 | 160 | 150,220,3  | 2:d 60:-
+spikes_roll_b_l1 | 1 | 160 | 150,220,3 | 30:d 90:-
+mine_big_l30    | 30 | 120 | 90,100,1  | 2:d 40:-
+mine_throw_l2   | 2 | 120 | 290,220,1  | 0:a+mouse=300,260 4:mouse=300,260 30:click+mouse=300,260 32:mouse=300,260
+spikes_throw_l1 | 1 | 140 | 140,220,3  | 0:mouse=300,300 60:click+mouse=300,300 62:mouse=300,300
+spikes_edge_a_l1 | 1 | 60 | 207,220,3,60 | -
+spikes_edge_b_l1 | 1 | 60 | 208,220,3,60 | -
+spikes_edge_c_l1 | 1 | 60 | 226,220,3,60 | -
+spikes_edge_d_l1 | 1 | 60 | 227,220,3,60 | -
+spikes_aim_l1   | 1 | 80 | 204,220,3,60 | 0:mouse=300,180
+spikes_aim_b_l1 | 1 | 80 | 204,220,3,60 | 0:mouse=300,100
+mine_edge_a_l2  | 2 | 70 | 291,220,1  | 0:a+mouse=300,260 4:mouse=300,260 30:click+mouse=300,260 32:mouse=300,260
+mine_edge_b_l2  | 2 | 70 | 292,220,1  | 0:a+mouse=300,260 4:mouse=300,260 30:click+mouse=300,260 32:mouse=300,260
+mine_arm_l2     | 2 | 60 | 260,220,1  | 0:mouse=300,180
+mine_arm_b_l2   | 2 | 60 | 258,220,1  | 0:mouse=300,180
+mine_edge_c_l30 | 30 | 70 | 148,100,1  | 0:d+mouse=300,285 4:mouse=300,285 30:click+mouse=300,285 32:mouse=300,285
+mine_edge_d_l30 | 30 | 70 | 147,100,1  | 0:d+mouse=300,285 4:mouse=300,285 30:click+mouse=300,285 32:mouse=300,285
+mine_detonate_l2 | 2 | 80 | 404,220,1 | 0:a+mouse=300,180 4:mouse=300,180 30:click+mouse=300,180 32:mouse=300,180 49:click+mouse=300,180 51:mouse=300,180

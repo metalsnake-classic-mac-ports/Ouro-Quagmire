@@ -134,11 +134,12 @@ def dump(m, frame, sounds):
 
 
 def enemy(m, i):
-    """E<i>k<kind> f<flag>/<+2> s<sub-state +8> p<+6>,<+10>,<+12> r<rect> i<source rect>"""
+    """E<i>k<kind> f<flag>/<+2> s<sub-state +8> p<+6>,<+10>,<+12> r<rect> i<source rect>
+    o<old rect +22> z<second rect +38>"""
     b = -0xa5a + 50 * i
     r = lambda o: ",".join(str(v) for v in struct.unpack(">4h", m.read(b + o, 8)))
     return (f"E{i}k{m.g16(b + 4)} f{m.g8(b + 1) & 0xFF}/{m.g8(b + 2) & 0xFF} s{m.g16(b + 8)}"
-            f" p{m.g16(b + 6)},{m.g16(b + 10)},{m.g16(b + 12)} r{r(14)} i{r(30)}")
+            f" p{m.g16(b + 6)},{m.g16(b + 10)},{m.g16(b + 12)} r{r(14)} i{r(30)} o{r(22)} z{r(38)}")
 
 
 KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "space": 0x31}

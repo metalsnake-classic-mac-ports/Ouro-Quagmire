@@ -7,6 +7,7 @@
 
 mod common;
 
+use quagmire_core::enemies::PORTED_KINDS;
 use quagmire_core::game::{Game, Input};
 
 /// Key names of the scenario scripts → Mac key codes.
@@ -105,12 +106,13 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
         game.start_level(level, &input);
     }
     if place != "-" {
-        // as run_scenarios.py: 45 frames, then the robot moved to (x, bottom) on a platform
-        for _ in 0..45 {
+        // as run_scenarios.py: 45 frames (or the fourth number), then the
+        // robot moved to (x, bottom) on a platform
+        let v: Vec<i16> = place.split(',').map(|x| x.parse().unwrap()).collect();
+        for _ in 0..v.get(3).copied().unwrap_or(45) {
             game.frame(&input);
             game.unported = None;
         }
-        let v: Vec<i16> = place.split(',').map(|x| x.parse().unwrap()).collect();
         let r = game.robot.rect;
         game.robot.rect = quagmire_core::rect::Rect::new(v[1] - (r.bottom - r.top), v[0], v[1], v[0] + (r.right - r.left));
         game.robot.platform = v[2];
@@ -154,10 +156,43 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
             p.throwing as u8, rr(p.p_old), rr(p.p_rect), rr(p.p_source), p.p_kind, p.p_time, p.p_vx, p.p_vy
         );
         assert_eq!(mine, theirs, "{name} frame {f}: projectile");
-        let mine: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
-        // with the enemies not ported, their sounds are left out
-        let sounds: Vec<(i16, i16)> =
-            if allowed.contains(&"enemies") { sounds.into_iter().filter(|(id, _)| !ENEMY_SOUNDS.contains(id)).collect() } else { sounds };
+        // the enemies of the kinds ported: " E<i>k<kind> f<flag>/<+2> s<sub> p<+6>,<+10>,<+12> r<rect> i<source> o<old> z<+38>"
+        let theirs: Vec<String> = line
+            .split(" E")
+            .skip(1)
+            .map(|e| e.split(" snd").next().unwrap().trim().to_string())
+            .filter(|e| PORTED_KINDS.contains(&e.split_once('k').unwrap().1.split(' ').next().unwrap().parse().unwrap()))
+            .collect();
+        let mine: Vec<String> = (1..=7)
+            .filter(|&i| game.level.enemies[i].active && PORTED_KINDS.contains(&game.level.enemies[i].kind))
+            .map(|i| {
+                let e = game.level.enemies[i];
+                format!(
+                    "{i}k{} f{}/{} s{} p{},{},{} r{} i{} o{} z{}",
+                    e.kind,
+                    e.flag,
+                    e.visible as u8,
+                    e.sub,
+                    e.p6,
+                    e.p10,
+                    e.p12,
+                    rr(e.rect),
+                    rr(e.source),
+                    rr(e.old_rect),
+                    rr(e.zone)
+                )
+            })
+            .collect();
+        assert_eq!(mine, theirs, "{name} frame {f}: enemies");
+        let mut mine: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
+        // while kinds not ported are about, the enemies' sounds are left out
+        let others = game.level.enemies[1..=7].iter().any(|e| e.active && !PORTED_KINDS.contains(&e.kind));
+        let sounds: Vec<(i16, i16)> = if allowed.contains(&"enemies") && others {
+            mine.retain(|(id, _)| !ENEMY_SOUNDS.contains(id));
+            sounds.into_iter().filter(|(id, _)| !ENEMY_SOUNDS.contains(id)).collect()
+        } else {
+            sounds
+        };
         assert_eq!(mine, sounds, "{name} frame {f}: sounds");
         frames += 1;
     }
@@ -365,6 +400,69 @@ fn walls() {
         if let Some((n, why)) = run_limited(name, &["enemies"], true, frames) {
             eprintln!("{name}: {n} frames equal, then {why:?}");
             assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
+
+#[test]
+fn spikes_and_mines() {
+    // level 1: standing on spikes when they come up (energy 0, a life
+    // lost), rolling over them at two times, a projectile at them (they are
+    // never hit), standing at their edges (placed while they are down) and
+    // beside them aiming (the arm is not counted); level 30: rolling onto a
+    // large mine; level 2: a projectile at the small mine, its blast's edge
+    // (291: hit, 292: not; level 30, the left edge: 149 / 148), aiming
+    // beside it, a projectile set off just before it (its burst drifts over
+    // the mine and does not set it off)
+    for (name, frames) in [
+        ("spikes_stand_l1", 200),
+        ("spikes_roll_l1", 160),
+        ("spikes_roll_b_l1", 160),
+        ("spikes_throw_l1", 140),
+        ("mine_big_l30", 120),
+        ("mine_throw_l2", 120),
+        ("mine_spikes_l2", 200),
+        ("spikes_edge_a_l1", 60),
+        ("spikes_edge_b_l1", 60),
+        ("spikes_edge_c_l1", 60),
+        ("spikes_edge_d_l1", 60),
+        ("spikes_aim_l1", 80),
+        ("spikes_aim_b_l1", 80),
+        ("mine_edge_a_l2", 70),
+        ("mine_edge_b_l2", 70),
+        ("mine_arm_l2", 60),
+        ("mine_arm_b_l2", 60),
+        ("mine_edge_c_l30", 70),
+        ("mine_edge_d_l30", 70),
+        ("mine_detonate_l2", 80),
+    ] {
+        // level 30 has a kind 4 below (not ported), far from the robot
+        let allowed: &[&str] = if name.ends_with("l30") { &["enemies"] } else { &[] };
+        let r = run_to(name, allowed, true);
+        if let Some((n, why)) = r {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
+
+/// How far every recorded scenario gets (cargo test -- --ignored survey
+/// --nocapture): the first difference or the first part not ported.
+#[test]
+#[ignore]
+fn survey() {
+    let Some(dir) = common::work_file("diff/scenarios") else { return };
+    let mut names: Vec<String> =
+        std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter_map(|n| n.strip_suffix(".txt").map(String::from)).collect();
+    names.sort();
+    std::panic::set_hook(Box::new(|_| {}));
+    for name in names {
+        let total = std::fs::read_to_string(common::work_file(&format!("diff/scenarios/{name}.txt")).unwrap()).unwrap().lines().count() - 1;
+        let n = name.clone();
+        match std::panic::catch_unwind(move || run_to(&n, &[], true)) {
+            Ok(Some((k, why))) => println!("{name}: {k}/{total} {}", why.unwrap_or_default()),
+            Ok(None) => {}
+            Err(e) => println!("{name}: DIFF {}", e.downcast_ref::<String>().map(|s| s.lines().next().unwrap_or("").to_string()).unwrap_or_default()),
         }
     }
 }

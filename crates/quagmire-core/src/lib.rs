@@ -5,6 +5,7 @@
 //! of globals as `-0x…`); see NOTES.md.
 
 pub mod draw;
+pub mod enemies;
 pub mod game;
 pub mod input;
 mod items;

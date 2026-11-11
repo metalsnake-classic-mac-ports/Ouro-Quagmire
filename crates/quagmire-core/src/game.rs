@@ -375,9 +375,7 @@ impl Game {
             // queue, 0xede enemies against the robot, 0x106c projectile,
             // 0x6b8 drawing
             self.movers();
-            if self.level.enemies[1..=7].iter().any(|e| e.active) {
-                self.unported("enemies (seg3:0x40ba, 0xede)");
-            }
+            self.enemies();
             self.robot_sprite();
             // seg3:0xcdc: the movers into the sprite queue; rect = rect2
             for m in &mut self.level.movers[1..=5] {
@@ -385,6 +383,8 @@ impl Game {
                     m.rect = m.rect2;
                 }
             }
+            self.enemy_sprites();
+            self.projectile_hits();
             self.projectile();
             self.aim(input);
         }

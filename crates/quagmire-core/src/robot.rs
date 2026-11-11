@@ -179,7 +179,7 @@ impl Game {
 
     /// seg2:0x3516: the feet narrowed by the arm (aiming, throwing) or the
     /// roll.
-    fn feet_for_landing(&self, feet: &mut Rect) {
+    pub(crate) fn feet_for_landing(&self, feet: &mut Rect) {
         let r = &self.robot;
         if r.state == 13 || r.state == 14 {
             let n = match r.aim {

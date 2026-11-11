@@ -230,8 +230,8 @@ Seen in the frame runner (scenarios in `re/tools/scenarios.txt`):
 | 40 / 41 | duck (down without a ladder, 6 frames down, held), get up (down released: back through the frames from where it is) | `s` standing |
 | 50 / 55 | teleport: 14 frames, then 49 frames dissolving (the rect shrinks to nothing), then the next level is built and state 1 | `q` under a dome |
 
-Hazards seen: the mine (enemy kind 9, 12 x 5) takes half the energy
-(-57) and plays 400 "Pow"; spikes (kind 8) set the energy to 0 when they
+Hazards seen: the small mine (enemy kind 9, 12 x 5) takes half the
+energy (-57) and plays 400 "Pow"; spikes (kind 8) set the energy to 0 when they
 are up - their counter (+8) runs 20..59 down (rect top 217) and 300..
 337 coming up and going down (top 201 = fully up); the timing comes
 from the builder's arguments (+6, +10). A rolling robot passed spikes
@@ -389,6 +389,45 @@ enemy_summary.py` condenses a dump):
 "SlicerHit", "Launch", "EvilLaunch", "EvilHit" are to be placed.) Losing
 energy plays 415 "oomph" (seg2:0x79a4: energy below last frame's,
 except while picking up or falling off the screen).
+
+Frame order: seg3:0x40ba (each kind's frame) after the movers;
+seg3:0xc28 (sprites; for the shown ones the rect becomes the old rect
++22) after the robot's and the movers' sprites; seg3:0xede (the
+projectile hitting enemies) before the projectile's own frame
+(seg3:0x106c).
+
+Hazards hurt the robot unless it appears (state 1, 55) or goes into a
+dome (50). The robot's rect for them is `-0xe6e` = its rect 4 px
+narrower on both sides; for the spikes and the mine's trigger also
+seg2:0x3516 (the arm taken off while aiming, 3 or 5 px by aim group;
+the rolling frames) - not for the mine's blast.
+
+- **Spikes (8, seg3:0x1530).** Sub-state 1 (start; also 500, which
+  nothing sets for spikes - seg3:0xede never hits them): source (0, 104,
+  25, 107), rect (bottom - 3 .. bottom, left .. left + 25), sub-state =
+  +6; then + 1 a frame up to +10, there 300: up in 8 frames (300-307,
+  the rect's top - 2 a frame, source tops 98, 90, 80, 68, 54, 38, 20, 0),
+  held to 329, down in 8 (330-337), then +6 again. From 300 on (checked
+  before the step) the robot meeting (left + 4, top + 1, right - 4,
+  bottom - 4) loses all its energy. Level 1 (+6 30, +10 50): a 58-frame
+  cycle, 38 frames dangerous.
+- **Mine (9, seg3:0x1944).** Below 500: source small (+6 = 1: (79, 0,
+  91, 5)) or large ((79, 6, 97, 11)), old rect = rect. The robot meeting
+  it: 500 - flag +1 = 1, source (0, 0, 79, 47), sound 400 priority 30,
+  rect grown by (33, 21, 34, 21) small or (30, 21, 31, 21) large, 501.
+  From 501 the robot meeting the blast (left + 4, top + 1, right - 4,
+  bottom - 4): large: energy 0; small: energy div 2 once (the flag).
+  511: source and rect empty (a point at the top left); 512: inactive.
+  A projectile also sets it off (seg3:0xede → 500).
+- **seg3:0xede**, with a projectile in flight and not exploding (kind <
+  1000): every active enemy (all seven, so one throw can hit several)
+  whose rect meets the projectile's (kind 7: 4 px larger) - sub-state
+  (kind 3: +6) = 500, the projectile gone (seg1:0x4c1c erases its
+  picture), the intersection into the scratch rect `-0xe86`. Never hit:
+  kinds 2, 4, 8, 10; kind 5 from 500, kind 11 but at 5, kind 12 at 20,
+  21, 30, 31 and from 500, kind 13 with +12 ≤ 5, kind 14 but at 1. (The
+  decompiler's version of this test is wrong for kind 8; the
+  disassembly is the reference.)
 
 ### Items (`-0xbd0`, seg2:0x42ba and state 45)
 
@@ -1001,6 +1040,21 @@ Rust workspace (see README). What is ported and tested:
   > 6), mode 5, no walls at all; projectiles: kind 0 ignored, the 6 px
   width (5 and 7, with a throw whose left edge reaches the wall's right
   edge exactly and one short of it), no walls.
+  Spikes and mines (seg3:0x1530, 0x1944, 0xede, 0xc28), caught: the
+  spikes' rect (left, right, bottom; standing at its edges, placed
+  while they are down), the robot's narrowed rect (both sides), the arm
+  (aiming beside spikes and beside a mine), the timer (`==` +10, the
+  start at +6), the frames up and down, the last step; the mine's
+  sources, both blast sizes, the blast's edges (both sides, ± 1), the
+  sound's priority, the flag (a second halving), div 2, the large
+  mine's energy 0, its end (511, 512); spikes immune to projectiles, a
+  hit's 500, the projectile gone, the exploding projectile not hitting
+  (set off just before a mine), the sprites' old rect. Survived,
+  equivalent: the spikes' top + 1 (+ 2: the top moves 2 px a frame; a
+  robot jumping over them might tell), the mine's own old-rect copy
+  (seg3:0xc28 copies it anyway). Not reached: the exceptions for states
+  1 and 50 (a hazard going off while the robot appears or enters a
+  dome).
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

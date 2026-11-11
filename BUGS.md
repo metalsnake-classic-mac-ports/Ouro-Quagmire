@@ -70,6 +70,11 @@ port does (kept / fixed / option) and why.
   wall draws the robot 2 px inside it until sub-state 6 pushes it back
   (wall_restart_l13). Port: kept.
 
+- **Spikes reset by a projectile hit that never comes** (seg3:0x1530):
+  the spikes' routine turns sub-state 500 (what seg3:0xede sets for an
+  enemy hit by a projectile) into 1, but seg3:0xede leaves spikes out, so
+  projectiles fly through them. Port: kept (dead code).
+
 ## Oddities (seen)
 
 - **A white line on the right end of red platforms.** PICT 133 (the

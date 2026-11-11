@@ -51,8 +51,11 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
-- [ ] Core frame, next: the Option keys, the enemies one kind at a time (seg3:0x40ba, 0xede), the sprite
-      queue - each against a scenario dump
+- [ ] Core frame, next: the Option keys, the enemies one kind at a time
+      (done: 8 spikes, 9 mine; left, by how often they occur: 7, 4, 10, 11, 2,
+      12, 3, 5, 6, 13, 1, 14), the sprite queue - each against a scenario dump
+- [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -
+      not reached by a scenario yet
 - [ ] Tests still to reach: an extra life at 10 000 / 20 000 and the four-lives limit
       (needs scoring), riding a mover's feet rect, a horizontal mover hitting its end
       exactly; the walk_* scenarios of levels 9-20 once enemies are ported; up at a

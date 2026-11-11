@@ -33,8 +33,9 @@ def run(level, frames, place, script):
         E.start_level(m, level)
     out = []
     if place != "-":
-        E.run(m, inp, 45, {}, out)
-        x, y, plat = (int(v) for v in place.split(","))
+        v = [int(v) for v in place.split(",")]
+        x, y, plat = v[:3]
+        E.run(m, inp, v[3] if len(v) > 3 else 45, {}, out)
         t, l, b, r = struct.unpack(">4h", m.read(-0xd16, 8))
         m.write(-0xd16, struct.pack(">4h", y - (b - t), x, y, x + (r - l)))
         m.g16(-0xd28, plat)
