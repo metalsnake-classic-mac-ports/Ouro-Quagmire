@@ -2,8 +2,9 @@
 //! original's main loop run in Unicorn (`re/tools/run_scenarios.py` →
 //! `re/work/diff/scenarios/NAME.txt`, Random from seed 1) - the same
 //! script played into the port, the robot's fields and the sounds
-//! compared every frame. Each scenario names the parts of the original
-//! not ported yet that it may touch without affecting what is compared.
+//! compared every frame: the robot, the projectile, the movers, the items,
+//! the enemies and the sounds. Each scenario names the parts of the
+//! original not ported yet that it may touch (none left in play).
 
 mod common;
 
@@ -290,18 +291,18 @@ fn hard_landing() {
 
 #[test]
 fn trap_door() {
-    // level 31: roll left over platform 1's trap door, fall through - until
-    // the robot meets a mine (enemies are not ported yet)
-    if let Some((n, why)) = run_limited("trapdoor_l31", &["enemies"], true, 105) {
+    // level 31: roll left over platform 1's trap door, fall through, meet
+    // a mine
+    if let Some((n, why)) = run_to("trapdoor_l31", &[], true) {
         eprintln!("trapdoor_l31: {n} frames equal, then {why:?}");
-        assert_eq!((n, why), (105, None));
+        assert_eq!((n, why), (160, None));
     }
 }
 
 #[test]
 fn walking_off() {
-    // level 4: walk left off platform 1 and on. The other walk_* scenarios
-    // meet enemies (not ported yet) and are kept for later.
+    // level 4: walk left off platform 1 and on (the other walk_* scenarios
+    // are in the enemies' tests)
     if let Some((n, why)) = run_to("walk_a_l4", &["enemies"], true) {
         eprintln!("walk_a_l4: {n} frames equal, then {why:?}");
         assert_eq!((n, why), (300, None));
@@ -355,8 +356,8 @@ fn ladder_edges() {
         ("ladder_tap_l4", 80),
         ("ladder_top_l2", 300),
         ("ladder_even_l14", 260),
-        // ducking at the foot, a flying enemy (kind 5) hits it at frame 240
-        ("ladder_even_down_l14", 235),
+        // ducking at the foot, a witch hits it at frame 240
+        ("ladder_even_down_l14", 260),
         ("reach_a_l2", 70),
         ("reach_b_l2", 70),
     ] {
@@ -409,9 +410,9 @@ fn picking_up_and_shrugging() {
     // level 1: the special key under the arrival dome, which does not lead
     // back: a shrug; one item of each kind (take_k<kind>_l<level>; kind
     // 9 empties the energy: the robot disintegrates and appears again;
-    // k4 and k8 only until an enemy hits the robot; after throws: +5 / +3 and the
+    // after throws: +5 / +3 and the
     // limit of 10 projectiles (6 + 5 = 11 → 10))
-    for (name, frames) in [("items_take_l2", 140), ("shrug_l1", 80), ("take_k3_after6_l2", 260), ("take_k3_after4_l2", 200), ("take_k4_after4_l34", 200), ("take_k2_l7", 60), ("take_k3_l2", 60), ("take_k4_l9", 45), ("take_k6_l21", 60), ("take_k7_l21", 60), ("take_k8_l18", 18), ("take_k9_l17", 120), ("take_k11_l20", 60)] {
+    for (name, frames) in [("items_take_l2", 140), ("shrug_l1", 80), ("take_k3_after6_l2", 260), ("take_k3_after4_l2", 200), ("take_k4_after4_l34", 200), ("take_k2_l7", 60), ("take_k3_l2", 60), ("take_k4_l9", 60), ("take_k6_l21", 60), ("take_k7_l21", 60), ("take_k8_l18", 60), ("take_k9_l17", 120), ("take_k11_l20", 60)] {
         if let Some((n, why)) = run_limited(name, &["enemies"], true, frames) {
             eprintln!("{name}: {n} frames equal, then {why:?}");
             assert_eq!((n, why), (frames, None), "{name}");
@@ -425,9 +426,9 @@ fn walls() {
     // the right wall, a running jump that meets the wall in the air, a roll
     // started at the wall (its first frames go 2 px into it); a projectile
     // through a wall of kind 0 (level 13) and bursting on one of kind 1
-    // (level 23; its burst hits the flying enemies at frame 19), and from the
+    // (level 23; its burst hits the witches at frame 19), and from the
     // right with its left edge at the wall's right edge minus 1 and exactly
-    for (name, frames) in [("wall_left_l13", 220), ("wall_right_l13", 220), ("wall_jump_l13", 200), ("wall_restart_l13", 200), ("throw_wall0_l13", 60), ("throw_wall1_l23", 18), ("throw_wall1_left_l23", 50), ("throw_wall1_left2_l23", 50)] {
+    for (name, frames) in [("wall_left_l13", 220), ("wall_right_l13", 220), ("wall_jump_l13", 200), ("wall_restart_l13", 200), ("throw_wall0_l13", 60), ("throw_wall1_l23", 60), ("throw_wall1_left_l23", 50), ("throw_wall1_left2_l23", 50)] {
         if let Some((n, why)) = run_limited(name, &["enemies"], true, frames) {
             eprintln!("{name}: {n} frames equal, then {why:?}");
             assert_eq!((n, why), (frames, None), "{name}");
@@ -679,6 +680,19 @@ fn eyeballs() {
     // levels 5, 12, 20: eyeballs blinking and hopping both ways, touching
     // the robot (-4 a frame); a hit set by the script (1150 points, burst)
     for (name, frames) in [("watch_k1_l5", 400), ("watch_k5_l12", 400), ("walk_a_l20", 300), ("walk_d_l20", 300), ("take_k11_l20", 60), ("eye_hit_l5", 100)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
+
+#[test]
+fn guards() {
+    // level 50: the guard standing, striking the robot rolling into its
+    // reach, shot (50 points a hit), sinking after its last hit (+6 set to
+    // 2 by the script); the robot at its reach's edge (255: out, 256: in)
+    for (name, frames) in [("watch_k14_l50", 400), ("guard_walk_l50", 300), ("guard_throw_l50", 400), ("guard_sink_l50", 400), ("guard_edge_a_l50", 100), ("guard_edge_b_l50", 100)] {
         if let Some((n, why)) = run_to(name, &[], true) {
             eprintln!("{name}: {n} frames equal, then {why:?}");
             assert_eq!((n, why), (frames, None), "{name}");

@@ -27,16 +27,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       moving platform speed (+0x22); teleporter field b; the `-0x8a2` objects
 - [ ] Draw the moving parts too (teleporters, enemies, moving platforms, robot):
       record the per-frame drawing like `emu_draw.py` and compare with screenshots
-- [ ] Enemies in detail: each kind's routine read (hit rules, timers, random use); the
-      guard (14) with the robot near; the projectile hitting enemies and floors
 - [ ] When the level is built again (death, password) and what `-0x856` means
       then (items are not placed when level = `-0x856`)
-- [ ] Object/enemy kinds and their update routines; the player's physics (singles)
-- [ ] Robot states not yet seen: 15-17, 40/41 duck, 45 (teleport arrival?), 46; the
-      landing rules (seg2:0x391a), being hit by enemies; read the state code for
-      the exact numbers behind the seen ones
-- [ ] The projectile (seg3:0x106c, record around `-0xc9e`), enemies (seg3:0x40ba and
-      its per-kind routines), items, moving platforms (seg3:0xd38/0xcdc)
 - [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
       kind; the dump to cover all state the port keeps (enemy fields, items, score)
 - [ ] Password check and display (seg1:0x6fba ff., seg2:0xfea)
@@ -51,9 +43,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
-- [ ] Core frame, next: the Option keys, the enemies one kind at a time
-      (done: 2 rockets, 4 barrier, 7 bat, 8 spikes, 9 mine, 10 piston, 11 bomb,
-      12 red robot, 3 dragon, 5 witch, 6 crawler, 13 slicer, 1 eyeball; left: 14)
+- [ ] Core frame, next: the Option keys (seg5:0x6552), the sprite queue - each
+      against a scenario dump
 - [ ] Frontend: what the enemies stamp into the picture for good (seg1:0x6efe:
       the barrier's posts and lights) and draw with lines (its beam), from the
       core's state; the piston's rod pieces stamped into / erased from the
@@ -64,7 +55,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -
       not reached by a scenario yet
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its end
-      exactly; the walk_* scenarios of levels 9-20 once enemies are ported; up at a
+      exactly; up at a
       ladder's top with no projectiles (the snap without a ladder found); a projectile
       hitting the robot itself
 - [ ] Projectiles: which sheet the pictures (0,0,4,4) ... and the burst (28,46 ...)

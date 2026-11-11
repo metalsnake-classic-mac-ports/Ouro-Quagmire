@@ -446,6 +446,14 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Guard (14, seg1:0x5806).** The robot's full rect meeting it: energy
+  0. 1: source (48, 0, 61, 43), old rect = rect; its rect 34 px wider to
+  the left meeting the robot → 2. 2: a strike (0, 0, 47, 43), left - 34;
+  3-44 count; 45: back (48, 0, 61, 43), left + 34; 1. 500 (shot, only at
+  1): (62, 0, 75, 48) 5 px up, sound 402 priority 5; 502 (76, 0, 89, 53)
+  5 up; 504 down 5; 506 down 5; 508: score + 50, +6 - 1: at 0 sound 419
+  priority 11 and 509, else 1; +10 = 1. 509: source (48, +10, 61, 43),
+  top + 1, +10 + 1; at 45 gone. Level 50: +6 = 40 hits.
 - **Eyeball (1, seg3:0x38de).** The robot's narrowed rect (no arm)
   meeting it: energy - 4 a frame. Blink: 1 → 50 → 51 → 2 (eye (0, 0,
   19, 10)), 2-5 closing ((0, 180 / 191 / 202 / 213, 19, + 10); at 5,
@@ -1313,6 +1321,11 @@ Rust workspace (see README). What is ported and tested:
   hit set by the script), caught: the harm, the blink pictures, the
   appearing exception, the sound, the first blink, both hops, the turn,
   the count, the points, the burst's rect and length.
+  Guard (level 50: watched, rolled into, shot, sinking after +6 set to
+  2, the robot at the edge of its reach), caught: the full rect, the
+  reach, the strike, its length, the bob, the points, the sound, the
+  sinking's length. Not reached: a hit at sub-state 2 (the strike's
+  first frame). All 149 recorded scenarios now run equal to the end.
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

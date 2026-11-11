@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+pub const PORTED_KINDS: [i16; 14] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -35,8 +35,7 @@ impl Game {
                 11 => self.bomb(i),
                 12 => self.red_robot(i),
                 13 => self.slicer(i),
-                                // 14 seg1:0x5806
-                k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
+                14 => self.guard(i),
                 _ => {}
             }
         }
@@ -1337,6 +1336,60 @@ impl Game {
                 self.level.enemies[i].active = false;
             }
             _ => {}
+        }
+    }
+
+    /// Kind 14, the guard (seg1:0x5806): stands; with the robot within 34
+    /// px to its left it strikes (2, then 3-44 held, 45 back). Touching it
+    /// empties the energy. Shot while standing (1): it bobs (500-507), 50
+    /// points; after +6 hits it sinks away (509, 44 frames).
+    fn guard(&mut self, i: usize) {
+        if sect(self.robot.rect, self.level.enemies[i].rect) && self.vulnerable() {
+            self.robot.energy = 0;
+        }
+        match self.level.enemies[i].sub {
+            1 => {
+                let e = &mut self.level.enemies[i];
+                e.source = Rect::set(48, 0, 61, 43);
+                e.old_rect = e.rect;
+                let mut reach = e.rect;
+                reach.left -= 34;
+                self.scratch = reach;
+                if sect(reach, self.robot.rect) {
+                    self.level.enemies[i].sub = 2;
+                }
+            }
+            2 => self.enemy_anim(i, 3, [0, 0, 47, 43], [-34, 0, 0, 0]),
+            45 => self.enemy_anim(i, 1, [48, 0, 61, 43], [34, 0, 0, 0]),
+            500 => {
+                self.enemy_anim(i, 501, [62, 0, 75, 48], [0, -5, 0, 0]);
+                self.sound(402, 5);
+            }
+            502 => self.enemy_anim(i, 503, [76, 0, 89, 53], [0, -5, 0, 0]),
+            504 => self.enemy_anim(i, 505, [62, 0, 75, 48], [0, 5, 0, 0]),
+            506 => self.enemy_anim(i, 507, [48, 0, 61, 43], [0, 5, 0, 0]),
+            508 => {
+                self.robot.score += 50;
+                let e = &mut self.level.enemies[i];
+                e.p6 -= 1;
+                if e.p6 == 0 {
+                    e.sub = 509;
+                    self.sound(419, 11);
+                } else {
+                    e.sub = 1;
+                }
+                self.level.enemies[i].p10 = 1;
+            }
+            509 => {
+                let t = self.level.enemies[i].p10;
+                self.enemy_anim(i, 509, [48, t, 61, 43], [0, 1, 0, 0]);
+                let e = &mut self.level.enemies[i];
+                e.p10 += 1;
+                if e.p10 == 45 {
+                    e.active = false;
+                }
+            }
+            _ => self.level.enemies[i].sub += 1,
         }
     }
 
