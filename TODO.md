@@ -53,11 +53,12 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
 - [ ] Core frame, next: the Option keys, the enemies one kind at a time
       (done: 2 rockets, 4 barrier, 7 bat, 8 spikes, 9 mine, 10 piston, 11 bomb,
-      12 red robot, 3 dragon, 5 witch, 6 crawler; left: 13, 1, 14)
+      12 red robot, 3 dragon, 5 witch, 6 crawler, 13 slicer; left: 1, 14)
 - [ ] Frontend: what the enemies stamp into the picture for good (seg1:0x6efe:
       the barrier's posts and lights) and draw with lines (its beam), from the
       core's state; the piston's rod pieces stamped into / erased from the
-      offscreen; the bomb launcher and its fuse
+      offscreen; the bomb launcher and its fuse; the slicer's base, the red
+      robot's picture while its shot flies, the crawlers' holes
 - [ ] Decide: the falling bat that pays 1500 points every frame when hit
       again (BUGS.md) - keep, or an option, the sprite queue - each against a scenario dump
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -

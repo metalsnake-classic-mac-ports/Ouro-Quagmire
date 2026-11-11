@@ -160,7 +160,8 @@ def run(m, inp, frames, script, out):
     "d+space"), "click" (mouse button down), "mouse=x,y" (window
     coordinates), "-" for nothing; it holds until the next entry; and
     "e<i>.<field>=<value>" sets an enemy's field once (p6, sub, p10, p12:
-    +6, +8, +10, +12; top, left: the rect and the old rect moved, the rect to it) to reach states
+    +6, +8, +10, +12; flag: +1; top, left: the rect and the old rect moved, the rect to
+    it) to reach states
     play rarely gives. Writes one dump
     line per frame to out (a list)."""
     for f in range(frames):
@@ -183,6 +184,8 @@ def run(m, inp, frames, script, out):
                             t, l, bo, r = struct.unpack(">4h", m.read(b + o, 8))
                             t, bo, l, r = (t + d, bo + d, l, r) if field == "top" else (t, bo, l + d, r + d)
                             m.write(b + o, struct.pack(">4h", t, l, bo, r))
+                    elif field == "flag":
+                        m.g8(b + 1, int(v))
                     else:
                         m.g16(b + {"p6": 6, "sub": 8, "p10": 10, "p12": 12}[field], int(v))
             inp.keys = {KEYCODES[k] for k in names if k in KEYCODES}

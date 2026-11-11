@@ -45,6 +45,7 @@ fn apply(script: &str, input: &mut Input, game: &mut Game) {
                 "sub" => e.sub = v,
                 "p10" => e.p10 = v,
                 "p12" => e.p12 = v,
+                "flag" => e.flag = v as u8,
                 "top" => {
                     let d = v - e.rect.top;
                     for r in [&mut e.rect, &mut e.old_rect] {
@@ -646,6 +647,26 @@ fn crawlers() {
     // script (50 points a frame while it shrinks); the robot aiming beside
     // a hole (the arm not counted)
     for (name, frames) in [("watch_k6_l31", 400), ("trapdoor_l31", 160), ("watch_k6_l32", 800), ("crawler_hit_l31", 200), ("crawler_arm_l32", 800)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
+
+#[test]
+fn slicers() {
+    // levels 43, 44, 46, 47: slicers rising, chasing, bouncing, turning,
+    // killing the robot; level 43: projectiles at one (1000 points), the
+    // robot placed to its right with its flag set (it turns both ways)
+    for (name, frames) in [
+        ("watch_k13_l43", 400),
+        ("watch_k13_l44", 800),
+        ("watch_k13_l46", 800),
+        ("watch_k13_l47", 800),
+        ("slicer_throw_l43", 600),
+        ("slicer_turn_l43", 200),
+    ] {
         if let Some((n, why)) = run_to(name, &[], true) {
             eprintln!("{name}: {n} frames equal, then {why:?}");
             assert_eq!((n, why), (frames, None), "{name}");

@@ -184,6 +184,9 @@ pub struct Enemy {
     /// +38: a second rect - the builder puts the size rect here instead of
     /// at +14 for the bomb (11) and the slicer (13)
     pub zone: Rect,
+    /// +46, +48: the slicer's speed (x, y)
+    pub vx: i16,
+    pub vy: i16,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

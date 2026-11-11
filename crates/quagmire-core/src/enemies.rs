@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 11] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+pub const PORTED_KINDS: [i16; 12] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -33,8 +33,9 @@ impl Game {
                 10 => self.piston(i),
                 11 => self.bomb(i),
                 12 => self.red_robot(i),
+                13 => self.slicer(i),
                 // 1 seg3:0x38de,
-                // 13 seg1:0x5d32, 14 seg1:0x5806
+                // 14 seg1:0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
             }
@@ -1019,6 +1020,224 @@ impl Game {
             e.sub = 10;
             e.rect = Rect::set(e.rect.left, e.rect.top, e.rect.left, e.rect.top);
         }
+    }
+
+    /// Kind 13, a slicer (seg1:0x5d32): rests in its base (+38, stamped at
+    /// start); at rand(30) = 10 it rises out (+12: 4-6) and chases the robot
+    /// (7), speeding up 1 px a frame per axis up to +10, bouncing off
+    /// platforms and walls (once a frame), turning in 6 frames (8, 9).
+    /// Meeting the robot empties its energy and sends it back; shot: 1000
+    /// points and back.
+    fn slicer(&mut self, i: usize) {
+        let mut bounced = false;
+        if self.level.enemies[i].p12 > 6 {
+            let r = self.robot.rect;
+            let body = Rect::set(r.left + 4, r.top + 4, r.right - 4, r.bottom);
+            if sect(body, self.level.enemies[i].rect) && self.vulnerable() {
+                self.robot.energy = 0;
+                self.level.enemies[i].sub = 501;
+            }
+        }
+        if self.level.enemies[i].sub >= 500 {
+            if self.robot.energy != 0 {
+                self.sound(400, 29);
+                self.robot.score += 1000;
+            }
+            // its picture erased (drawing)
+            let e = &mut self.level.enemies[i];
+            e.sub = 1;
+            e.p12 = 2;
+            return;
+        }
+        match self.level.enemies[i].p12 {
+            1 => {
+                // the base stamped (drawing)
+                self.scratch = Rect::set(0, 0, 42, 12);
+                let e = &mut self.level.enemies[i];
+                e.p12 = 2;
+                e.rect = e.zone;
+            }
+            2 => {
+                let e = self.level.enemies[i];
+                if self.rng.rand(30) == 10 && e.p10 >= 0 && e.p6 >= 0 {
+                    self.level.enemies[i].p12 = 4;
+                }
+            }
+            4 => {
+                let e = &mut self.level.enemies[i];
+                let z = e.zone;
+                e.rect = Rect::set(z.left + 14, z.top, z.right - 15, z.top);
+                e.source = Rect::set(43, 0, 56, 0);
+                e.p12 = 5;
+                e.flag = 0;
+                self.sound(420, 12);
+            }
+            5 => {
+                let e = &mut self.level.enemies[i];
+                e.rect.top -= 1;
+                e.source.bottom += 1;
+                if e.source.bottom == 16 {
+                    e.p12 = 6;
+                }
+            }
+            6 => {
+                let e = &mut self.level.enemies[i];
+                e.rect.top -= 1;
+                e.rect.bottom -= 1;
+                if e.zone.top - e.rect.bottom - 5 == 0 {
+                    e.p12 = 7;
+                }
+                e.vx = 0;
+                e.vy = 0;
+            }
+            7 => {
+                let e = self.level.enemies[i];
+                let r = self.robot.rect;
+                if e.flag == 0 && e.rect.left > r.left {
+                    self.level.enemies[i].p12 = 8;
+                }
+                if r.left > e.rect.left && e.flag != 0 {
+                    self.level.enemies[i].p12 = 9;
+                }
+                if r.left > self.level.enemies[i].rect.left {
+                    self.slicer_move(i, 2, &mut bounced);
+                }
+                if r.left < self.level.enemies[i].rect.left {
+                    self.slicer_move(i, 1, &mut bounced);
+                }
+                if r.top > self.level.enemies[i].rect.top {
+                    self.slicer_move(i, 4, &mut bounced);
+                }
+                if r.top < self.level.enemies[i].rect.top {
+                    self.slicer_move(i, 3, &mut bounced);
+                }
+                self.level.enemies[i].sub = 1;
+            }
+            8 => {
+                const STEPS: [([i16; 4], [i16; 4]); 6] = [
+                    ([56, 0, 65, 16], [0, 0, -4, 0]),
+                    ([65, 0, 71, 16], [0, 0, -3, 0]),
+                    ([71, 0, 73, 16], [0, 0, -4, 0]),
+                    ([73, 0, 79, 16], [-4, 0, 0, 0]),
+                    ([79, 0, 88, 16], [-3, 0, 0, 0]),
+                    ([88, 0, 101, 16], [-4, 0, 0, 0]),
+                ];
+                if let s @ 1..=6 = self.level.enemies[i].sub {
+                    let (src, d) = STEPS[s as usize - 1];
+                    self.enemy_anim(i, s + 1, src, d);
+                    if s == 6 {
+                        let e = &mut self.level.enemies[i];
+                        e.p12 = 7;
+                        e.flag = 1;
+                    }
+                }
+            }
+            9 => {
+                const STEPS: [([i16; 4], [i16; 4]); 6] = [
+                    ([79, 0, 88, 16], [4, 0, 0, 0]),
+                    ([73, 0, 79, 16], [3, 0, 0, 0]),
+                    ([71, 0, 73, 16], [4, 0, 0, 0]),
+                    ([65, 0, 71, 16], [0, 0, 4, 0]),
+                    ([56, 0, 65, 16], [0, 0, 3, 0]),
+                    ([43, 0, 56, 16], [0, 0, 4, 0]),
+                ];
+                if let s @ 1..=6 = self.level.enemies[i].sub {
+                    let (src, d) = STEPS[s as usize - 1];
+                    self.enemy_anim(i, s + 1, src, d);
+                    if s == 6 {
+                        let e = &mut self.level.enemies[i];
+                        e.p12 = 7;
+                        e.flag = 0;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// seg1:0x5b18(dir): the slicer speeds up (1 left, 2 right, 3 up, 4
+    /// down; both speeds kept within ±+10) and moves on that axis; moving
+    /// up or down it bounces off platforms (y .. y + 8), sideways off walls
+    /// - unless it bounced this frame already.
+    fn slicer_move(&mut self, i: usize, dir: i16, bounced: &mut bool) {
+        let mut dir = dir;
+        {
+            let e = &mut self.level.enemies[i];
+            match dir {
+                2 => e.vx += 1,
+                1 => e.vx -= 1,
+                3 => e.vy -= 1,
+                4 => e.vy += 1,
+                _ => {}
+            }
+            let m = e.p10;
+            if e.vx.abs() > m {
+                e.vx = if e.vx > 0 { m } else { -m };
+            }
+            if e.vy.abs() > m {
+                e.vy = if e.vy > 0 { m } else { -m };
+            }
+            if dir <= 2 {
+                e.rect.left += e.vx;
+                e.rect.right += e.vx;
+            } else {
+                e.rect.top += e.vy;
+                e.rect.bottom += e.vy;
+            }
+        }
+        if dir >= 3 && !*bounced {
+            for k in 1..=10 {
+                let p = self.level.platforms[k];
+                if !p.active {
+                    continue;
+                }
+                let r = Rect::set(p.x1, p.y, p.x2, p.y + 8);
+                let hit = sect(r, self.level.enemies[i].rect);
+                self.scratch = if hit { crate::game::intersection(r, self.level.enemies[i].rect) } else { Rect::default() };
+                if hit {
+                    self.slicer_bounce(i, &mut dir);
+                    *bounced = true;
+                }
+            }
+        }
+        if dir <= 2 && !*bounced {
+            for k in 1..=10 {
+                let w = self.level.walls[k];
+                if !w.active {
+                    continue;
+                }
+                let r = Rect::set(w.x, w.y1, w.x + 8, w.y2);
+                let hit = sect(r, self.level.enemies[i].rect);
+                self.scratch = if hit { crate::game::intersection(r, self.level.enemies[i].rect) } else { Rect::default() };
+                if hit {
+                    self.slicer_bounce(i, &mut dir);
+                    *bounced = true;
+                }
+            }
+        }
+    }
+
+    /// seg1:0x5a66: a bounce: sound 422 now and then (rand(3) = 2), the
+    /// speed on that axis full the other way, the direction reversed.
+    fn slicer_bounce(&mut self, i: usize, dir: &mut i16) {
+        if self.rng.rand(3) == 2 {
+            self.sound(422, 11);
+        }
+        let e = &mut self.level.enemies[i];
+        match *dir {
+            1 => e.vx = e.p10,
+            2 => e.vx = -e.p10,
+            3 => e.vy = e.p10,
+            4 => e.vy = -e.p10,
+            _ => {}
+        }
+        *dir = match *dir {
+            1 => 2,
+            2 => 1,
+            3 => 4,
+            4 => 3,
+            d => d,
+        };
     }
 
     /// seg3:0xc28: the enemies shown into the sprite queue (drawing); their

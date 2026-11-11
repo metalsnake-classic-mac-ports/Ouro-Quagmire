@@ -446,6 +446,24 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Slicer (13, seg1:0x5d32).** +46 / +48 its speed (x, y), a "bounced
+  this frame" flag in the routine's frame. +12 > 6: the robot's rect 4 px
+  narrower at the sides and the top meeting it: energy 0, sub-state
+  501. Sub-state ≥ 500 (that, or shot - only with +12 > 5): with energy
+  left sound 400 priority 29 and score + 1000; its picture erased; back
+  to +12 = 2 (sub-state 1). +12: 1 the base (0, 0, 42, 12) stamped at
+  +38, rect = +38, 2; 2 rand(30) = 10 (with +10, +6 ≥ 0) → 4; 4 rect
+  (base left + 14, top, right - 15, top), source (43, 0, 56, 0), flag
+  0, sound 420 priority 12, 5; 5 top - 1 and source bottom + 1 until 16
+  → 6; 6 up 1 px until base top - bottom = 5 → 7, speeds 0; 7: turns
+  (flag 0 and robot to the left → 8; flag set and robot to the right →
+  9), then seg1:0x5b18 towards the robot: 2 / 1 (x), 4 / 3 (y), each:
+  speed ± 1, both clamped to ±+10, a move on that axis, then (not yet
+  bounced) up/down: each platform (x1, y, x2, y + 8), sideways: each
+  wall (x .. x + 8) it meets: seg1:0x5a66 - sound 422 priority 11 when
+  rand(3) = 2, the speed full the other way, the direction flipped -
+  and bounced; sub-state 1. 8 / 9: 6 turning frames, then 7 with flag 1
+  / 0.
 - **Crawler (6, seg3:0x3484).** Every frame: the robot's narrowed rect
   (with the arm) meeting it: energy - 4. 500 (shot): score + 50, source
   bottom - 1, top + 1 - a frame, until top > bottom: 10. 1: the hole by
@@ -1270,6 +1288,15 @@ Rust workspace (see README). What is ported and tested:
   the speed, both range turns and the random one, the middles, the
   chance back. Equivalent in the levels: holes 1 and 3 (every crawler
   has +10 = 2).
+  Slicers (levels 43, 44, 46, 47 watched; thrown at; turned both ways
+  with the flag set by the script), caught: the shot's sound and points,
+  the way back, the chance, the rising rect, sound 420, the rising ends,
+  the turn to the right, moving down, the turning frames, both clamps,
+  the platform and wall sizes, the bounce sound, three of the bounce
+  speeds. Not reached: touching or shooting it while it rises (+12 = 6),
+  the robot's top edge exactly, the turn-left test's equality, two
+  bounces in one frame (the once-a-frame flag, the direction flip), a
+  bounce moving right off a wall.
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up
