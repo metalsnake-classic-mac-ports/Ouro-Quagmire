@@ -10,6 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu_levels import ROOT, machine  # noqa: E402
+from machine import STUB  # noqa: E402
 from toolbox import Input, hook_pascal, install, skip  # noqa: E402
 
 SOUNDS = []
@@ -28,6 +29,11 @@ def setup(seed=1):
     # Sound Tool: PlaySound(id, priority) and "is the channel done" (true)
     hook_pascal(m, entry(0x1ea), 4, lambda mm, a: SOUNDS.append(struct.unpack(">hh", a)))
     hook_pascal(m, entry(0x1da), 0, lambda mm, a: 0x100, result=2)
+    # segment 1 calls PlaySound (seg1:0x4a90) directly too (the enemies of
+    # kinds 11-14 and more): its first instruction jumps to the same hook
+    k = entry(0x1ea)
+    seg, off = m.entries[k]
+    m.uc.mem_write(m.address(seg, off), struct.pack(">HI", 0x4EF9, STUB + 0x10 + 2 * k))
     # the play window (seg2:0x31f8: 512 x 364, centred) and the offscreen
     # the level is drawn into: GrafPorts with portRect at +0x10
     m.uc.mem_map(PORTS, 0x1000)

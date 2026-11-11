@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 5] = [4, 7, 8, 9, 10];
+pub const PORTED_KINDS: [i16; 6] = [4, 7, 8, 9, 10, 11];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -27,8 +27,9 @@ impl Game {
                 8 => self.spikes(i),
                 9 => self.mine(i),
                 10 => self.piston(i),
+                11 => self.bomb(i),
                 // 1 seg3:0x38de, 2 0x1f42, 3 0x2118, 5 0x2bea,
-                // 6 0x3484, 11 seg1:0x6842,
+                // 6 0x3484,
                 // 12 0x622c, 13 0x5d32, 14 0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
@@ -437,6 +438,88 @@ impl Game {
                 if e.zone.left == 1 {
                     e.sub = 1;
                 }
+            }
+            _ => {}
+        }
+    }
+
+    /// Kind 11, a bomb launcher (seg1:0x6842) with a fuse of +6 pieces to
+    /// the right and +10 to the left (+38: the launcher's rect). At rand(20)
+    /// = 10 it throws a bomb (4) that steers towards the robot (at most
+    /// 3 px a frame) and falls (trunc(single(gravity · +12)) - 5); it hurts
+    /// 4 a frame and is gone below 384. Shot (500): 900 points and a fuse
+    /// piece burnt; with a side used up it throws no more.
+    fn bomb(&mut self, i: usize) {
+        match self.level.enemies[i].sub {
+            1 => {
+                // the launcher and its fuse pieces are stamped (drawing);
+                // the scratch rect is left at the last piece
+                let e = self.level.enemies[i];
+                let z = e.zone;
+                let mut last = Rect::set(0, 0, 24, 32);
+                if e.p6 >= 1 {
+                    let k = e.p6;
+                    last = Rect::set(z.right + 7 * k, z.bottom - 7, z.right + 7 + 7 * k, z.bottom);
+                }
+                if e.p10 >= 1 {
+                    let k = e.p10;
+                    last = Rect::set(z.left - 7 - 7 * k, z.bottom - 7, z.left - 7 * k, z.bottom);
+                }
+                self.scratch = last;
+                self.level.enemies[i].sub = 2;
+            }
+            2 => {
+                let e = self.level.enemies[i];
+                if self.rng.rand(20) == 10 && e.p10 >= 0 && e.p6 >= 0 {
+                    self.level.enemies[i].sub = 4;
+                }
+            }
+            4 => {
+                self.sound(424, 16);
+                self.sound(400, 2);
+                let e = &mut self.level.enemies[i];
+                e.source = Rect::set(24, 0, 31, 7);
+                let z = e.zone;
+                e.rect = Rect::set(z.left + 9, z.top - 10, z.left + 16, z.top - 3);
+                e.sub = 5;
+                e.old_rect = e.rect;
+                e.p12 = 1;
+            }
+            5 => {
+                if sect(self.robot_body(), self.level.enemies[i].rect) && self.vulnerable() {
+                    self.robot.energy -= 4;
+                }
+                let e = self.level.enemies[i];
+                let dx = (self.robot.rect.left + 3 - e.rect.left).clamp(-3, 3);
+                let g = ((self.gravity as f64) * (e.p12 as f64)) as f32;
+                let dy = (g as f64).trunc() as i16 - 5;
+                let e = &mut self.level.enemies[i];
+                e.rect.left += dx;
+                e.rect.top += dy;
+                e.rect.right += dx;
+                e.rect.bottom += dy;
+                e.p12 += 1;
+                if e.rect.top > 384 {
+                    e.sub = 2;
+                }
+            }
+            500 => {
+                self.sound(423, 2);
+                self.robot.score += 900;
+                // the bomb erased (drawing), a fuse piece burnt
+                let e = &mut self.level.enemies[i];
+                let z = e.zone;
+                let piece = if e.p6 > e.p10 {
+                    let k = e.p6;
+                    e.p6 -= 1;
+                    Rect::set(z.right + 7 * k, z.bottom - 7, z.right + 7 + 7 * k, z.bottom)
+                } else {
+                    let k = e.p10;
+                    e.p10 -= 1;
+                    Rect::set(z.left - 7 - 7 * k, z.bottom - 7, z.left - 7 * k, z.bottom)
+                };
+                self.scratch = piece;
+                e.sub = 2;
             }
             _ => {}
         }

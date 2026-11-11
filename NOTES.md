@@ -446,6 +446,23 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Bomb launcher (11, seg1:0x6842).** +38 is the launcher's rect, +6 /
+  +10 the fuse pieces right / left (7 x 7 each, beside its bottom). 1:
+  the launcher (source (0, 0, 24, 32)) and the fuse (source (24, 0, 31,
+  7)) stamped for good; 2. 2: rand(20) = 10 with +10 ≥ 0 and +6 ≥ 0 → 4.
+  4: sound 424 priority 16 ("Launch"?), sound 400 priority 2, source
+  (24, 0, 31, 7), the bomb (7 x 7) at the launcher's left + 9, top - 10,
+  old rect = rect, +12 = 1; 5. 5: the robot's narrowed rect (no arm)
+  meeting it: energy - 4; it moves by dx = robot left + 3 - its left
+  clamped to ±3 and dy = trunc(single(gravity · +12)) - 5 (seg1:0x4b9c,
+  as the projectile); +12 + 1; top > 384: 2. 500 (shot, only while
+  flying): sound 423 priority 2, score + 900, the bomb erased, the fuse
+  piece on the side with more (+6 > +10: the right one) erased and its
+  count - 1; 2. With +10 < 0 it throws no more (+6 never goes below 0
+  first: equal counts burn the left side). Shown (seg3:0xc28) only at 5.
+  seg1 calls PlaySound (seg1:0x4a90) directly: the frame runner hooks
+  the routine itself, not only its jump table entry (before, the sounds
+  of kinds 11-14 were missed; no other scenario changed).
 - **Bat (7, seg3:0x2eec).** Every frame first rand(200) = 25: sound 411
   priority 1 (a chirp). 500 (hit): score + 1500, sub-state = +6 (the
   sub-state before), +6 = 500 (falling). 1: source (26, 5, 33, 14), +38
@@ -1124,6 +1141,14 @@ Rust workspace (see README). What is ported and tested:
   height exactly), caught: the arm, the first source, the counter's
   reset and step, the rod counter's start, down and up, the stop (`<=`,
   - 4), the hold, the way back.
+  Bombs (level 26: thrown at the robot left and right of the launcher,
+  shot down; set by the script: a longer fuse, a bomb held at 384, one
+  beside the robot), caught: the chance, both sounds, the start rect,
+  +12's start, the harm, both clamps, the robot's left + 3, trunc, the
+  end below 384, the shot's sound and points, the side burnt, the
+  narrowed rect, seg3:0xede only at 5. Survived, equivalent: +6 ≥ 0 in
+  the throw test (never negative while +10 is not, with the builders'
+  values).
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

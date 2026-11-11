@@ -557,3 +557,19 @@ fn pistons() {
         }
     }
 }
+
+#[test]
+fn bombs() {
+    // level 26: bombs thrown at the robot (and the pistons), shot down with
+    // projectiles straight up (900 points, the fuse burnt); a longer fuse
+    // set by the script (2 right, 1 left: both sides burn); the robot to
+    // the right (the bombs steer 3 px a frame that way); set by the script:
+    // a bomb held at top 384 (gone only past it), one beside the robot (its
+    // rect meets the robot's, not the narrowed one)
+    for (name, frames) in [("watch_k11_l26", 400), ("bomb_shoot_l26", 400), ("bomb_fuse_l26", 1000), ("bomb_right_l26", 400), ("bomb_gone_l26", 60), ("bomb_side_l26", 70)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
