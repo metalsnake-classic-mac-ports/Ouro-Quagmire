@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 4] = [4, 7, 8, 9];
+pub const PORTED_KINDS: [i16; 5] = [4, 7, 8, 9, 10];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -26,8 +26,9 @@ impl Game {
                 7 => self.bat(i),
                 8 => self.spikes(i),
                 9 => self.mine(i),
+                10 => self.piston(i),
                 // 1 seg3:0x38de, 2 0x1f42, 3 0x2118, 5 0x2bea,
-                // 6 0x3484, 10 seg1:0x6c14, 11 0x6842,
+                // 6 0x3484, 11 seg1:0x6842,
                 // 12 0x622c, 13 0x5d32, 14 0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
@@ -385,6 +386,59 @@ impl Game {
                 self.level.enemies[i].sub = 2;
             }
             _ => self.level.enemies[i].sub += 1,
+        }
+    }
+
+    /// Kind 10, a piston (seg1:0x6c14): idles in a 4-frame cycle, counting
+    /// cycles in +12; after +10 of them it pushes down 3 px a frame (10)
+    /// to platform +6's height - 4, holds (15-19), and goes back up as many
+    /// steps (20; +38 left counts them). Touching it empties the energy.
+    fn piston(&mut self, i: usize) {
+        let mut body = self.robot_body();
+        self.feet_for_landing(&mut body);
+        if sect(body, self.level.enemies[i].rect) && self.vulnerable() {
+            self.robot.energy = 0;
+        }
+        match self.level.enemies[i].sub {
+            1 => {
+                self.enemy_anim(i, 2, [0, 3, 17, 9], [0; 4]);
+                let e = &mut self.level.enemies[i];
+                if e.p12 == e.p10 {
+                    e.p12 = 1;
+                    e.sub = 10;
+                    e.zone.left = 1;
+                }
+            }
+            2 => self.enemy_anim(i, 3, [0, 9, 17, 15], [0; 4]),
+            3 => self.enemy_anim(i, 4, [0, 15, 17, 21], [0; 4]),
+            4 => {
+                self.enemy_anim(i, 1, [0, 21, 17, 27], [0; 4]);
+                self.level.enemies[i].p12 += 1;
+            }
+            10 => {
+                // a piece of the rod stamped into the offscreen (drawing)
+                self.scratch = Rect::set(0, 0, 11, 3);
+                let e = &mut self.level.enemies[i];
+                e.rect.top += 3;
+                e.rect.bottom += 3;
+                if self.level.platforms[e.p6 as usize].y - 4 <= e.rect.bottom {
+                    e.sub = 15;
+                }
+                e.zone.left += 1;
+            }
+            15..=19 => self.level.enemies[i].sub += 1,
+            20 => {
+                // the rod's lowest piece erased in the offscreen (drawing)
+                let e = &mut self.level.enemies[i];
+                self.scratch = Rect::set(e.rect.left + 3, e.rect.top - 3, e.rect.right - 3, e.rect.top);
+                e.zone.left -= 1;
+                e.rect.top -= 3;
+                e.rect.bottom -= 3;
+                if e.zone.left == 1 {
+                    e.sub = 1;
+                }
+            }
+            _ => {}
         }
     }
 

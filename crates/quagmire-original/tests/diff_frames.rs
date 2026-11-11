@@ -542,3 +542,18 @@ fn barriers() {
         }
     }
 }
+
+#[test]
+fn pistons() {
+    // level 19: a piston pushing down and back up, with the robot away,
+    // under it, and at its right edge (417: hit, 418: not), three cycles
+    // before each push (+10 set to 3); level 24: two long pistons, the
+    // robot aiming beside one (the arm not counted), one put where its
+    // bottom meets platform height - 4 exactly
+    for (name, frames) in [("watch_k10_l19", 400), ("piston_hit_l19", 150), ("piston_edge_a_l19", 150), ("piston_edge_b_l19", 150), ("piston_count_l19", 300), ("watch_k10_l24", 300), ("piston_arm_l24", 200), ("piston_stop_l24", 200)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}

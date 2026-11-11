@@ -379,7 +379,7 @@ enemy_summary.py` condenses a dump):
 | 7 bat | seg3:0x2eec | 154 | 5, 6, 7, 9, 16, 18, 19, 22, 33, 34 | hangs, then flies off on a wavy path, sound 411 "Bat" |
 | 8 spikes | seg3:0x1530 | 158 | 1, 2, 13, 25, 29, 33, 35-37, 46, 47 | come up and go down on a timer (+6, +10 from the builder); up: energy 0 |
 | 9 mine | seg3:0x1944 | 160 | 2, 14, 15, 30, 31, 40 | lies still; touched: energy -57, sound 400 "Pow" |
-| 10 piston | seg1:0x6c14 | 162 | 19, 20, 24, 26, 42 | moves up and down 3 px a frame; touching: energy -1 a frame |
+| 10 piston | seg1:0x6c14 | 162 | 19, 20, 24, 26, 42 | moves up and down 3 px a frame; touching: energy 0 |
 | 11 bomb | seg1:0x6842 | 166 | 26, 28, 29, 32, 35, 39, 41, 42, 45 | falls from the top on a parabola (singles); a hit: energy -4 a frame for 5 frames |
 | 12 red robot | seg1:0x622c | 168 | 36, 37, 38, 40, 49 | patrols 2 px a frame; touching: energy 0 |
 | 13 slicer | seg1:0x5d32 | 176 | 43-47 | rises, then flies left on a wave; touching: energy 0 |
@@ -438,6 +438,14 @@ the rolling frames) - not for the mine's blast.
   off (sources (0, 20, 2, 29), (0, 30, 2, 39)); 2. Not drawn as a sprite
   (seg3:0xc28 leaves kind 4 out): the frontend draws posts, lights and
   beam from the sub-state, the flag and the rects.
+- **Piston (10, seg1:0x6c14).** First, every frame: the robot's
+  narrowed rect (with the arm) meeting it empties the energy. 1-4: an
+  idle cycle (sources (0, 3, 17, 9), (0, 9, 17, 15), (0, 15, 17, 21),
+  (0, 21, 17, 27)); at 4 +12 + 1; at 1, when +12 = +10: +12 = 1, +38
+  left = 1, 10. 10: a piece of the rod stamped into the offscreen, the
+  rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
+  15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
+  +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
 - **Bat (7, seg3:0x2eec).** Every frame first rand(200) = 25: sound 411
   priority 1 (a chirp). 500 (hit): score + 1500, sub-state = +6 (the
   sub-state before), +6 = 500 (falling). 1: source (26, 5, 33, 14), +38
@@ -1111,6 +1119,11 @@ Rust workspace (see README). What is ported and tested:
   with the bat's old rect - in the only levels with both kinds (7, 18)
   the bats come after the barriers in the table, so their old rect is
   their rect when the beam fires.
+  Pistons (levels 19 and 24; the robot under one, beside one at its
+  edge and aiming beside one; +10 set to 3; one moved to meet the stop
+  height exactly), caught: the arm, the first source, the counter's
+  reset and step, the rod counter's start, down and up, the stop (`<=`,
+  - 4), the hold, the way back.
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up
