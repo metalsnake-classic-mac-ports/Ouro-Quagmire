@@ -1,0 +1,419 @@
+//! The game: New Game, level changes and one frame of the original's main
+//! loop (seg5:0x6b80), in the original's order.
+//!
+//! Ported so far: New Game (seg2:0x13ba), teleporting into a level
+//! (seg2:0x1222, without its presentation), placing the robot at a
+//! teleporter (seg1:0x5530), the robot's start values (seg1:0x5736,
+//! 0x56f0, 0x57a0), the death check (seg2:0x4cc4), the robot's frame
+//! (seg2:0x79a4) with the states listed in `robot.rs`, the arrival
+//! dome's sound (seg3:0x96c) and aiming (seg5:0x5e7a). Not yet: input
+//! actions, the status bar's rules, walls, movers, enemies, the
+//! projectile, items, falling and the other robot states - a frame that
+//! needs one of them sets [`Game::unported`].
+
+use crate::level::{Level, Script};
+use crate::random::Random;
+use crate::rect::Rect;
+
+/// A sound the original starts with seg1:0x4a90(id, priority).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sound {
+    pub id: i16,
+    pub priority: i16,
+}
+
+/// What the Mac reports in a frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Input {
+    /// `GetKeys`: key code k is bit k mod 8 of byte k / 8.
+    pub keymap: [u8; 16],
+    pub button: bool,
+    /// `GetMouse` in the play window: horizontal, vertical.
+    pub mouse: (i16, i16),
+}
+
+/// The robot's record at `-0xd30` (offsets in comments).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Robot {
+    /// +0..+4: set from `mode` by seg1:0x57a0
+    pub mode_flags: [bool; 5],
+    /// +5 (`-0xd2b`)
+    pub b5: bool,
+    /// +6 (`-0xd2a`): disintegrating
+    pub dying: bool,
+    /// +7 (`-0xd29`): facing right
+    pub facing_right: bool,
+    /// +8 (`-0xd28`)
+    pub platform: i16,
+    /// +0xa (`-0xd26`), +0xc (`-0xd24`)
+    pub state: i16,
+    pub sub: i16,
+    /// +0xe (`-0xd22`)
+    pub mode: i16,
+    /// +0x10 (`-0xd20`): fall speed, ladder or teleporter number
+    pub v: i16,
+    /// +0x12: last frame's rect
+    pub old_rect: Rect,
+    /// +0x1a (`-0xd16`)
+    pub rect: Rect,
+    /// +0x22 (`-0xd0e`): source rect in the robot sheet
+    pub source: Rect,
+    /// +0x2a (`-0xd06`)
+    pub w2a: i16,
+    /// +0x2c (`-0xd04`)
+    pub lives: i16,
+    /// +0x2e (`-0xd02`): energy as last drawn
+    pub energy_shown: i16,
+    /// +0x30 (`-0xd00`)
+    pub energy: i16,
+    /// +0x32 (`-0xcfe`): score as last drawn
+    pub score_shown: i32,
+    /// +0x36 (`-0xcfa`)
+    pub score: i32,
+    /// +0x36 + 4 i, i 1..10 (bytes)
+    pub a: [bool; 11],
+    /// +0x5e + 4 i (byte), +0x60 + 4 i (word), i 1..10
+    pub b: [(bool, i16); 11],
+    /// +0x8a (`-0xca6`)
+    pub projectiles: i16,
+    /// +0x8c (`-0xca4`)
+    pub w8c: i16,
+    /// +0x8e (`-0xca2`): the aim before this frame's change
+    pub aim_before: i16,
+    /// +0x90 (`-0xca0`): 1..17
+    pub aim: i16,
+    /// +0x92 (`-0xc9e`): a projectile in flight
+    pub throwing: bool,
+}
+
+/// The game state the original keeps in its globals.
+#[derive(Clone, Debug)]
+pub struct Game {
+    pub scripts: Vec<Script>,
+    pub level: Level,
+    pub robot: Robot,
+    pub rng: Random,
+    /// `-0x856`
+    pub previous_level: i16,
+    /// `-0x858`: the teleporter the robot arrived at (for a restart)
+    pub arrival: i16,
+    /// `-0x85c`
+    pub playing: bool,
+    /// `-0x596`
+    pub paused: bool,
+    /// `-0x5b4`
+    pub ticks_per_frame: i16,
+    /// `-0x59e` (single)
+    pub gravity: f32,
+    /// `-0xeb4 .. -0xeaa`: left, right, down, up, jump, special (characters)
+    pub keys: [i16; 6],
+    /// `-0x10e`: mouse aiming (set at start-up)
+    pub aim_enabled: bool,
+    /// `screenBits.bounds.bottom` (`-0xa6`): the aim bands depend on it
+    pub screen_height: i16,
+    /// `-0xd98` (v, h), `-0xd9c`: the mouse this and last time
+    pub mouse: (i16, i16),
+    pub mouse_before: (i16, i16),
+    /// `-0x54d`, `-0x54e`
+    pub jump_kept: bool,
+    pub b54e: bool,
+    /// Sounds started this frame.
+    pub sounds: Vec<Sound>,
+    /// The first part of the original this frame needed that is not ported.
+    pub unported: Option<String>,
+}
+
+const ENERGY_FULL: i16 = 114;
+
+impl Game {
+    pub fn new(scripts: Vec<Script>, seed: u32) -> Game {
+        Game {
+            scripts,
+            level: Level::default(),
+            robot: Robot::default(),
+            rng: Random::new(seed),
+            previous_level: 0,
+            arrival: 0,
+            playing: false,
+            paused: false,
+            ticks_per_frame: 2,
+            gravity: 0.2,
+            keys: [b'a' as i16, b'd' as i16, b's' as i16, b'w' as i16, b' ' as i16, b'q' as i16],
+            aim_enabled: true,
+            screen_height: 480,
+            mouse: (0, 0),
+            mouse_before: (0, 0),
+            jump_kept: false,
+            b54e: false,
+            sounds: Vec::new(),
+            unported: None,
+        }
+    }
+
+    pub(crate) fn sound(&mut self, id: i16, priority: i16) {
+        self.sounds.push(Sound { id, priority });
+    }
+
+    pub(crate) fn unported(&mut self, what: impl Into<String>) {
+        if self.unported.is_none() {
+            self.unported = Some(what.into());
+        }
+    }
+
+    /// File > New Game (seg2:0x13ba): a hidden teleporter into level 1,
+    /// teleporter 1, platform 1.
+    pub fn new_game(&mut self, input: &Input) {
+        self.ticks_per_frame = 2;
+        self.gravity = 0.2;
+        self.level.number = 5;
+        self.previous_level = 0;
+        self.playing = true;
+        // seg5:0x4ea2(1, x 0, platform 0, dest 1, arrival 1, its platform 1)
+        let t = &mut self.level.teleporters[1];
+        t.platform = 0;
+        t.active = true;
+        t.dest = 1;
+        t.arrive = 1;
+        t.arrive_platform = 1;
+        self.robot_init();
+        self.teleport(1, input);
+    }
+
+    /// seg1:0x56f0
+    fn robot_reset(&mut self) {
+        let r = &mut self.robot;
+        r.energy_shown = -100;
+        r.score_shown = -1;
+        r.aim_before = -1;
+        r.w2a = -1;
+        r.w8c = 0;
+        for i in 1..=10 {
+            r.a[i] = false;
+        }
+    }
+
+    /// seg1:0x57a0: one of the five flags by `mode`.
+    fn mode_flags(&mut self) {
+        let r = &mut self.robot;
+        r.mode_flags = [false; 5];
+        let flag = match r.mode {
+            1 => Some(1),
+            2 => Some(0),
+            3 => Some(3),
+            4 => Some(2),
+            5 => Some(4),
+            _ => None,
+        };
+        if let Some(f) = flag {
+            r.mode_flags[f] = true;
+        }
+    }
+
+    /// seg1:0x5736
+    fn robot_init(&mut self) {
+        self.robot_reset();
+        self.robot.dying = false;
+        self.robot.throwing = false;
+        self.robot.mode = 1;
+        self.mode_flags();
+        let r = &mut self.robot;
+        r.energy = ENERGY_FULL;
+        r.score = 0;
+        r.lives = 3;
+        r.projectiles = 10;
+        for i in 1..=10 {
+            r.b[i] = (true, 1);
+        }
+        r.aim = 2;
+    }
+
+    /// seg2:0x1222: through teleporter `i` of the current level (without
+    /// the fades, the pattern and the drawing).
+    pub fn teleport(&mut self, i: usize, input: &Input) {
+        let t = self.level.teleporters[i];
+        if t.dest == 0 {
+            self.unported("teleporter without destination: the end of the game");
+            return;
+        }
+        let lives = self.robot.lives;
+        self.robot_reset();
+        let (arrive, arrive_platform) = (t.arrive, t.arrive_platform);
+        if t.dest != self.previous_level {
+            self.previous_level = self.level.number;
+        }
+        let dest = t.dest;
+        // the level is built twice: seg5:0 here, and again by seg2:0x53e
+        // after clearing (seg1:0x55de) - the random numbers are drawn twice
+        self.build(dest);
+        self.robot.lives = lives;
+        self.level.clear();
+        self.build(dest);
+        crate::draw::still_parts(&mut self.level);
+        self.level.prepare_movers();
+        self.place(arrive, arrive_platform);
+        self.arrival = arrive;
+        self.mouse = (input.mouse.1, input.mouse.0);
+        self.mouse_before = self.mouse;
+        self.robot.lives = lives;
+    }
+
+    fn build(&mut self, number: i16) {
+        let script = self.scripts[(number - 1) as usize].clone();
+        let previous = self.previous_level;
+        let mut rng = self.rng.clone();
+        self.level.build(&script, previous, &mut rng);
+        self.rng = rng;
+    }
+
+    /// seg1:0x5530: the robot appears under teleporter `t` on platform `p`.
+    pub fn place(&mut self, t: i16, p: i16) {
+        let dome = self.level.teleporters[t as usize].rect;
+        self.level.teleporters[t as usize].used = true;
+        let y = self.level.platforms[p as usize].y;
+        let r = &mut self.robot;
+        r.platform = p;
+        r.state = 1;
+        r.sub = 1;
+        r.rect = Rect::set(dome.left + 6, y, dome.left + 18, y);
+        r.old_rect = r.rect;
+        r.mode = 1;
+        self.mode_flags();
+        self.robot.facing_right = self.robot.rect.right < 250;
+    }
+
+    /// One pass of the main loop (seg5:0x6b80) while playing.
+    pub fn frame(&mut self, input: &Input) {
+        self.sounds.clear();
+        self.input(input);
+        if self.paused || !self.playing {
+            return;
+        }
+        // seg2:0x14f0(true): the status bar (its rules are not ported yet)
+        // seg3:0x948: the sprite queue is cleared (drawing)
+        if self.robot.state == 13 && self.robot.dying {
+            self.robot.state = 15;
+        }
+        self.death_check();
+        self.robot_frame();
+        if self.playing {
+            // seg3:0xd38 movers, 0x40ba enemies, 0xbbe/0xcdc/0xc28 sprite
+            // queue, 0xede enemies against the robot, 0x106c projectile
+            // and items, 0x6b8 drawing: not ported yet
+            if self.level.movers[1..=5].iter().any(|m| m.active) {
+                self.unported("movers (seg3:0xd38)");
+            }
+            if self.level.enemies[1..=7].iter().any(|e| e.active) {
+                self.unported("enemies (seg3:0x40ba, 0xede)");
+            }
+            self.aim(input);
+        }
+    }
+
+    /// seg5:0x645a while playing (the parts ported so far).
+    fn input(&mut self, input: &Input) {
+        if input.button && !self.paused && self.playing {
+            self.unported("throwing (seg2:0x4916 from the mouse button)");
+        }
+        if input.keymap.iter().any(|&b| b != 0) {
+            self.unported("key actions (seg5:0x645a)");
+        }
+    }
+
+    /// seg2:0x4cc4
+    fn death_check(&mut self) {
+        let r = &mut self.robot;
+        if r.energy <= 0 && !r.dying {
+            r.dying = true;
+            if r.state == 0 {
+                r.state = 30;
+                r.sub = 1;
+                self.sound(410, 20);
+            }
+            if self.robot.state == 40 {
+                self.robot.state = 41;
+            }
+        }
+        if self.robot.state == 0 && self.robot.dying {
+            self.robot.state = 30;
+            self.sound(410, 20);
+        }
+    }
+
+    /// seg2:0x79a4
+    fn robot_frame(&mut self) {
+        self.robot_states();
+        if self.level.walls[1..=10].iter().any(|w| w.active) {
+            self.unported("walls (seg2:0x78c2)");
+        }
+        let r = &self.robot;
+        let hurt = r.energy < r.energy_shown && r.state != 45 && !(r.state == 10 && r.sub == 3);
+        if hurt && self.playing {
+            self.sound(415, 7);
+        }
+        if self.robot.state == 0 {
+            self.robot.rect.right = self.robot.rect.left + 12;
+        }
+    }
+
+    /// seg3:0x96c(sub): the arrival dome's lights while the robot appears.
+    pub(crate) fn dome_lights(&mut self, sub: i16) {
+        let mut d7 = sub;
+        for i in 1..=3 {
+            if d7 > 43 || !self.level.teleporters[i].used {
+                continue;
+            }
+            self.b54e = false;
+            if d7 == 2 {
+                self.sound(398, 12);
+            }
+            if d7 == 43 {
+                self.level.teleporters[i].used = false;
+            }
+            // the rest draws the lights; d7 is left as (d7 mod 11) mod 3
+            d7 = (d7 % 11) % 3;
+        }
+    }
+
+    /// seg5:0x5e7a: the mouse sets the aim while the robot aims.
+    fn aim(&mut self, input: &Input) {
+        if self.robot.state != 13 {
+            return;
+        }
+        self.mouse = (input.mouse.1, input.mouse.0);
+        if self.robot.mode == 5 || !self.aim_enabled {
+            return;
+        }
+        let r = &mut self.robot;
+        r.aim_before = r.aim;
+        let band = self.screen_height / 17;
+        let v = self.mouse.0;
+        let mut target = 17;
+        for k in 1..=16 {
+            if band * k - 50 > v {
+                target = k;
+                break;
+            }
+        }
+        r.aim = target;
+        if (r.aim - r.aim_before).abs() > 1 {
+            r.aim = if r.aim > r.aim_before { r.aim_before + 1 } else { r.aim_before - 1 };
+        }
+        r.aim = r.aim.clamp(1, 17);
+        if aim_group(r.aim) != aim_group(r.aim_before) {
+            r.state = if r.aim > r.aim_before { 17 } else { 16 };
+        }
+        self.mouse_before = self.mouse;
+    }
+}
+
+/// seg5:0x5e0c: the aim's arm position, 1..5 (0 outside 1..17).
+pub fn aim_group(aim: i16) -> i16 {
+    match aim {
+        1..=3 => 1,
+        4..=7 => 2,
+        8..=11 => 3,
+        12..=14 => 4,
+        15..=17 => 5,
+        _ => 0,
+    }
+}

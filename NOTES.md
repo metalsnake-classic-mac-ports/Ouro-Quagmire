@@ -252,6 +252,17 @@ Projectiles are capped at 10 right there. Which kind looks like which
 bottle (the help: "learn which bottles to pick up") is in the set
 sheets (seg2:0x5f2 draws items, call site 0x82e).
 
+### The sprite queue (seg3)
+
+Every frame seg3:0x948 clears a queue of 15 sprites (`-0x546 + 34 i`);
+seg3:0x8b0(source, destination, old rect, sheet, mask) puts one into
+the first free slot: the robot (seg3:0xbbe; its sheet by facing,
+`-0xd70`/`-0xd74` right, `-0xd78`/`-0xd7c` left), the movers (0xcdc),
+the enemies (0xc28: not the barrier (4), launchers only with their
+counter above 100, bombs only at sub-state 5, slicers only with +12
+≥ 5); seg3:0x6b8 draws them. In the port the core will hand this list
+to the frontend.
+
 ### Rules inside the status bar drawing (seg2:0x14f0)
 
 The status bar is drawn every frame (`seg2:0x14f0(true)`, first in the
@@ -734,6 +745,24 @@ Rust workspace (see README). What is ported and tested:
   `levels.txt`, 24 sprite sheets (RGBA, alpha from the mask picture,
   colours outside the screen palette mapped to the nearest one), 11
   pictures, 8 patterns, 31 sounds (WAV).
+- **The game frame** (`quagmire-core::game`, `robot`): New Game
+  (seg2:0x13ba), teleporting into a level (seg2:0x1222: the level is
+  **built twice** - seg5:0 directly and again by seg2:0x53e after
+  clearing -, so every enemy's chance is drawn twice), placing the robot
+  (seg1:0x5530), its start values (seg1:0x5736/0x56f0/0x57a0), the
+  death check, the robot's frame (seg2:0x79a4) with states 0, 1, 12,
+  13, 15, 16, 17, the arrival dome's sound (seg3:0x96c) and aiming
+  (seg5:0x5e7a, screen height 480). What is not ported yet sets
+  `Game::unported`. `tests/diff_frames.rs` plays the scenarios'
+  scripts into the port and compares the robot's fields and the sounds
+  every frame: start_idle (200 frames), aim_l1 (120), aim_bands_l1
+  (645: the mouse just above and on every band boundary) - equal.
+  Planted bugs caught: arm delta, appear source, band boundary (only
+  with aim_bands_l1), dome sound frame, facing at arrival, the
+  projectile rule. Not yet compared: enemies, the sprite queue, the
+  status bar.
+- QuickDraw's `randSeed` is `-0xb4(a5)` (`thePort` at `-0x36`, minus
+  126); the main program seeds it from the clock (`GetDateTime`).
 - **Frontend** `ouro-quagmire` (crate `quagmire`, SDL3): for now a level
   viewer - the level built by the core and drawn from the pack
   (`render::level_picture`: pattern tiled, still parts copied); ← →

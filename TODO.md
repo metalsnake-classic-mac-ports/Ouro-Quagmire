@@ -51,7 +51,11 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
-- [ ] Core: the frame (main loop order), robot states, enemies, items - against the
-      scenario dumps
+- [ ] Core frame, next: the status bar rules (seg2:0x14f0 parts), the sprite queue, key
+      actions (seg5:0x645a, seg2:0x4056 ...), walking/turning/stopping (3-6), falling and
+      landing (10, seg2:0x391a), jumps (7, 11), throwing (14, seg3:0x106c), ladders
+      (20-26), teleporting (50, 55), items (45, 46), death (30), the enemies one kind
+      at a time - each against a scenario dump
+- [ ] Scenario dumps from other levels than via New Game (start_level) in diff_frames
 - [ ] Option: platform set 133's right end edge original (white) / fixed (yellow), see
       BUGS.md; the pack needs both versions of row 9
