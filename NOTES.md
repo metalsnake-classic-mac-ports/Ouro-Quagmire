@@ -748,7 +748,12 @@ Rust workspace (see README). What is ported and tested:
 - **The game frame** (`quagmire-core::game`, `robot`): New Game
   (seg2:0x13ba), teleporting into a level (seg2:0x1222: the level is
   **built twice** - seg5:0 directly and again by seg2:0x53e after
-  clearing -, so every enemy's chance is drawn twice), placing the robot
+  clearing -, so every enemy's chance is drawn twice; the first build is
+  there to get the new level's pattern id `-0xc7a` for seg2:0x11c6,
+  which fills window and offscreen with it before seg2:0x53e draws;
+  everything the first build sets is cleared and set again, so the only
+  trace is the random numbers drawn - same probabilities, kept in the
+  port for equal random sequences), placing the robot
   (seg1:0x5530), its start values (seg1:0x5736/0x56f0/0x57a0), the
   death check, the robot's frame (seg2:0x79a4) with states 0, 1, 12,
   13, 15, 16, 17, the arrival dome's sound (seg3:0x96c) and aiming
