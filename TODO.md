@@ -53,7 +53,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
 - [ ] Core frame, next: the Option keys, the enemies one kind at a time
       (done: 2 rockets, 4 barrier, 7 bat, 8 spikes, 9 mine, 10 piston, 11 bomb,
-      12 red robot, 3 dragon, 5 witch; left: 6, 13, 1, 14)
+      12 red robot, 3 dragon, 5 witch, 6 crawler; left: 13, 1, 14)
 - [ ] Frontend: what the enemies stamp into the picture for good (seg1:0x6efe:
       the barrier's posts and lights) and draw with lines (its beam), from the
       core's state; the piston's rod pieces stamped into / erased from the

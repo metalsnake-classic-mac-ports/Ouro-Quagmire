@@ -638,3 +638,17 @@ fn witches() {
         }
     }
 }
+
+#[test]
+fn crawlers() {
+    // levels 31, 32: crawlers coming out of their holes, crawling, turning,
+    // going back in, touching the robot (-4 a frame); a hit set by the
+    // script (50 points a frame while it shrinks); the robot aiming beside
+    // a hole (the arm not counted)
+    for (name, frames) in [("watch_k6_l31", 400), ("trapdoor_l31", 160), ("watch_k6_l32", 800), ("crawler_hit_l31", 200), ("crawler_arm_l32", 800)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}

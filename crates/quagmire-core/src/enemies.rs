@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 10] = [2, 3, 4, 5, 7, 8, 9, 10, 11, 12];
+pub const PORTED_KINDS: [i16; 11] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -26,6 +26,7 @@ impl Game {
                 3 => self.dragon(i),
                 4 => self.barrier(i),
                 5 => self.witch(i),
+                6 => self.crawler(i),
                 7 => self.bat(i),
                 8 => self.spikes(i),
                 9 => self.mine(i),
@@ -33,7 +34,7 @@ impl Game {
                 11 => self.bomb(i),
                 12 => self.red_robot(i),
                 // 1 seg3:0x38de,
-                // 6 0x3484, 13 seg1:0x5d32, 14 seg1:0x5806
+                // 13 seg1:0x5d32, 14 seg1:0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
             }
@@ -917,6 +918,107 @@ impl Game {
             e.sub = -30;
         }
         e.sub += 1;
+    }
+
+    /// Kind 6, a crawler from a hole (seg3:0x3484): the hole (+38, its
+    /// picture by +10) is stamped at start; now and then (rand(50) = 5) the
+    /// crawler comes out and crawls 2 px a frame within +6 px (+10 counts
+    /// where it is), turning at the ends or at random, and over the hole it
+    /// may go back in (rand(6) = 5). Touching it: energy - 4 a frame. Shot:
+    /// 50 points a frame while it shrinks away.
+    fn crawler(&mut self, i: usize) {
+        let mut body = self.robot_body();
+        self.feet_for_landing(&mut body);
+        if sect(body, self.level.enemies[i].rect) && self.vulnerable() {
+            self.robot.energy -= 4;
+        }
+        let e = &mut self.level.enemies[i];
+        if e.sub == 500 {
+            self.robot.score += 50;
+            e.source.bottom -= 1;
+            e.rect.top += 1;
+            if e.rect.top > e.rect.bottom {
+                e.sub = 10;
+            }
+        }
+        if e.sub == 1 {
+            let hole = match e.p10 {
+                1 => Some(Rect::set(0, 10, 8, 14)),
+                2 => Some(Rect::set(17, 0, 30, 9)),
+                3 => Some(Rect::set(31, 3, 37, 9)),
+                _ => None,
+            };
+            // (the original leaves the scratch rect as it was for others)
+            let h = hole.unwrap_or(self.scratch);
+            self.scratch = h;
+            // the hole stamped at the rect's top left, its size (seg3:0x2e7a)
+            let r = e.rect;
+            e.zone = Rect::new(r.top, r.left, r.top + h.bottom - h.top, r.left + h.right - h.left);
+            e.rect = Rect::default();
+            e.old_rect = e.rect;
+            e.sub = 10;
+        }
+        if e.sub == 10 && self.rng.rand(50) == 5 {
+            let right = self.rng.rand(2) == 1;
+            let e = &mut self.level.enemies[i];
+            e.flag = right as u8;
+            let z = e.zone;
+            e.rect = Rect::set(z.left + 2, z.bottom - 4, z.left + 10, z.bottom);
+            e.old_rect = e.rect;
+            e.sub = 20;
+            e.p10 = e.p6 / 2;
+            e.p12 = 1;
+        }
+        let e = &mut self.level.enemies[i];
+        if !matches!(e.sub, 20..=22) {
+            return;
+        }
+        let right = e.flag == 1;
+        let row = if right { (15, 19) } else { (10, 14) };
+        let col = match e.sub {
+            20 => (0, 8),
+            21 => (9, 17),
+            _ => (18, 26),
+        };
+        e.source = Rect::set(col.0, row.0, col.1, row.1);
+        let d = if e.flag != 0 { 2 } else { -2 };
+        e.rect.left += d;
+        e.rect.right += d;
+        e.p10 += e.rect.left - e.old_rect.left;
+        if e.sub == 20 {
+            e.p12 = 1;
+            e.sub = 21;
+        } else if e.sub == 22 {
+            e.p12 = 2;
+            e.sub = 21;
+        }
+        if e.sub == 21 {
+            e.sub = if e.p12 == 1 { 22 } else { 20 };
+        }
+        // turning: at the end of its range or at random (both draws made)
+        let far = e.p10 > e.p6 && e.flag != 0;
+        if far | (self.rng.rand(50) == 25) {
+            let e = &mut self.level.enemies[i];
+            e.flag = (e.flag == 0) as u8;
+        }
+        let e = self.level.enemies[i];
+        let back = e.p10 < 0 && e.flag == 0;
+        if back | (self.rng.rand(50) == 25) {
+            let e = &mut self.level.enemies[i];
+            e.flag = (e.flag == 0) as u8;
+        }
+        let e = self.level.enemies[i];
+        let mid = Rect::set(e.rect.left + 3, e.rect.top, e.rect.left + 5, e.rect.bottom);
+        let z = e.zone;
+        let c = (z.right - z.left) / 2 + z.left;
+        let hole = Rect::set(c - 1, z.top, c + 1, z.bottom);
+        let over = sect(mid, hole);
+        self.scratch = if over { crate::game::intersection(mid, hole) } else { Rect::default() };
+        if over && self.rng.rand(6) == 5 {
+            let e = &mut self.level.enemies[i];
+            e.sub = 10;
+            e.rect = Rect::set(e.rect.left, e.rect.top, e.rect.left, e.rect.top);
+        }
     }
 
     /// seg3:0xc28: the enemies shown into the sprite queue (drawing); their

@@ -375,7 +375,7 @@ enemy_summary.py` condenses a dump):
 | 3 red dragon | seg3:0x2118 | 144 | 3, 4, 27 | walks 1 px a frame to and fro, 8-frame cycle, frames 31 x 27 |
 | 4 electric barrier | seg3:0x245e | 146 + lines | 7, 10, 11, 15, 18, 30, 38 | a vertical 2 px beam (drawn with LineTo) that fires at random times, sound 406 "Electro" |
 | 5 witch | seg3:0x2bea | 148 | 12, 14, 23, 31 | flies across the screen at a fixed height, from off-screen to off-screen |
-| 6 small shot | seg3:0x3484 | 152 (1-bit) | 31, 32, 48 | 8 x 4 bullets, 2 px a frame; a hit: energy -4 a frame for 5 frames |
+| 6 crawler | seg3:0x3484 | 152 (1-bit) | 31, 32, 48 | 8 x 4 crawlers out of a hole, 2 px a frame; touching: energy -4 a frame |
 | 7 bat | seg3:0x2eec | 154 | 5, 6, 7, 9, 16, 18, 19, 22, 33, 34 | hangs, then flies off on a wavy path, sound 411 "Bat" |
 | 8 spikes | seg3:0x1530 | 158 | 1, 2, 13, 25, 29, 33, 35-37, 46, 47 | come up and go down on a timer (+6, +10 from the builder); up: energy 0 |
 | 9 mine | seg3:0x1944 | 160 | 2, 14, 15, 30, 31, 40 | lies still; touched: energy -57, sound 400 "Pow" |
@@ -446,6 +446,20 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Crawler (6, seg3:0x3484).** Every frame: the robot's narrowed rect
+  (with the arm) meeting it: energy - 4. 500 (shot): score + 50, source
+  bottom - 1, top + 1 - a frame, until top > bottom: 10. 1: the hole by
+  +10 (1 (0, 10, 8, 14), 2 (17, 0, 30, 9), 3 (31, 3, 37, 9); all levels
+  use 2) stamped at the rect's top left (seg3:0x2e7a: that size), +38 =
+  that rect, rect empty; 10. 10: rand(50) = 5 → the flag (1: right) =
+  rand(2) = 1, rect (hole left + 2, hole bottom - 4, + 10, hole bottom),
+  20, +10 = +6 div 2, +12 = 1. 20-22: source column by sub-state (0 / 9
+  / 18, + 8), row by the flag (1: 15-19, else 10-14); 2 px the flag's way;
+  +10 + its move; 20 → 22 → 20 (through 21 and +12); turning: (+10 > +6
+  and right) or rand(50) = 25, then (+10 < 0 and left) or rand(50) = 25
+  (both draws always made); its middle (left + 3 .. + 5) over the hole's
+  middle (± 1) and rand(6) = 5: 10, the rect a point. (The NOTES' "small
+  shot" was this.)
 - **Witch (5, seg3:0x2bea).** 450 → 50. The robot's narrowed rect (no
   arm) meeting her empties the energy. 500 (shot, only below 500): +6 -
   1; left over: sound 405 priority 2, 5, score + 500; the last: score +
@@ -1249,6 +1263,13 @@ Rust workspace (see README). What is ported and tested:
   speed, the wait, its length, gone both ways. Not reached: the dodge
   sound's "past 5" (a dodge at sub-state 5 exactly), 450 (they never fly
   that long at 3-4 px a frame), the window edges exactly (-16 / 526).
+  Crawlers (levels 31, 32: out, crawling, turning, back in, touching;
+  the robot aiming beside a hole; a hit set by the script), caught: the
+  harm, the arm, the points, the shrinking and its end, hole 2, the
+  chance out, the direction, the rect out, +10's start, the pictures,
+  the speed, both range turns and the random one, the middles, the
+  chance back. Equivalent in the levels: holes 1 and 3 (every crawler
+  has +10 = 2).
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up
