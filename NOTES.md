@@ -132,6 +132,53 @@ What the first run showed:
 - Events (`GetNextEvent`, or `WaitNextEvent` when the trap exists) only
   when not playing: menu keys, update events.
 
+Details of seg5:0x645a, in order (2026-11-11):
+1. The mouse button: throw (seg2:0x4916) unless a projectile is in
+   flight near (`-0xc9e` set and `-0xc82` ≤ 7).
+2. The key kept from state 13 (`-0x108`, 0x2B = none): its actions run
+   first. When none is kept the original passes a stack word left over
+   from earlier calls instead (uninitialised local `-0x1c(a6)`) - see
+   BUGS.md.
+3. `GetKeys`. With **Option**: Option+. (movers), Option+T (refill),
+   and the **arrow keys move the robot 2 px** (0x7b left, 0x7c right,
+   0x7d down, 0x7e up) - all only with Option held, all set "cheated";
+   Option+G, Option+S as above.
+4. With **Command**: Command+A abort, +P or +. pause, +Q quit, +S sound
+   (as the menu keys); no key actions then.
+5. Otherwise: every key released since last frame (down in `-0x54c`, up
+   now) → its release action (left/right: seg2:0x3f10/0x3f3e - stop
+   rolling unless a jump is kept; up: 0x3ec0; down: 0x3f6c); then every
+   key held now → its press actions (left 0x4056, right 0x40ec, up
+   0x3fcc, down 0x4182, jump 0x4220, special 0x42ba; each checks the key
+   again). Keys go through seg5:0x619e (key code → character, US
+   layout; codes 0..0x5c) and seg2:0 (character → key code); a key
+   without a character keeps the character of the key before it in the
+   loop (BUGS.md). In state 13 a movement key lowers the arm (state 15)
+   and is kept for the next frame.
+6. The key map is copied to `-0x54c`.
+
+**Losing ground** (seg2:0x37e8, while rolling and stopping): the robot's
+feet (left + 2, bottom - 8, right - 2, bottom + 2) against its support
+(platform: x1 .. x2, y .. y + 5; mover: its rect, 4 high); no overlap →
+it falls (state 6, then 10). On a platform also **trap doors**
+(seg2:0x35fc): the platform's +8, +10, +12 are up to three doors' x
+(0 = none), 18 px wide, flags +14..+16 "open". Feet (moved 1 px the way
+the robot faces) over a door: it opens the first time (sound 408, the
+area x - 6 .. x + 24 erased in window and offscreen, two lines drawn at
+x - 6 and x + 24) and the robot falls through. Sets `-0xd2d` (+3 of the
+record, one of the mode flags).
+
+**Sound channels in the logic**: rolling plays "Thrust" (priority 3)
+only if no channel plays a priority-3 sound now (seg1:0x49f4 asks the
+Sound Tool's `ChannelStatus`); seg1:0x4a30 waits until both channels
+are quiet (losing the last life, seg3). The port's core gets the two
+channels' priorities from the frontend's mixer.
+
+**The robot's sprite** (seg3:0xbbe): facing left, the source rect is
+mirrored in the 397 px wide robot sheet (seg3:0xb88: left = 397 -
+right) and stays so in the record (the left-facing sheet is the
+mirrored picture); then rect → last frame's rect (+0x12).
+
 ### "Quagmire Prefs" (seg1:0x510e reads, 0x4fbe writes defaults)
 
 A text file of numbers (THINK Pascal `read`/`write`): 36 (a check: any

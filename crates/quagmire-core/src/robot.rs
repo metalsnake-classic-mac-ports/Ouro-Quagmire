@@ -146,6 +146,101 @@ impl Game {
                 }
                 self.robot.state = 13;
             }
+            3 | 4 => {
+                // turn round (seg2:0x6288)
+                match self.robot.sub {
+                    1 => self.anim(2, [0, 4, 11, 48], [0, 0, -1, 0]),
+                    2 => self.anim(3, [12, 4, 22, 48], [0, 0, -1, 0]),
+                    3 => self.anim(4, [23, 4, 34, 48], [-1, 0, 0, 0]),
+                    4 => {
+                        self.anim(5, [12, 4, 22, 48], [1, 0, 0, 0]);
+                        self.turn();
+                    }
+                    5 => self.anim(6, [0, 4, 11, 48], [0, 0, 1, 0]),
+                    6 => {
+                        self.anim(1, STAND, [0, 0, 1, 0]);
+                        self.robot.state = if self.robot.b5 { 5 } else { 0 };
+                    }
+                    _ => {
+                        self.anim(1, STAND, [0; 4]);
+                        self.robot.state = 0;
+                    }
+                }
+            }
+            5 => {
+                // roll (seg2:0x63d0); the sound only if no priority-3 sound plays
+                let thrust = |g: &mut Game| {
+                    if !g.sound_channels.contains(&3) {
+                        g.sound(428, 3);
+                    }
+                };
+                match self.robot.sub {
+                    1 => {
+                        thrust(self);
+                        self.anim(2, [35, 4, 46, 48], [0, 0, -1, 0]);
+                    }
+                    2 => self.anim(3, [47, 4, 59, 48], [-1, 0, 0, 0]),
+                    3 => self.anim(4, [96, 4, 113, 48], [-4, 0, 1, 0]),
+                    4 => {
+                        thrust(self);
+                        self.anim(5, [78, 4, 95, 48], [2, 0, 2, 0]);
+                    }
+                    5 => {
+                        self.anim(6, [60, 4, 77, 48], [4, 0, 4, 0]);
+                        if self.jump_kept {
+                            self.jump_kept = false;
+                            self.action_jump();
+                        }
+                    }
+                    6 => {
+                        thrust(self);
+                        self.anim(7, [60, 4, 77, 48], [4, 0, 4, 0]);
+                    }
+                    7 => {
+                        thrust(self);
+                        self.anim(8, [78, 4, 95, 48], [4, 0, 4, 0]);
+                    }
+                    8 => {
+                        thrust(self);
+                        self.anim(6, [96, 4, 113, 48], [4, 0, 4, 0]);
+                    }
+                    _ => {
+                        self.anim(1, STAND, [0; 4]);
+                        self.robot.state = 0;
+                    }
+                }
+                if self.ground_lost() || self.robot.dying {
+                    self.robot.state = 6;
+                }
+                let [left, right, ..] = self.keys;
+                let held = |g: &Game, c: i16| crate::input::char_to_key(c).is_some_and(|k| crate::input::down(&g.keymap, k));
+                if !(held(self, left) || held(self, right)) {
+                    self.release_left_right();
+                }
+            }
+            6 => {
+                // stop rolling (seg2:0x7078)
+                if self.robot.sub > 6 {
+                    self.robot.sub = 6;
+                }
+                match self.robot.sub {
+                    6 => self.anim(5, [78, 4, 95, 48], [2, 0, 2, 0]),
+                    5 => self.anim(4, [96, 4, 113, 48], [1, 0, 1, 0]),
+                    4 => self.anim(3, [47, 4, 59, 48], [4, 0, -1, 0]),
+                    3 => self.anim(2, [35, 4, 46, 48], [1, 0, 0, 0]),
+                    2 => {
+                        self.anim(1, STAND, [0, 0, 1, 0]);
+                        self.robot.state = 0;
+                        if self.ground_lost() {
+                            self.robot.state = 10;
+                        }
+                    }
+                    _ => {
+                        self.anim(1, STAND, [0; 4]);
+                        self.robot.state = 0;
+                    }
+                }
+            }
             s => self.unported(format!("robot state {s}")),
         }
     }

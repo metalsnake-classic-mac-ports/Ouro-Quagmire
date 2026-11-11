@@ -22,6 +22,23 @@ port does (kept / fixed / option) and why.
 - **Item kind 10 (score / 2) is never placed** - no level script uses
   it. Port: kept (dead code in the original).
 
+- **A key without a character repeats the key before it.** seg5:0x619e
+  leaves its result unchanged for key codes it does not know (modifiers,
+  function keys, the number row except - and =): holding Shift with D
+  runs the right action twice in one frame. Port: kept (it changes
+  nothing most of the time: the actions check their own key again).
+- **An uninitialised key** (seg5:0x64ac): when no key is kept from state
+  13, the original runs the actions for whatever character a stack word
+  holds from earlier calls. The actions check their key again, so at
+  most a held key acts twice. Port: fixed - no key then (a garbage
+  read).
+- **`*` and `+` on the wrong key codes** in seg5:0x619e (0x42 / 0x46
+  instead of the keypad's 0x43 / 0x45). Harmless: the keys dialog does
+  not offer them. Port: kept.
+- **The arrow keys with Option move the robot** 2 px a step anywhere
+  (a debug cheat, marks the game "cheated": no movies after levels
+  10-40). Port: kept, as a cheat.
+
 ## Oddities (seen)
 
 - **A white line on the right end of red platforms.** PICT 133 (the

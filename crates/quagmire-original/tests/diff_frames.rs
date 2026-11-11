@@ -57,12 +57,18 @@ fn recorded_robot(line: &str) -> (String, Vec<i16>) {
 /// Run a scenario; `allowed`: unported parts it may touch. Returns the
 /// frames compared.
 fn run(name: &str, allowed: &[&str]) -> Option<usize> {
+    run_to(name, allowed, false).map(|(n, _)| n)
+}
+
+/// With `stop`: compare until the first frame that needs a part not
+/// ported yet (other than `allowed`) and return how far it got and why.
+fn run_to(name: &str, allowed: &[&str], stop: bool) -> Option<(usize, Option<String>)> {
     let scripts = common::scripts()?;
     let path = common::work_file(&format!("diff/scenarios/{name}.txt"))?;
     let text = std::fs::read_to_string(path).unwrap();
     let head = text.lines().next().unwrap();
     let level: i16 = head.split(" level ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
-    assert_eq!(level, 0, "{name}: only New Game scenarios so far");
+    let place = head.split(" place ").nth(1).unwrap().split(' ').next().unwrap().to_string();
     let script_text = head.split(" script ").nth(1).unwrap();
     let mut script = std::collections::BTreeMap::new();
     if script_text != "-" {
@@ -73,16 +79,33 @@ fn run(name: &str, allowed: &[&str]) -> Option<usize> {
     }
     let mut game = Game::new(scripts, 1);
     let mut input = Input::default();
-    game.new_game(&input);
+    if level == 0 {
+        game.new_game(&input);
+    } else {
+        game.start_level(level, &input);
+    }
+    if place != "-" {
+        // as run_scenarios.py: 45 frames, then the robot moved to (x, bottom) on a platform
+        for _ in 0..45 {
+            game.frame(&input);
+            game.unported = None;
+        }
+        let v: Vec<i16> = place.split(',').map(|x| x.parse().unwrap()).collect();
+        let r = game.robot.rect;
+        game.robot.rect = quagmire_core::rect::Rect::new(v[1] - (r.bottom - r.top), v[0], v[1], v[0] + (r.right - r.left));
+        game.robot.platform = v[2];
+    }
     let mut frames = 0;
     for (f, line) in text.lines().skip(1).enumerate() {
         if let Some(s) = script.get(&f) {
             apply(s, &mut input);
         }
         game.frame(&input);
-        if let Some(u) = &game.unported {
-            assert!(allowed.iter().any(|a| u.starts_with(a)), "{name} frame {f}: needs {u}");
-            game.unported = None;
+        if let Some(u) = game.unported.take() {
+            if !allowed.iter().any(|a| u.starts_with(a)) {
+                assert!(stop, "{name} frame {f}: needs {u}");
+                return Some((frames, Some(u)));
+            }
         }
         let (robot, sounds) = recorded_robot(line);
         assert_eq!(robot_line(&game), robot, "{name} frame {f}");
@@ -90,7 +113,7 @@ fn run(name: &str, allowed: &[&str]) -> Option<usize> {
         assert_eq!(mine, sounds, "{name} frame {f}: sounds");
         frames += 1;
     }
-    Some(frames)
+    Some((frames, None))
 }
 
 #[test]
@@ -112,5 +135,23 @@ fn aim_bands() {
     // the mouse just above and on every band boundary (28 k - 50)
     if let Some(n) = run("aim_bands_l1", &["enemies"]) {
         eprintln!("aim_bands_l1: {n} frames equal");
+    }
+}
+
+#[test]
+fn rolling() {
+    // New Game, turn and roll right, stop; a jump at frame 60 (state 7, not ported yet)
+    if let Some((n, why)) = run_to("roll_fall_l1", &["enemies"], true) {
+        eprintln!("roll_fall_l1: {n} frames equal, then {why:?}");
+        assert!(n >= 61, "turning, rolling and stopping should be equal up to the jump at frame 60");
+    }
+}
+
+#[test]
+fn turning_and_rolling_in_level_2() {
+    // level 2, placed on platform 2 facing left: turn right, roll over the items, stop
+    if let Some((n, why)) = run_to("items_roll_l2", &["enemies", "movers"], true) {
+        eprintln!("items_roll_l2: {n} frames equal, then {why:?}");
+        assert_eq!(why, None);
     }
 }

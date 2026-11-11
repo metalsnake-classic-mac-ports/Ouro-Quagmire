@@ -1,0 +1,360 @@
+//! Input while playing (seg5:0x645a) and the key actions on the robot
+//! (seg2:0x3ec0 ... 0x42ba).
+
+use crate::game::{Game, Input};
+use crate::rect::Rect;
+
+/// seg5:0x619e: key code → character (a fixed US layout); codes without
+/// an entry leave the character as it was (see [`Game::input`]).
+const KEY_TO_CHAR: [(u8, u8); 51] = [
+    (0x00, b'a'), (0x01, b's'), (0x02, b'd'), (0x03, b'f'), (0x04, b'h'), (0x05, b'g'), (0x06, b'z'), (0x07, b'x'),
+    (0x08, b'c'), (0x09, b'v'), (0x0a, b'v'), (0x0b, b'b'), (0x0c, b'q'), (0x0d, b'w'), (0x0e, b'e'), (0x0f, b'r'),
+    (0x10, b'y'), (0x11, b't'), (0x18, b'='), (0x1b, b'-'), (0x1e, b']'), (0x1f, b'o'), (0x20, b'u'), (0x21, b'['),
+    (0x22, b'i'), (0x23, b'p'), (0x25, b'l'), (0x26, b'j'), (0x27, b'\''), (0x28, b'k'), (0x29, b';'), (0x2a, b'\\'),
+    (0x2b, b','), (0x2c, b'/'), (0x2d, b'n'), (0x2e, b'm'), (0x2f, b'.'), (0x31, b' '), (0x41, b'.'), (0x42, b'*'),
+    (0x46, b'+'), (0x52, b'0'), (0x53, b'1'), (0x54, b'2'), (0x55, b'3'), (0x56, b'4'), (0x57, b'5'), (0x58, b'6'),
+    (0x59, b'7'), (0x5b, b'8'), (0x5c, b'9'),
+];
+
+pub fn key_to_char(code: usize) -> Option<i16> {
+    KEY_TO_CHAR.iter().find(|(k, _)| *k as usize == code).map(|(_, c)| *c as i16)
+}
+
+/// seg2:0: character → key code (the first code with that character).
+pub fn char_to_key(c: i16) -> Option<usize> {
+    KEY_TO_CHAR.iter().find(|(k, ch)| *ch as i16 == c && *k != 0x0a && *k != 0x41).map(|(k, _)| *k as usize)
+}
+
+/// "No key" in `-0x108`.
+pub(crate) const NO_KEY: i16 = 0x2b;
+
+const OPTION: usize = 0x3a;
+const COMMAND: usize = 0x37;
+
+pub(crate) fn down(map: &[u8; 16], code: usize) -> bool {
+    map[code >> 3] & (1 << (code & 7)) != 0
+}
+
+/// A menu command chosen with a Command key while playing (seg5:0x67d6):
+/// the frontend carries it out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuCommand {
+    Abort,
+    Pause,
+    Quit,
+    Sound,
+}
+
+impl Game {
+    fn key_down(&self, c: i16) -> bool {
+        char_to_key(c).is_some_and(|k| down(&self.keymap, k))
+    }
+
+    fn key_down_before(&self, c: i16) -> bool {
+        char_to_key(c).is_some_and(|k| down(&self.keymap_before, k))
+    }
+
+    /// The actions for a key's character, in the original's order.
+    fn actions(&mut self, ch: i16) {
+        let [left, right, down_, up, jump, special] = self.keys;
+        if ch == left {
+            self.action_left();
+        }
+        if ch == right {
+            self.action_right();
+        }
+        if ch == up {
+            self.action_up();
+        }
+        if ch == down_ {
+            self.action_down();
+        }
+        if ch == jump {
+            self.action_jump();
+        }
+        if ch == special {
+            self.unported("the special key (seg2:0x42ba)");
+        }
+    }
+
+    /// seg5:0x645a while playing.
+    pub(crate) fn input(&mut self, input: &Input) {
+        if input.button {
+            if !self.paused && self.playing {
+                if !self.robot.throwing || self.projectile_far() {
+                    self.unported("throwing (seg2:0x4916 from the mouse button)");
+                }
+            } else {
+                self.unported("a click outside play (seg5:0x6148)");
+            }
+        }
+        if self.paused || !self.playing {
+            return;
+        }
+        // the key kept from state 13 (seg5:0x64a4). When none is kept the
+        // original uses a stack word left over from earlier calls; the
+        // port uses "no key" there (BUGS.md).
+        if self.robot.energy > 0 {
+            if self.key_kept != NO_KEY {
+                let k = self.key_kept;
+                self.actions(k);
+            }
+            self.key_kept = NO_KEY;
+        }
+        self.keymap = input.keymap;
+        let map = self.keymap;
+        if down(&map, OPTION) {
+            self.unported("Option keys (seg5:0x6552)");
+        }
+        if down(&map, COMMAND) {
+            self.menu = if down(&map, 0x00) {
+                Some(MenuCommand::Abort)
+            } else if down(&map, 0x23) || down(&map, 0x2f) {
+                Some(MenuCommand::Pause)
+            } else if down(&map, 0x0c) {
+                Some(MenuCommand::Quit)
+            } else if down(&map, 0x01) {
+                Some(MenuCommand::Sound)
+            } else {
+                None
+            };
+        } else {
+            let [left, right, down_, up, ..] = self.keys;
+            // released since last frame (seg5:0x687e)
+            for code in 0..128 {
+                if down(&map, code) || !down(&self.keymap_before, code) {
+                    continue;
+                }
+                let Some(ch) = key_to_char(code) else { continue };
+                if ch == left {
+                    self.release_left_right();
+                }
+                if ch == right {
+                    self.release_left_right();
+                }
+                if ch == up {
+                    self.release_up();
+                }
+                if ch == down_ {
+                    self.unported("releasing down (seg2:0x3f6c)");
+                }
+            }
+            // held now (seg5:0x68fa); a code without a character repeats
+            // the last one
+            let mut ch = NO_KEY;
+            for code in 0..128 {
+                if !down(&map, code) {
+                    continue;
+                }
+                if let Some(c) = key_to_char(code) {
+                    ch = c;
+                }
+                if self.paused {
+                    continue;
+                }
+                if self.robot.state != 13 && self.robot.energy > 0 {
+                    self.actions(ch);
+                }
+                if self.robot.state == 13 && self.robot.energy > 0 {
+                    let [left, right, down_, up, jump, special] = self.keys;
+                    if ch == up {
+                        self.unported("up while aiming (seg2:0x3b4c)");
+                    }
+                    let any = ch == left || ch == right || ch == down_ || ch == jump || ch == special;
+                    if any {
+                        self.robot.state = 15;
+                        self.key_kept = ch;
+                    } else {
+                        self.key_kept = NO_KEY;
+                    }
+                }
+            }
+        }
+        self.keymap_before = self.keymap;
+    }
+
+    /// seg5:0x6476: the mouse button throws unless a projectile is near.
+    fn projectile_far(&self) -> bool {
+        self.projectile_w82 > 7
+    }
+
+    /// seg2:0x4056
+    fn action_left(&mut self) {
+        if !self.key_down(self.keys[0]) || !(self.robot.mode_flags[1] || self.robot.mode_flags[2]) {
+            return;
+        }
+        let r = &mut self.robot;
+        if r.state == 0 {
+            if r.facing_right {
+                r.b5 = true;
+                r.state = 3;
+                r.sub = 1;
+            } else {
+                r.state = 5;
+                r.sub = 1;
+                r.b5 = true;
+            }
+        } else if r.state == 21 {
+            r.state = 24;
+            r.dying = true;
+            if r.facing_right {
+                self.turn();
+            }
+        }
+    }
+
+    /// seg2:0x40ec
+    fn action_right(&mut self) {
+        if !self.key_down(self.keys[1]) || !(self.robot.mode_flags[1] || self.robot.mode_flags[2]) {
+            return;
+        }
+        let r = &mut self.robot;
+        if r.state == 0 {
+            if !r.facing_right {
+                r.b5 = true;
+                r.state = 4;
+                r.sub = 1;
+            } else {
+                r.state = 5;
+                r.sub = 1;
+                r.b5 = true;
+            }
+        } else if r.state == 21 {
+            r.state = 24;
+            r.dying = true;
+            if !r.facing_right {
+                self.turn();
+            }
+        }
+    }
+
+    /// seg2:0x3fcc
+    fn action_up(&mut self) {
+        if !self.key_down(self.keys[3]) || matches!(self.robot.state, 10 | 7 | 11) {
+            return;
+        }
+        self.unported("up: the ladder check (seg2:0x3b4c)");
+    }
+
+    /// seg2:0x4182
+    fn action_down(&mut self) {
+        if !self.key_down(self.keys[2]) || matches!(self.robot.state, 10 | 7 | 11) {
+            return;
+        }
+        self.unported("down: the ladder check (seg2:0x3d58)");
+    }
+
+    /// seg2:0x4220 (also called by state 5 for a kept jump)
+    pub(crate) fn action_jump(&mut self) {
+        let k = self.keys[4];
+        if !(self.key_down(k) || self.key_down_before(k)) {
+            return;
+        }
+        if self.robot.state == 0 {
+            self.robot.state = 7;
+            self.robot.sub = 1;
+            return;
+        }
+        let rolling = self.robot.state == 5;
+        if rolling && !self.ground_lost() {
+            if self.robot.sub > 4 {
+                self.robot.state = 11;
+                self.robot.sub = 1;
+            } else {
+                self.jump_kept = true;
+            }
+        }
+    }
+
+    /// seg2:0x3f10 / 0x3f3e: left or right released.
+    pub(crate) fn release_left_right(&mut self) {
+        self.robot.b5 = false;
+        if !self.jump_kept && self.robot.state == 5 {
+            self.robot.state = 6;
+        }
+    }
+
+    /// seg2:0x3ec0: up released.
+    fn release_up(&mut self) {
+        if matches!(self.robot.state, 22 | 21 | 20) {
+            self.robot.b5 = false;
+        }
+        if self.robot.state == 20 {
+            self.unported("releasing up at a ladder's foot (seg2:0x3ec0)");
+        }
+    }
+
+    /// seg2:0x3eaa
+    pub(crate) fn turn(&mut self) {
+        self.robot.facing_right = !self.robot.facing_right;
+    }
+
+    /// seg2:0x37e8: does the robot lose its footing? Its feet, moved one
+    /// pixel the way it faces, against the platform (mode 1) or the mover
+    /// (mode 4) it stands on; on a platform also its trap doors
+    /// (seg2:0x35fc). Sets `-0xd2d` (+3) when it does.
+    pub(crate) fn ground_lost(&mut self) -> bool {
+        let r = self.robot.rect;
+        let support = if self.robot.mode_flags[1] {
+            let p = self.level.platforms[self.robot.platform as usize];
+            Some(Rect::set(p.x1, p.y, p.x2, p.y + 5))
+        } else if self.robot.mode_flags[2] {
+            let m = self.level.movers[self.robot.platform as usize];
+            Some(Rect::set(m.rect2.left, m.rect2.top, m.rect2.right, m.rect2.top + 4))
+        } else {
+            None
+        };
+        if let Some(s) = support {
+            self.scratch = s;
+        }
+        let feet = Rect::set(r.left + 2, r.bottom - 8, r.right - 2, r.bottom + 2);
+        let mut moved = r;
+        let d = if self.robot.facing_right { 1 } else { -1 };
+        moved.left += d;
+        moved.right += d;
+        let lost = if !sect(self.scratch, feet) {
+            true
+        } else {
+            let p = self.robot.platform;
+            self.trap_doors(p, moved) && self.robot.mode_flags[1]
+        };
+        if lost {
+            // -0xd2d is +3, one of the five mode flags
+            self.robot.mode_flags[3] = true;
+        }
+        lost
+    }
+
+    /// seg2:0x35fc: the trap doors of platform `p` (x at +8, +10, +12; 0 =
+    /// none) under `r`: one not open yet opens (sound 408, its part of the
+    /// platform erased) - true if one opened now.
+    fn trap_doors(&mut self, p: i16, r: Rect) -> bool {
+        let feet = if r.bottom - r.top > 6 { Rect::set(r.left + 2, r.bottom - 8, r.right - 2, r.bottom + 2) } else { r };
+        let mut opened = false;
+        for k in 0..3 {
+            if opened {
+                break;
+            }
+            let plat = self.level.platforms[p as usize];
+            let x = [plat.f8, plat.f10, plat.f12][k];
+            if x == 0 {
+                continue;
+            }
+            let door = Rect::set(x, plat.y, x + 30 - 12, plat.y + 8);
+            if !sect(door, feet) {
+                continue;
+            }
+            if self.level.platforms[p as usize].flags[k] != 1 {
+                self.sound(408, 11);
+                self.level.platforms[p as usize].flags[k] = 1;
+            }
+            opened = true;
+        }
+        opened
+    }
+}
+
+/// QuickDraw `SectRect` as a test: do the rects overlap?
+pub(crate) fn sect(a: Rect, b: Rect) -> bool {
+    a.top.max(b.top) < a.bottom.min(b.bottom) && a.left.max(b.left) < a.right.min(b.right)
+}

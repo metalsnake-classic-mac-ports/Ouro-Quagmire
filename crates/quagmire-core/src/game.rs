@@ -23,13 +23,21 @@ pub struct Sound {
 }
 
 /// What the Mac reports in a frame.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Input {
     /// `GetKeys`: key code k is bit k mod 8 of byte k / 8.
     pub keymap: [u8; 16],
     pub button: bool,
     /// `GetMouse` in the play window: horizontal, vertical.
     pub mouse: (i16, i16),
+    /// The priorities the two sound channels play now (-1: idle).
+    pub sound_channels: [i16; 2],
+}
+
+impl Default for Input {
+    fn default() -> Input {
+        Input { keymap: [0; 16], button: false, mouse: (0, 0), sound_channels: [-1, -1] }
+    }
 }
 
 /// The robot's record at `-0xd30` (offsets in comments).
@@ -111,12 +119,26 @@ pub struct Game {
     pub aim_enabled: bool,
     /// `screenBits.bounds.bottom` (`-0xa6`): the aim bands depend on it
     pub screen_height: i16,
+    /// What the Sound Tool's two channels play (priorities, -1 idle) - the
+    /// original asks (seg1:0x49f4, 0x4a30); the frontend's mixer tells.
+    pub sound_channels: [i16; 2],
     /// `-0xd98` (v, h), `-0xd9c`: the mouse this and last time
     pub mouse: (i16, i16),
     pub mouse_before: (i16, i16),
     /// `-0x54d`, `-0x54e`
     pub jump_kept: bool,
     pub b54e: bool,
+    /// `-0x53c`, `-0x54c`: this frame's and last frame's key map
+    pub keymap: [u8; 16],
+    pub keymap_before: [u8; 16],
+    /// `-0x108`: a key kept from state 13 for the next frame
+    pub key_kept: i16,
+    /// A Command key menu command this frame.
+    pub menu: Option<crate::input::MenuCommand>,
+    /// `-0xe86`: the scratch rect many routines share
+    pub scratch: Rect,
+    /// `-0xc82`
+    pub projectile_w82: i16,
     /// Sounds started this frame.
     pub sounds: Vec<Sound>,
     /// The first part of the original this frame needed that is not ported.
@@ -141,10 +163,17 @@ impl Game {
             keys: [b'a' as i16, b'd' as i16, b's' as i16, b'w' as i16, b' ' as i16, b'q' as i16],
             aim_enabled: true,
             screen_height: 480,
+            sound_channels: [-1, -1],
             mouse: (0, 0),
             mouse_before: (0, 0),
             jump_kept: false,
             b54e: false,
+            keymap: [0; 16],
+            keymap_before: [0; 16],
+            key_kept: crate::input::NO_KEY,
+            menu: None,
+            scratch: Rect::default(),
+            projectile_w82: 0,
             sounds: Vec::new(),
             unported: None,
         }
@@ -163,16 +192,28 @@ impl Game {
     /// File > New Game (seg2:0x13ba): a hidden teleporter into level 1,
     /// teleporter 1, platform 1.
     pub fn new_game(&mut self, input: &Input) {
+        // seg5:0x4ea2(1, x 0, platform 0, dest 1, arrival 1, its platform 1)
+        self.new_game_to(1, input);
+    }
+
+    /// New Game, but into any level: the hidden teleporter of seg2:0x13ba
+    /// leads to `level`, its teleporter 1 on platform 1. Not a path of the
+    /// original's menus; the frame runner (`re/tools/emu_frame.py
+    /// start_level`) does the same for scenarios.
+    pub fn start_level(&mut self, level: i16, input: &Input) {
+        self.new_game_to(level, input);
+    }
+
+    fn new_game_to(&mut self, level: i16, input: &Input) {
         self.ticks_per_frame = 2;
         self.gravity = 0.2;
         self.level.number = 5;
         self.previous_level = 0;
         self.playing = true;
-        // seg5:0x4ea2(1, x 0, platform 0, dest 1, arrival 1, its platform 1)
         let t = &mut self.level.teleporters[1];
         t.platform = 0;
         t.active = true;
-        t.dest = 1;
+        t.dest = level;
         t.arrive = 1;
         t.arrive_platform = 1;
         self.robot_init();
@@ -284,6 +325,8 @@ impl Game {
     /// One pass of the main loop (seg5:0x6b80) while playing.
     pub fn frame(&mut self, input: &Input) {
         self.sounds.clear();
+        self.menu = None;
+        self.sound_channels = input.sound_channels;
         self.input(input);
         if self.paused || !self.playing {
             return;
@@ -305,17 +348,8 @@ impl Game {
             if self.level.enemies[1..=7].iter().any(|e| e.active) {
                 self.unported("enemies (seg3:0x40ba, 0xede)");
             }
+            self.robot_sprite();
             self.aim(input);
-        }
-    }
-
-    /// seg5:0x645a while playing (the parts ported so far).
-    fn input(&mut self, input: &Input) {
-        if input.button && !self.paused && self.playing {
-            self.unported("throwing (seg2:0x4916 from the mouse button)");
-        }
-        if input.keymap.iter().any(|&b| b != 0) {
-            self.unported("key actions (seg5:0x645a)");
         }
     }
 
@@ -372,6 +406,19 @@ impl Game {
             // the rest draws the lights; d7 is left as (d7 mod 11) mod 3
             d7 = (d7 % 11) % 3;
         }
+    }
+
+    /// seg3:0xbbe: the robot into the sprite queue. Facing left, its source
+    /// rect is mirrored in the 397 px wide sheet (seg3:0xb88) - and kept so
+    /// in the robot's record; then the rect becomes last frame's rect.
+    fn robot_sprite(&mut self) {
+        let r = &mut self.robot;
+        if !r.facing_right {
+            let w = r.source.right - r.source.left;
+            r.source.left = 397 - r.source.right;
+            r.source.right = r.source.left + w;
+        }
+        r.old_rect = r.rect;
     }
 
     /// seg5:0x5e7a: the mouse sets the aim while the robot aims.

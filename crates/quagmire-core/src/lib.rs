@@ -6,6 +6,7 @@
 
 pub mod draw;
 pub mod game;
+pub mod input;
 pub mod level;
 pub mod random;
 pub mod rect;
