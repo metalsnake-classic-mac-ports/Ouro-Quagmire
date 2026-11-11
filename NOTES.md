@@ -446,6 +446,24 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Witch (5, seg3:0x2bea).** 450 → 50. The robot's narrowed rect (no
+  arm) meeting her empties the energy. 500 (shot, only below 500): +6 -
+  1; left over: sound 405 priority 2, 5, score + 500; the last: score +
+  2000, sound 407 priority 5, source (0, 80, 36, 108), rect by (-2, 4,
+  1, -5) - she drops, counting on from 500. 510: source (33 / 0, 74, 66
+  / 33, 80) by the flag, top + 21, bottom = top + 6. Below 500 she flaps
+  (even sub-states (0, 0, 33, 37), odd (33, 0, 66, 37); not flag 1: 37
+  px lower in the sheet). seg3:0x2af0 (dodge): with a projectile in
+  flight longer than 8 frames coming at her (vx > 0 from her left while
+  she flies left - flag 1 -, vx < 0 from her right flying right; vx = 0:
+  on that side): she turns (only below 500); past 5, with both sound
+  channels idle (seg1:0x4a30), sound 403 priority 8. Else, past 0, she
+  flies +10 px a frame (flag 1: left). Right < -15 flying left, or left
+  > 525 flying right: gone if dropping (above 500), else turned and
+  -30 (she waits 30 frames). + 1 a frame. The dodge's result is unset
+  (an old register value) with a projectile in flight but no dodge - a
+  garbage read (BUGS.md); the frame runner sets d6 = 0 before
+  seg3:0x40ba.
 - **Red dragon (3, seg3:0x2118).** +6 ≥ 500 (hit; seg3:0xede sets +6,
   not the sub-state, for kind 3): at 500 score + 100; + 1 a frame; past
   570 back to 1 - frozen and harmless meanwhile (a hit while frozen
@@ -1223,6 +1241,14 @@ Rust workspace (see README). What is ported and tested:
   and the way back, the harm, the pause frames, the steps' pictures,
   the turn, the step count and its reset, the pause source, the
   mirroring.
+  Witches (levels 14, 23: flying, waiting, turning from projectiles
+  thrown at them, also straight up; flying into the robot; hits and last
+  hits set by the script, dropping out both ways), caught: the 8 frames,
+  all three dodge cases, the dodge sound, the harm, both point values,
+  the hit's 5, the drop rect, 510, the flapping and its mirror, the
+  speed, the wait, its length, gone both ways. Not reached: the dodge
+  sound's "past 5" (a dodge at sub-state 5 exactly), 450 (they never fly
+  that long at 3-4 px a frame), the window edges exactly (-16 / 526).
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up
@@ -1264,3 +1290,5 @@ Rust workspace (see README). What is ported and tested:
 - The red robot's shot no longer divides by zero with the robot 1-4 px
   ahead (the original crashes): the slope's limit, ±5 (BUGS.md). Not in
   the differential tests (the original cannot run that case).
+- The witch's dodge test returns false where the original returns an
+  unset register (BUGS.md).

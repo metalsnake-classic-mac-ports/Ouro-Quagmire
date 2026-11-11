@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 9] = [2, 3, 4, 7, 8, 9, 10, 11, 12];
+pub const PORTED_KINDS: [i16; 10] = [2, 3, 4, 5, 7, 8, 9, 10, 11, 12];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -25,13 +25,14 @@ impl Game {
                 2 => self.launcher(i),
                 3 => self.dragon(i),
                 4 => self.barrier(i),
+                5 => self.witch(i),
                 7 => self.bat(i),
                 8 => self.spikes(i),
                 9 => self.mine(i),
                 10 => self.piston(i),
                 11 => self.bomb(i),
                 12 => self.red_robot(i),
-                // 1 seg3:0x38de, 5 0x2bea,
+                // 1 seg3:0x38de,
                 // 6 0x3484, 13 seg1:0x5d32, 14 seg1:0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
@@ -821,6 +822,101 @@ impl Game {
             e.source.left += 32;
             e.source.right += 32;
         }
+    }
+
+    /// seg3:0x2af0: does the witch turn from a projectile? With one in
+    /// flight for more than 8 frames, coming at her from the way she flies
+    /// (or standing still in x on that side); then, past sub-state 5 and
+    /// with both sound channels idle, sound 403. The original leaves its
+    /// result unset (a register's old value) in the other cases with a
+    /// projectile in flight; the port takes false there (BUGS.md).
+    fn witch_dodges(&mut self, i: usize) -> bool {
+        let mut dodge = false;
+        if self.robot.throwing && self.robot.p_time > 8 {
+            let e = self.level.enemies[i];
+            let (p, w) = (self.robot.p_rect.left, e.rect.left);
+            let vx = self.robot.p_vx;
+            let left = e.flag != 0;
+            if (vx > 0 && p < w && left) || (vx < 0 && p > w && !left) {
+                dodge = true;
+            } else if vx == 0 && ((p < w && left) || (p > w && !left)) {
+                dodge = true;
+            }
+        }
+        if self.level.enemies[i].sub > 5 && dodge && self.sound_channels == [-1, -1] {
+            self.sound(403, 8);
+        }
+        dodge
+    }
+
+    /// Kind 5, a witch (seg3:0x2bea): flies across the window +10 px a
+    /// frame (the flag +1: to the left), waits 30 frames off the edge and
+    /// comes back; she turns from projectiles coming at her. Touching her
+    /// empties the energy. Shot: +6 hits to go (500 points each); the last
+    /// gives 2000 and she drops away (500 on, gone off the window).
+    fn witch(&mut self, i: usize) {
+        if self.level.enemies[i].sub == 450 {
+            self.level.enemies[i].sub = 50;
+        }
+        if sect(self.robot_body(), self.level.enemies[i].rect) && self.vulnerable() {
+            self.robot.energy = 0;
+        }
+        if self.level.enemies[i].sub == 500 {
+            self.level.enemies[i].p6 -= 1;
+            if self.level.enemies[i].p6 > 0 {
+                self.sound(405, 2);
+                self.level.enemies[i].sub = 5;
+                self.robot.score += 500;
+            } else {
+                self.robot.score += 2000;
+                self.sound(407, 5);
+                let e = &mut self.level.enemies[i];
+                e.source = Rect::set(0, 80, 36, 108);
+                let r = e.rect;
+                e.rect = Rect::set(r.left - 2, r.top + 4, r.right + 1, r.bottom - 5);
+            }
+        }
+        let e = &mut self.level.enemies[i];
+        if e.sub == 510 {
+            e.source = if e.flag != 0 { Rect::set(33, 74, 66, 80) } else { Rect::set(0, 74, 33, 80) };
+            e.rect.top += 21;
+            e.rect.bottom = e.rect.top + 6;
+        }
+        if e.sub < 500 {
+            e.source = if e.sub % 2 == 0 { Rect::set(0, 0, 33, 37) } else { Rect::set(33, 0, 66, 37) };
+            if e.flag != 1 {
+                e.source.top += 37;
+                e.source.bottom += 37;
+            }
+        }
+        if self.witch_dodges(i) {
+            let e = &mut self.level.enemies[i];
+            if e.sub < 500 {
+                e.flag = if e.flag != 0 { 0 } else { 1 };
+            }
+        } else {
+            let e = &mut self.level.enemies[i];
+            if e.sub > 0 {
+                let d = if e.flag != 0 { -e.p10 } else { e.p10 };
+                e.rect.left += d;
+                e.rect.right += d;
+            }
+        }
+        let e = &mut self.level.enemies[i];
+        if e.rect.right < -15 && e.flag != 0 {
+            if e.sub > 500 {
+                e.active = false;
+            }
+            e.flag = 0;
+            e.sub = -30;
+        } else if e.flag == 0 && e.rect.left > 525 {
+            if e.sub > 500 {
+                e.active = false;
+            }
+            e.flag = 1;
+            e.sub = -30;
+        }
+        e.sub += 1;
     }
 
     /// seg3:0xc28: the enemies shown into the sprite queue (drawing); their

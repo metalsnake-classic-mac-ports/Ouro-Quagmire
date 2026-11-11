@@ -70,6 +70,14 @@ port does (kept / fixed / option) and why.
   wall draws the robot 2 px inside it until sub-state 6 pushes it back
   (wall_restart_l13). Port: kept.
 
+- **The witch's dodge test reads an unset register** (seg3:0x2af0): its
+  result d6 is set only when not throwing (false) or when a dodge
+  condition holds (true); with a projectile in flight up to 8 frames old,
+  or one that does not come at her, it returns d6 as the callers left it
+  (in the original the main program's register; nonzero would make every
+  witch turn every frame while such a projectile flies). Port: **fixed**
+  (a garbage read): false. The frame runner sets d6 = 0 before
+  seg3:0x40ba to compare that path; no recorded scenario changed.
 - **The red robot divides by zero** (seg1:0x65d6, 0x66dc): firing, its
   shot's slope is (robot top + 14 - its top) div (dx div 5); with the
   robot ahead by 1-4 px (and |dy| < dx) the divisor is 0 and the 68k

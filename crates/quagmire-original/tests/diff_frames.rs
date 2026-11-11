@@ -613,3 +613,28 @@ fn dragons() {
         }
     }
 }
+
+#[test]
+fn witches() {
+    // levels 14, 23: witches flying across, waiting off the window, turning
+    // from projectiles (sound 403); set by the script: a hit (500 points,
+    // on) and the last hit (2000 points, she drops and is gone, both
+    // ways); projectiles straight up; level 14: a witch flying into the robot
+    for (name, frames) in [
+        ("ladder_even_l14", 260),
+        ("watch_k5_l23", 800),
+        ("witch_throw_l23", 600),
+        ("witch_throw_b_l23", 600),
+        ("witch_throw_c_l23", 600),
+        ("witch_hit_l23", 200),
+        ("witch_kill_l23", 400),
+        ("witch_kill_b_l23", 400),
+        ("witch_up_l23", 600),
+        ("ladder_even_down_l14", 260),
+    ] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}

@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu_levels import ROOT, machine  # noqa: E402
 from machine import STUB  # noqa: E402
+from unicorn.m68k_const import UC_M68K_REG_D6  # noqa: E402
 from toolbox import Input, hook_pascal, install, skip  # noqa: E402
 
 SOUNDS = []
@@ -107,6 +108,9 @@ def step(m, inp):
     m.call_pascal(2, 0x79a4, [(">I", m.a5 - 0xd30)])
     if m.g8(-0x85c):
         m.call_pascal(3, 0xd38, [])
+        # d6 reaches the witch's dodge test (seg3:0x2af0) unset - a garbage
+        # read in the original (BUGS.md); 0 here, as the port takes it
+        m.uc.reg_write(UC_M68K_REG_D6, 0)
         m.call_pascal(3, 0x40ba, [(">I", m.a5 - 0xc7c)])
         m.call_pascal(3, 0xbbe, [(">I", m.a5 - 0xd30)])
         for off in (0xcdc, 0xc28, 0xede, 0x106c, 0x6b8):
