@@ -106,11 +106,21 @@ What the first run showed:
 - Keys are read from the `GetKeys` map at `-0x53c(a5)` (16 bytes; key k
   = bit k mod 8 of byte k / 8).
 - **Option+T** (0x11, seg5:0x65d6): energy 114, lives 3, projectiles 10,
-  sound 414; **Option+.** (0x2e, 0x6552; at most every 25 ticks): the
-  moving platforms' field +0x22 of all five set to `rand(2)`, or all
-  cleared if the first is set (to read: speed/direction?). All of these
-  set `-0xd9e` ("cheated"; seg2:0x49c8 then plays no movies after levels
-  10-40 and only checks for level 50).
+  sound 414 - **only while `-0xd9e` ("cheated") is clear**, and it sets
+  it: so it works once, and not at all after any other cheat. Checked
+  in the Unicorn run (re-throwing and pressing it again: no refill, no
+  sound). `-0xd9e` is cleared only by the menu commands New Game
+  (seg1:0x6fb2) and Password Continue (seg1:0x6ff2).
+- **Option+M** (key code 0x2E is M, not the full stop - that is 0x2F;
+  seg5:0x6552, at most every 25 ticks, sharing the guard time with
+  Option+G/S): sound 414; if mover 1's speed (+0x22) is not 0 all five
+  movers' speeds are set to 0 (the lifts stop), else each gets rand(2)
+  (1 or 2 px a frame - restarted lifts may run twice as fast). Checked
+  in level 2. Option+. does nothing.
+- All of them (and the Option+arrows) set `-0xd9e`: seg2:0x49c8 then
+  plays no movies after levels 10-40 (level 50 still ends the game), and
+  the status bar shows "PASSWORD:  INVALID" instead of the level's
+  password (seg2:0x102a).
 
 ### Input in play (seg5:0x645a)
 
@@ -139,7 +149,7 @@ Details of seg5:0x645a, in order (2026-11-11):
    first. When none is kept the original passes a stack word left over
    from earlier calls instead (uninitialised local `-0x1c(a6)`) - see
    BUGS.md.
-3. `GetKeys`. With **Option**: Option+. (movers), Option+T (refill),
+3. `GetKeys`. With **Option**: Option+M (movers), Option+T (refill),
    and the **arrow keys move the robot 2 px** (0x7b left, 0x7c right,
    0x7d down, 0x7e up) - all only with Option held, all set "cheated";
    Option+G, Option+S as above.

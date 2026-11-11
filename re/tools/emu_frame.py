@@ -152,7 +152,9 @@ def enemy(m, i):
             f" p{m.g16(b + 6)},{m.g16(b + 10)},{m.g16(b + 12)} r{r(14)} i{r(30)} o{r(22)} z{r(38)}")
 
 
-KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "space": 0x31}
+KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "space": 0x31,
+            # the Option cheats (seg5:0x6552 ...)
+            "opt": 0x3A, "t": 0x11, "m": 0x2E, "g": 0x05}
 
 
 def run(m, inp, frames, script, out):

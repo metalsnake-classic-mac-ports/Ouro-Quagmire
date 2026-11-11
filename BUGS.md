@@ -55,6 +55,11 @@ port does (kept / fixed / option) and why.
   game, a lost life: seg2:0x148c) and nothing else writes them, so the
   second picture (kind 2) and the stale scratch rect `-0xe7e` for other
   kinds (seg2:0x18ae) never occur. Port: kept (dead code).
+- **Option+T refills only once** (seg5:0x65d6): it acts only while the
+  "cheated" flag `-0xd9e` is clear and sets it; every other Option cheat
+  sets it too, and only New Game or Password Continue clears it. So one
+  refill per game, none after any other cheat. Maybe meant (one free
+  refill), maybe not. Port: kept.
 - **The arrow keys with Option move the robot** 2 px a step anywhere
   (a debug cheat, marks the game "cheated": no movies after levels
   10-40). Port: kept, as a cheat.
@@ -90,9 +95,8 @@ port does (kept / fixed / option) and why.
   next frame sees 500 again: 1500 points every frame until the bat has
   fallen out of the window (about 50 000 from the ceiling, with an extra
   life at 10 000). Seen in the Unicorn run (bat_hit_twice_l34, the state
-  set by the script). Probably not meant. Port: kept; a fix (no hits on
-  falling bats, or +6 kept apart from the sub-state) would change how
-  the game plays - to decide.
+  set by the script). Probably not meant. Port: **kept as in the
+  original** (decided 2026-11-11).
 - **Spikes reset by a projectile hit that never comes** (seg3:0x1530):
   the spikes' routine turns sub-state 500 (what seg3:0xede sets for an
   enemy hit by a projectile) into 1, but seg3:0xede leaves spikes out, so
