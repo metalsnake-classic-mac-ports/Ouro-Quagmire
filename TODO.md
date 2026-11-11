@@ -7,8 +7,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       "LevelClear" 417 does)
 - [ ] Password Continue, Review Movies, Pause, Abort Game, the registration
       form (⌘P twice in the menus?); a level end and the password shown
-- [ ] Try Option+S and Option+G in play (speed, gravity?) - Option+T and
-      Option+M are read and checked in the Unicorn run
 - [ ] Measure a frame in the emulator (a memory read of `-0x5b4` and the
       frame rate) - needs a peek command or a debug build
 - [ ] Help: why only page 180 showed (151 and 181 are help pages too); the

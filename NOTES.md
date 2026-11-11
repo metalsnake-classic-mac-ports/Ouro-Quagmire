@@ -97,12 +97,14 @@ What the first run showed:
   `TickCount - start >= 2`).
 - **Option+S** (keys 0x01 + 0x3A, seg5:0x6782; at most once per 40
   ticks) cycles it 2 → 4 → 0 → 2 (30 fps, 15 fps, as fast as the Mac
-  can) and plays sound 414 "Good".
+  can) and plays sound 414 "Good" - the game's speed (checked in the
+  emulator).
 - **Option+G** (keys 0x05 + 0x3A, seg5:0x66e0, same 40-tick guard)
   cycles the single `-0x59e(a5)` 0.2 → 0.1 → 0.6 → 0.2 (constants at
   seg5:0x6b2e/0x6b38/0x6b42; seg5:0x641e = round(x · 10)), sound 414.
-  New Game sets 0.2. Used by multiplications in seg3 (0x10d8, 0x1118,
-  0x1baa): most likely **gravity**.
+  New Game sets 0.2. It is the **gravity** (checked in the emulator):
+  the fall, the projectile, the rockets and the bombs multiply by it
+  (seg2:0x391a ff., seg3:0x10d8, 0x1118, 0x1baa, seg1:0x6b56).
 - Keys are read from the `GetKeys` map at `-0x53c(a5)` (16 bytes; key k
   = bit k mod 8 of byte k / 8).
 - **Option+T** (0x11, seg5:0x65d6): energy 114, lives 3, projectiles 10,
@@ -116,7 +118,7 @@ What the first run showed:
   Option+G/S): sound 414; if mover 1's speed (+0x22) is not 0 all five
   movers' speeds are set to 0 (the lifts stop), else each gets rand(2)
   (1 or 2 px a frame - restarted lifts may run twice as fast). Checked
-  in level 2. Option+. does nothing.
+  in level 2.
 - All of them (and the Option+arrows) set `-0xd9e`: seg2:0x49c8 then
   plays no movies after levels 10-40 (level 50 still ends the game), and
   the status bar shows "PASSWORD:  INVALID" instead of the level's
@@ -1073,7 +1075,7 @@ platform under the dome - copied to `-0xd1e`;
 | -0x528, -0x52c | `TickCount` now / at frame start |
 | -0x53c | `GetKeys` key map (16 bytes) |
 | -0x596 | 1 = no game frames (the main loop then runs seg3:0x228 once a tick); set/cleared in the event code seg1:0x7aea (suspend/resume?) |
-| -0x59e | single: gravity? 0.2 / 0.1 / 0.6 (Option+G) |
+| -0x59e | single: gravity 0.2 / 0.1 / 0.6 (Option+G) |
 | -0x5b4 | ticks per frame: 2 (Option+S: 4, 0) |
 | -0x650 | long set per world (205, 273, 69, 341) |
 | -0x85c | play state |
