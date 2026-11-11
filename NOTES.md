@@ -446,6 +446,26 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Rocket launcher (2, seg3:0x1f42).** Below 100: + 1 a frame (first).
+  100: +38 = rect (the launcher), old rect = rect, source (51, 0, 77, 28)
+  with the flag +1 (fires left) or (51, 29, 77, 57), sound 400 priority
+  8; 1010. 1010: 101. 101: source (78, 0 / 29, 103, 28 / 57), left + 1;
+  102. 102: the rocket's picture (104, 0, 112, 8), the rect by (-10, 5,
+  -27, -15) left or (27, 5, 10, -15) right; 103. 103: +10 = ∓2, +12 =
+  -2, +6 = 0, a flight step; 104: flight steps. Shown (seg3:0xc28) above
+  100; never hit by projectiles.
+- **The rocket's flight (seg3:0x1b7a).** The rect moves by (+10,
+  trunc(single(gravity · +6)) + +12); the robot's narrowed rect (no arm)
+  meeting it empties the energy (not in states 1, 50, 55); +6 + 1. Per
+  active platform (scratch rect = its top (x1, y, x2, y + 3)): meeting
+  it while falling (bottom > old bottom) and (y + 3 > bottom or fall - 1
+  > 0): +12 = -(fall - 1), the rocket put on it (y - 8 .. y), |+12| < 1
+  → -1, +6 = 0. Per active mover (its rect2): meeting it while falling:
+  +12 = -(rect2.bottom - rect.bottom ∓ speed) for a vertical one going
+  up / down, -(... - 1) for a horizontal one; put on it; |+12| < 2 → -2;
+  +6 = 0. Every wall (any kind, x .. x + 8) it meets turns it (+10
+  negated). Top > 396, right < -12 or left > 526: back to 1 with the
+  launcher's rect.
 - **Bomb launcher (11, seg1:0x6842).** +38 is the launcher's rect, +6 /
   +10 the fuse pieces right / left (7 x 7 each, beside its bottom). 1:
   the launcher (source (0, 0, 24, 32)) and the fuse (source (24, 0, 31,
@@ -1149,6 +1169,17 @@ Rust workspace (see README). What is ported and tested:
   narrowed rect, seg3:0xede only at 5. Survived, equivalent: +6 ≥ 0 in
   the throw test (never negative while +10 is not, with the builders'
   values).
+  Rockets (levels 8, 17, 21, 25: bouncing on platforms and on both kinds
+  of movers, turning at walls, leaving the window, hitting the robot),
+  caught: the count, the sound, the launch frames' deltas, both speeds,
+  trunc, the narrowed rect, a fast fall, the bounce's +12, the movers'
+  +12 (all three ways; going up only with + 3: + 1 stays under the -2
+  floor), the movers' floor, the wall's width, the right exit. Survived,
+  not reached: a landing with a 1 px fall (the platform test's second
+  part, the -1 floor: with gravity 0.2 the bounces land with 2 px), the
+  platform rect's height (only a rocket skipping into it from 3 px
+  down), the bottom and left exits exactly at 396 / -12. Equivalent:
+  shown at sub-state 100 (it is 1010 by then).
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

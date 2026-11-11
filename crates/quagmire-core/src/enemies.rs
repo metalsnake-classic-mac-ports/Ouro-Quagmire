@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 6] = [4, 7, 8, 9, 10, 11];
+pub const PORTED_KINDS: [i16; 7] = [2, 4, 7, 8, 9, 10, 11];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -22,13 +22,14 @@ impl Game {
                 continue;
             }
             match e.kind {
+                2 => self.launcher(i),
                 4 => self.barrier(i),
                 7 => self.bat(i),
                 8 => self.spikes(i),
                 9 => self.mine(i),
                 10 => self.piston(i),
                 11 => self.bomb(i),
-                // 1 seg3:0x38de, 2 0x1f42, 3 0x2118, 5 0x2bea,
+                // 1 seg3:0x38de, 3 0x2118, 5 0x2bea,
                 // 6 0x3484,
                 // 12 0x622c, 13 0x5d32, 14 0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
@@ -522,6 +523,127 @@ impl Game {
                 e.sub = 2;
             }
             _ => {}
+        }
+    }
+
+    /// Kind 2, a rocket launcher (seg3:0x1f42): counts to 100, fires (the
+    /// flag +1 chooses the way: set, to the left) and the record becomes
+    /// the rocket (+38 keeps the launcher's rect) until it leaves the
+    /// window (back to 1).
+    fn launcher(&mut self, i: usize) {
+        if self.level.enemies[i].sub < 100 {
+            self.level.enemies[i].sub += 1;
+        }
+        let left = self.level.enemies[i].flag != 0;
+        match self.level.enemies[i].sub {
+            100 => {
+                let e = &mut self.level.enemies[i];
+                e.zone = e.rect;
+                e.old_rect = e.rect;
+                let src = if left { [51, 0, 77, 28] } else { [51, 29, 77, 57] };
+                self.enemy_anim(i, 1010, src, [0; 4]);
+                self.sound(400, 8);
+            }
+            1010 => self.level.enemies[i].sub = 101,
+            101 => {
+                let src = if left { [78, 0, 103, 28] } else { [78, 29, 103, 57] };
+                self.enemy_anim(i, 102, src, [1, 0, 0, 0]);
+            }
+            102 => {
+                // the rocket: a 8 x 8 picture out of the launcher's mouth
+                let d = if left { [-10, 5, -27, -15] } else { [27, 5, 10, -15] };
+                self.enemy_anim(i, 103, [104, 0, 112, 8], d);
+            }
+            103 => {
+                let e = &mut self.level.enemies[i];
+                e.p10 = if left { -2 } else { 2 };
+                e.p12 = -2;
+                e.p6 = 0;
+                self.rocket(i);
+                self.level.enemies[i].sub = 104;
+            }
+            104 => self.rocket(i),
+            _ => {}
+        }
+    }
+
+    /// seg3:0x1b7a: the rocket's frame: it moves by (+10, trunc(single(
+    /// gravity · +6)) + +12) - +6 counting the frames since it last
+    /// bounced - empties the robot's energy, bounces on platforms and
+    /// movers it comes down on and turns at walls; out of the window it
+    /// is the launcher again.
+    fn rocket(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        let g = ((self.gravity as f64) * (e.p6 as f64)) as f32;
+        let dy = (g as f64).trunc() as i16 + e.p12;
+        let dx = e.p10;
+        {
+            let r = &mut self.level.enemies[i].rect;
+            r.left += dx;
+            r.top += dy;
+            r.right += dx;
+            r.bottom += dy;
+        }
+        if sect(self.robot_body(), self.level.enemies[i].rect) && self.vulnerable() {
+            self.robot.energy = 0;
+        }
+        self.level.enemies[i].p6 += 1;
+        for k in 1..=10 {
+            let p = self.level.platforms[k];
+            if !p.active {
+                continue;
+            }
+            let top = Rect::set(p.x1, p.y, p.x2, p.y + 3);
+            self.scratch = top;
+            let e = &mut self.level.enemies[i];
+            let (r, o) = (e.rect, e.old_rect);
+            if sect(r, top) && r.bottom > o.bottom && (p.y + 3 > r.bottom || r.bottom - o.bottom - 1 > 0) {
+                e.p12 = -(r.bottom - o.bottom - 1);
+                e.rect = Rect::set(r.left, p.y - 8, r.right, p.y);
+                if e.p12.abs() - 1 < 0 {
+                    e.p12 = -1;
+                }
+                e.p6 = 0;
+            }
+        }
+        for k in 1..=5 {
+            let m = self.level.movers[k];
+            if !m.active {
+                continue;
+            }
+            let e = &mut self.level.enemies[i];
+            let (r, o) = (e.rect, e.old_rect);
+            if sect(r, m.rect2) && r.bottom > o.bottom {
+                let fall = m.rect2.bottom - m.rect.bottom;
+                e.p12 = if !m.horizontal && m.speed <= 0 {
+                    -(fall - m.speed)
+                } else if !m.horizontal && m.speed > 0 {
+                    -(fall + m.speed)
+                } else {
+                    -(fall - 1)
+                };
+                e.rect = Rect::set(r.left, m.rect2.top - 8, r.right, m.rect2.top);
+                if e.p12.abs() - 2 < 0 {
+                    e.p12 = -2;
+                }
+                e.p6 = 0;
+            }
+        }
+        for k in 1..=10 {
+            let w = self.level.walls[k];
+            if !w.active {
+                continue;
+            }
+            let wall = Rect::set(w.x, w.y1, w.x + 8, w.y2);
+            self.scratch = wall;
+            if sect(self.level.enemies[i].rect, wall) {
+                self.level.enemies[i].p10 = -self.level.enemies[i].p10;
+            }
+        }
+        let e = &mut self.level.enemies[i];
+        if e.rect.top > 396 || e.rect.right < -12 || e.rect.left > 526 {
+            e.sub = 1;
+            e.rect = e.zone;
         }
     }
 

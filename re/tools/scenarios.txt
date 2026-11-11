@@ -123,3 +123,7 @@ bomb_fuse_l26   | 26 | 1000 | - | 0:e3.p6=2+e3.p10=1+mouse=300,-40 20:click+mous
 bomb_right_l26  | 26 | 400 | 350,230,1 | -
 bomb_gone_l26   | 26 | 60 | - | 50:e3.sub=5+e3.p12=25+e3.top=384+e3.left=300
 bomb_side_l26   | 26 | 70 | - | 60:e3.sub=5+e3.p12=1+e3.top=200+e3.left=15
+rocket_hit_l8   | 8 | 300 | 300,75,4 | -
+watch_k2_l17    | 17 | 800 | 470,260,2 | -
+watch_k2_l25    | 25 | 800 | 300,200,1 | -
+watch_k2_l21    | 21 | 1500 | - | -

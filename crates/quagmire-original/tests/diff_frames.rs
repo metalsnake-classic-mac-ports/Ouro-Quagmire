@@ -573,3 +573,16 @@ fn bombs() {
         }
     }
 }
+
+#[test]
+fn rockets() {
+    // levels 8, 17, 21, 25: rocket launchers (21: a vertical mover); the rockets bounce on platforms
+    // and movers, turn at walls, leave the window (back to the launcher)
+    // and empty the robot's energy (level 8: placed in their way)
+    for (name, frames) in [("watch_k2_l8", 400), ("rocket_hit_l8", 300), ("watch_k2_l17", 800), ("take_k9_l17", 120), ("watch_k2_l25", 800), ("watch_k2_l21", 1500)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
