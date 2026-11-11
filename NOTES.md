@@ -223,11 +223,11 @@ Seen in the frame runner (scenarios in `re/tools/scenarios.txt`):
 | 13 | **aiming**: holding a projectile, the frame chosen by the aim `-0xca0` (1-17); with projectiles left, state 0 goes through 12 (seg2:0x4916) into 13 in the same frame | standing |
 | 16 / 17 | the arm moves down / up a group of aim values (1-3, 4-7, 8-11, 12-14, 15-17; seg5:0x5e0c), one frame | moving the mouse |
 | 12 / 14 | throw (from 0 / from 13): 5 frames, sound 427 "FireRock", a 4x4 projectile towards the mouse (record `-0xc9e` flag, rect `-0xc94`), projectiles - 1 | |
-| 20 / 22 / 21 | to the ladder going up (x snaps to the ladder), climb up (18-frame cycle, about 0.9 px a frame), hang | `w` at a ladder |
-| 26 / 24 | step off at the top, turn away from the ladder | |
+| 20 / 22 / 21 | to the ladder going up (x snaps to the ladder), climb up (18-frame cycle, 16 px: the rect moves 4 px at sub-state 6, 2 px at 7-12, the frames 1-6 and 13-18 only change the picture), hang (when up is released at the end of a cycle) | `w` at a ladder |
+| 26 / 24 | stepped off at the top or foot (seg2:0x4bba: put on the platform there), turn away from the ladder; left / right while hanging: turn away and **fall** (`-0xd2a` set, state 24 ends in 10) | |
 | 25 / 23 | to the ladder going down, climb down | `s` at a ladder top |
 | 30 | disintegrate (energy ≤ 0: seg2:0x4cc4, sound 410 "Die"), 21 frames, then a life is lost | |
-| 40 / 41 | duck | |
+| 40 / 41 | duck (down without a ladder, 6 frames down, held), get up (down released: back through the frames from where it is) | `s` standing |
 | 50 / 55 | teleport: 14 frames, then 49 frames dissolving (the rect shrinks to nothing), then the next level is built and state 1 | `q` under a dome |
 
 Hazards seen: the mine (enemy kind 9, 12 x 5) takes half the energy
@@ -237,6 +237,41 @@ are up - their counter (+8) runs 20..59 down (rect top 217) and 300..
 from the builder's arguments (+6, +10). A rolling robot passed spikes
 that were down. The lift (moving platform) moves 1 px a frame; the robot
 standing on it moves with it.
+
+### Ladders (seg2:0x3b4c, 0x3d58, 0x4bba)
+
+Ladder table `-0xb34` + 8 i (i 1..10): active, from (the upper platform),
+to (the lower), x; the ladder is 18 px wide, from the upper platform's y
+to the lower's. While on a ladder the robot's platform `-0xd28` holds the
+ladder's number.
+- seg2:0x3b4c(keep) "up?": per ladder, while none found: the robot rect,
+  in state 0 widened by the arm (aim 4-7 and 12-14: 3 px, 8-11: 5 px,
+  the way it faces); if it meets the ladder and the state is 0 or 13,
+  x snaps to ladder x + 3; found if the robot rect (2 px narrower; not
+  in state 0: 2 px wider) meets the ladder's middle line (x + 9) and
+  its bottom is below the upper platform; `-0xd20` = the ladder. Without
+  `keep` x is restored - with it the snap stays even when no ladder was
+  found.
+- seg2:0x3d58 "down?": the 10 px above the ladder's top meeting the
+  robot in state 0 snaps x; found if the robot (3 px narrower, ...)
+  meets the middle line from 2 px above the top and its bottom is above
+  the lower platform.
+- Up (seg2:0x3fcc) / down (seg2:0x4182), not while jumping or falling:
+  a ladder found: from state 0 → 20 / 25, from hanging (21) → 22 / 23;
+  down without a ladder in state 0 → 40 (duck).
+- Released (seg2:0x3ec0 / 0x3f6c): up in 20-22, down in 21, 23, 25:
+  the "keep going" flag `-0xd2b` cleared; still in state 20 / 25 the
+  platform becomes the ladder's lower / upper platform (the robot turns
+  back: state 24). Down released in 40 → 41.
+- Climbing (22 / 23) at sub-state 13 asks both checks again (both are
+  always called; their results combined by state); none: off the
+  ladder. After every step: bottom above the upper platform or below
+  the lower one: off the ladder (seg2:0x4bba: bottom set to that
+  platform, platform = it, state 26, mode flags written directly to "on
+  a platform").
+- While aiming (state 13) every held key runs seg2:0x3b4c(false)
+  (seg5:0x69d8), so `-0xd20` changes when a ladder is near; up counts
+  as "a key" only with a ladder found.
 
 ### Enemies (seg3:0x40ba)
 
@@ -824,6 +859,8 @@ Rust workspace (see README). What is ported and tested:
   appearing, turning, rolling, stopping, jumping, falling, running
   jump, aiming), landing (seg2:0x391a), trap doors (seg2:0x35fc),
   losing a life (seg2:0x141e), the movers and riding them (seg3:0xd38),
+  ladders (states 20-26, seg2:0x3b4c, 0x3d58, 0x4bba) and ducking (40,
+  41),
   the arrival dome's sound (seg3:0x96c) and aiming (seg5:0x5e7a, screen
   height 480). What is not ported yet sets `Game::unported`.
   `tests/diff_frames.rs` plays the scenarios' scripts into the port and
@@ -833,7 +870,13 @@ Rust workspace (see README). What is ported and tested:
   running_jump_l2 (520, onto the lift and riding it), hard_landing_l2,
   jump6_l1 / jump7_l1 (landing steps 6 and 7: the damage threshold),
   walk_a_l4 (300: two falls out of the window, two lives lost),
-  trapdoor_l31 (105 frames, up to a mine) - equal.
+  trapdoor_l31 (105 frames, up to a mine), ladder_l2 / ladder_foot_l2 /
+  ladder_hang_l2 / ladder_hang_d_l2 (up, off at the top, down, off at
+  the foot, hanging, climbing on, stepping off sideways into a fall),
+  ladder_tap_l2 / _l4 (released in state 20), ladder_top_l2,
+  ladder_even_l14 / ladder_even_down_l14 (a ladder whose ends the climb
+  meets exactly; the latter up to frame 235, where an enemy hits),
+  reach_a_l2 / reach_b_l2, duck_l1 - equal.
   Planted bugs caught: arm delta, appear source, band boundary (only
   with aim_bands_l1), dome sound frame, facing at arrival, the
   projectile rule, fall step rounded instead of truncated, damage factor
@@ -848,8 +891,20 @@ Rust workspace (see README). What is ported and tested:
   at 10 000 / 20 000 and the four-lives limit (the score does not change
   without items and enemies), the riding feet rect ± 1, the horizontal
   mover's turn (level 4's mover never hits its end exactly: 29 px at 2
-  a frame). The other walk_* scenarios meet enemies first. Not yet
-  compared: enemies, items, the sprite queue.
+  a frame). The other walk_* scenarios meet enemies first.
+  Ladders, caught: keep, the foot check, the platform on leaving, the
+  mode flags on leaving, the climbing step, falling after stepping off,
+  the ducking deltas, up while aiming, the platform set on releasing up
+  (only with level 4: in level 2 ladder 1 ends at platform 1) and down,
+  passing the top / foot (`<` → `<=`; only with an exact ladder).
+  Survived: the arm's reach, the snap and `bottom > top` of the up
+  check - they matter only in state 0, and with projectiles left the
+  robot aims (13) instead (needs throwing first); the down check's
+  head rect (10 → 9 px) and line (2 → 1 px above the top) - equivalent
+  for a robot standing on the platform (it is 44 px high); "dying"
+  while climbing down (needs enemies); the two checks short-circuited
+  (the second only sets `-0xd20`, which leaving the ladder overwrites).
+  Not yet compared: enemies, items, the sprite queue.
 - QuickDraw's `randSeed` is `-0xb4(a5)` (`thePort` at `-0x36`, minus
   126); the main program seeds it from the clock (`GetDateTime`).
 - **Frontend** `ouro-quagmire` (crate `quagmire`, SDL3): for now a level

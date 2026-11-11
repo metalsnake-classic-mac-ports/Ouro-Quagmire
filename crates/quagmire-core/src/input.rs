@@ -136,7 +136,7 @@ impl Game {
                     self.release_up();
                 }
                 if ch == down_ {
-                    self.unported("releasing down (seg2:0x3f6c)");
+                    self.release_down();
                 }
             }
             // held now (seg5:0x68fa); a code without a character repeats
@@ -157,10 +157,9 @@ impl Game {
                 }
                 if self.robot.state == 13 && self.robot.energy > 0 {
                     let [left, right, down_, up, jump, special] = self.keys;
-                    if ch == up {
-                        self.unported("up while aiming (seg2:0x3b4c)");
-                    }
-                    let any = ch == left || ch == right || ch == down_ || ch == jump || ch == special;
+                    // seg5:0x69d8: the ladder check runs for every key held
+                    let ladder = self.ladder_up(false);
+                    let any = ch == left || ch == right || (ch == up && ladder) || ch == down_ || ch == jump || ch == special;
                     if any {
                         self.robot.state = 15;
                         self.key_kept = ch;
@@ -233,7 +232,18 @@ impl Game {
         if !self.key_down(self.keys[3]) || matches!(self.robot.state, 10 | 7 | 11) {
             return;
         }
-        self.unported("up: the ladder check (seg2:0x3b4c)");
+        if self.ladder_up(true) {
+            let r = &mut self.robot;
+            if r.state == 0 {
+                r.state = 20;
+                r.b5 = true;
+                r.sub = 1;
+            } else if r.state == 21 {
+                r.state = 22;
+                r.b5 = true;
+                r.sub = 1;
+            }
+        }
     }
 
     /// seg2:0x4182
@@ -241,7 +251,23 @@ impl Game {
         if !self.key_down(self.keys[2]) || matches!(self.robot.state, 10 | 7 | 11) {
             return;
         }
-        self.unported("down: the ladder check (seg2:0x3d58)");
+        let found = self.ladder_down();
+        let r = &mut self.robot;
+        if found {
+            if r.state == 0 {
+                r.state = 25;
+                r.b5 = true;
+                r.sub = 1;
+            } else if r.state == 21 {
+                r.state = 23;
+                r.b5 = true;
+                r.sub = 1;
+            }
+        } else if r.state == 0 {
+            // duck
+            r.state = 40;
+            r.sub = 1;
+        }
     }
 
     /// seg2:0x4220 (also called by state 5 for a kept jump)
@@ -280,7 +306,19 @@ impl Game {
             self.robot.b5 = false;
         }
         if self.robot.state == 20 {
-            self.unported("releasing up at a ladder's foot (seg2:0x3ec0)");
+            self.robot.platform = self.level.ladders[self.robot.platform as usize].to;
+        }
+    }
+
+    /// seg2:0x3f6c: down released.
+    fn release_down(&mut self) {
+        if matches!(self.robot.state, 23 | 21 | 25) {
+            self.robot.b5 = false;
+        } else if self.robot.state == 40 {
+            self.robot.state = 41;
+        }
+        if self.robot.state == 25 {
+            self.robot.platform = self.level.ladders[self.robot.platform as usize].from;
         }
     }
 

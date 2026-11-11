@@ -221,3 +221,59 @@ fn landing_steps_6_and_7() {
         }
     }
 }
+
+#[test]
+fn ladder() {
+    // level 2: up the ladder at platform 1, off at the top, roll, back down
+    if let Some((n, why)) = run_to("ladder_l2", &["enemies"], true) {
+        eprintln!("ladder_l2: {n} frames equal, then {why:?}");
+        assert_eq!((n, why), (330, None));
+    }
+    // the same, down to the ladder's foot
+    if let Some((n, why)) = run_to("ladder_foot_l2", &["enemies"], true) {
+        eprintln!("ladder_foot_l2: {n} frames equal, then {why:?}");
+        assert_eq!((n, why), (520, None));
+    }
+    // stop half way, climb on, step off to the left and fall
+    if let Some((n, why)) = run_to("ladder_hang_l2", &["enemies"], true) {
+        eprintln!("ladder_hang_l2: {n} frames equal, then {why:?}");
+        assert_eq!((n, why), (260, None));
+    }
+    // stop half way, a bit down, step off to the right
+    if let Some((n, why)) = run_to("ladder_hang_d_l2", &["enemies"], true) {
+        eprintln!("ladder_hang_d_l2: {n} frames equal, then {why:?}");
+        assert_eq!((n, why), (200, None));
+    }
+}
+
+#[test]
+fn ladder_edges() {
+    // a short tap on up (released in state 20), up and a tap on down at the
+    // top, ladders whose ends the climb meets exactly (level 14: 70 px),
+    // up while aiming beside a ladder (the arm in the rect)
+    for (name, frames) in [
+        ("ladder_tap_l2", 80),
+        // ladder 2, foot platform 1: the platform set on release differs
+        ("ladder_tap_l4", 80),
+        ("ladder_top_l2", 300),
+        ("ladder_even_l14", 260),
+        // ducking at the foot, a flying enemy (kind 5) hits it at frame 240
+        ("ladder_even_down_l14", 235),
+        ("reach_a_l2", 70),
+        ("reach_b_l2", 70),
+    ] {
+        if let Some((n, why)) = run_limited(name, &["enemies"], true, frames) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
+
+#[test]
+fn ducking() {
+    // level 1: duck, get up; a short duck
+    if let Some((n, why)) = run_to("duck_l1", &["enemies"], true) {
+        eprintln!("duck_l1: {n} frames equal, then {why:?}");
+        assert_eq!((n, why), (160, None));
+    }
+}

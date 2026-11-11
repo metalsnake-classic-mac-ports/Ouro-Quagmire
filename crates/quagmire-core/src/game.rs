@@ -47,7 +47,8 @@ pub struct Robot {
     pub mode_flags: [bool; 5],
     /// +5 (`-0xd2b`)
     pub b5: bool,
-    /// +6 (`-0xd2a`): disintegrating
+    /// +6 (`-0xd2a`): disintegrate (state 0 goes to 30); on a ladder: step
+    /// off and fall (left / right while hanging)
     pub dying: bool,
     /// +7 (`-0xd29`): facing right
     pub facing_right: bool,

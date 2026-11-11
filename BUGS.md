@@ -42,6 +42,12 @@ port does (kept / fixed / option) and why.
 - **A dead check for energy -100** (seg2:0x16b8): the energy is not
   clamped to 0 when it is -100, but nothing ever sets the energy to
   -100 (only the shown energy). Port: kept.
+- **Up at a ladder's top moves the robot** (seg2:0x3b4c with keep):
+  standing on the upper platform at a ladder, up snaps the robot's x to
+  the ladder although it cannot climb (its bottom is not below the
+  top), and the snap is not undone. Only in state 0, so only with no
+  projectiles left (otherwise the robot aims). Not seen yet. Port:
+  kept.
 - **The arrow keys with Option move the robot** 2 px a step anywhere
   (a debug cheat, marks the game "cheated": no movies after levels
   10-40). Port: kept, as a cheat.
