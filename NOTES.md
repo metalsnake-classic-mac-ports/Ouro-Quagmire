@@ -446,6 +446,23 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Red robot (12, seg1:0x622c).** First, at 21 or 31 (its shot): the
+  robot's rect 4 px narrower at the sides and the top meeting it empties
+  the energy. 581: sub-state = +12. 1-4 walk left ((57 / 38 / 19 / 0, 0,
+  .. + 18, 32), 2 px a frame); 5: more than 8 px from platform +10's
+  left end: on (2), and with the robot to its left within |top - robot
+  top| < left - robot left, not appearing, and rand(10) = 5: 20; at the
+  end: turn (6). 6-9 the same to the right ((57, 33, 75, 65), (0 / 19 /
+  38, 33, ...)), firing 30. 20 / 30: sound 421 priority 14, its picture
+  stamped where it stands, +38 = rect, the shot (76, 0 / 6, 92, 5 / 11)
+  by (-16, 10, -18, -18) / (18, 10, 16, -18), +12 = (robot top + 14 -
+  top) div ((dx) div 5), clamped to ±5; 21 / 31: 5 px a frame, +12
+  down; past the window (right < 0 / left > 512): rect = +38, source
+  (57, 0, 75, 32), the stamp erased, 2 / 6. 500 (shot by a projectile;
+  not at 20, 21, 30, 31): sound 419 priority 13, (76, 12, 94, 44), +12 =
+  +6, score + 275; 501-580 just count (+ 1, same picture). Last, +6 =
+  sub-state. With the robot less than 5 px ahead the slope divides by
+  zero (BUGS.md).
 - **Rocket launcher (2, seg3:0x1f42).** Below 100: + 1 a frame (first).
   100: +38 = rect (the launcher), old rect = rect, source (51, 0, 77, 28)
   with the flag +1 (fires left) or (51, 29, 77, 57), sound 400 priority
@@ -1180,6 +1197,16 @@ Rust workspace (see README). What is ported and tested:
   platform rect's height (only a rocket skipping into it from 3 px
   down), the bottom and left exits exactly at 396 / -12. Equivalent:
   shown at sub-state 100 (it is 1010 by then).
+  Red robots (level 36: watching, the robot below right; a stun set by
+  the script; level 40: projectiles crossing its shot), caught: the
+  shot's victim rect (top, side), the stun's end and resume, both
+  sounds, the appearing exception, the chance, the aim's + 14 and div 5,
+  the firing deltas, both speeds, the left exit, the way back right, its
+  immunity while its shot flies, +6. Not reached: the platform ends
+  exactly (it checks every 8 px; the start positions' phase never makes
+  the difference), |dy| = dx, a slope beyond 4 (the clamp), the right
+  exit at 512 exactly, a real projectile hit (the robot was always shot
+  first; the stun was set by the script).
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up
@@ -1218,4 +1245,6 @@ Rust workspace (see README). What is ported and tested:
 
 ## Port improvements
 
-None yet.
+- The red robot's shot no longer divides by zero with the robot 1-4 px
+  ahead (the original crashes): the slope's limit, ±5 (BUGS.md). Not in
+  the differential tests (the original cannot run that case).

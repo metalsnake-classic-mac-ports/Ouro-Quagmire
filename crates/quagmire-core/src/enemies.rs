@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 7] = [2, 4, 7, 8, 9, 10, 11];
+pub const PORTED_KINDS: [i16; 8] = [2, 4, 7, 8, 9, 10, 11, 12];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -29,9 +29,9 @@ impl Game {
                 9 => self.mine(i),
                 10 => self.piston(i),
                 11 => self.bomb(i),
+                12 => self.red_robot(i),
                 // 1 seg3:0x38de, 3 0x2118, 5 0x2bea,
-                // 6 0x3484,
-                // 12 0x622c, 13 0x5d32, 14 0x5806
+                // 6 0x3484, 13 seg1:0x5d32, 14 seg1:0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
             }
@@ -645,6 +645,122 @@ impl Game {
             e.sub = 1;
             e.rect = e.zone;
         }
+    }
+
+    /// Kind 12, a red robot (seg1:0x622c): walks to and fro on platform
+    /// +10 (1-5 left, 6-9 right, 2 px a frame, 8 px from its ends); with
+    /// the robot ahead within the angle it faces (|dy| < dx) it may fire
+    /// (rand(10) = 5): its picture is stamped where it stands, the record
+    /// becomes the shot (21 left, 31 right; +38 keeps the robot's rect)
+    /// flying 5 px a frame with a slope +12 towards the robot's top + 14,
+    /// at most 5. The shot empties the robot's energy. Hit by a projectile:
+    /// 275 points, stunned for 81 frames (501-581), then on where it was
+    /// (+6 holds last frame's sub-state).
+    fn red_robot(&mut self, i: usize) {
+        const STUNNED: [i16; 4] = [76, 12, 94, 44];
+        let sub = self.level.enemies[i].sub;
+        if sub == 31 || sub == 21 {
+            let r = self.robot.rect;
+            let body = Rect::set(r.left + 4, r.top + 4, r.right - 4, r.bottom);
+            if sect(body, self.level.enemies[i].rect) && self.vulnerable() {
+                self.robot.energy = 0;
+            }
+        }
+        if self.level.enemies[i].sub == 581 {
+            self.level.enemies[i].sub = self.level.enemies[i].p12;
+        }
+        // the shot's slope: (robot top + 14 - its top) div (dx div 5), at
+        // most 5 either way. The original divides by zero (a system error)
+        // with the robot less than 5 px ahead; the port takes the limit.
+        let slope = |e: &crate::level::Enemy, robot_top: i16, dx: i16| -> i16 {
+            let dy = robot_top + 14 - e.rect.top;
+            let q = if dx / 5 == 0 { dy.signum() * 6 } else { dy / (dx / 5) };
+            if q.abs() - 5 > 0 { if q > 0 { 5 } else { -5 } } else { q }
+        };
+        match self.level.enemies[i].sub {
+            500 => {
+                self.sound(419, 13);
+                self.enemy_anim(i, 501, STUNNED, [0; 4]);
+                let e = &mut self.level.enemies[i];
+                e.p12 = e.p6;
+                self.robot.score += 275;
+            }
+            1 => self.enemy_anim(i, 2, [57, 0, 75, 32], [-2, 0, -2, 0]),
+            2 => self.enemy_anim(i, 3, [38, 0, 56, 32], [-2, 0, -2, 0]),
+            3 => self.enemy_anim(i, 4, [19, 0, 37, 32], [-2, 0, -2, 0]),
+            4 => self.enemy_anim(i, 5, [0, 0, 18, 32], [-2, 0, -2, 0]),
+            5 => {
+                let e = self.level.enemies[i];
+                let p = self.level.platforms[e.p10 as usize];
+                if e.rect.left - p.x1 - 8 > 0 {
+                    self.enemy_anim(i, 2, [57, 0, 75, 32], [-2, 0, -2, 0]);
+                    let e = self.level.enemies[i];
+                    let r = self.robot.rect;
+                    if (e.rect.top - r.top).abs() < e.rect.left - r.left && self.robot.state != 1 && self.rng.rand(10) == 5 {
+                        self.level.enemies[i].sub = 20;
+                    }
+                } else {
+                    self.enemy_anim(i, 6, [57, 33, 75, 65], [0; 4]);
+                }
+            }
+            6 => self.enemy_anim(i, 7, [0, 33, 18, 65], [2, 0, 2, 0]),
+            7 => self.enemy_anim(i, 8, [19, 33, 37, 65], [2, 0, 2, 0]),
+            8 => self.enemy_anim(i, 9, [38, 33, 56, 65], [2, 0, 2, 0]),
+            9 => {
+                let e = self.level.enemies[i];
+                let p = self.level.platforms[e.p10 as usize];
+                if p.x2 - e.rect.right - 8 > 0 {
+                    self.enemy_anim(i, 6, [57, 33, 75, 65], [2, 0, 2, 0]);
+                    let e = self.level.enemies[i];
+                    let r = self.robot.rect;
+                    if (e.rect.top - r.top).abs() < r.left - e.rect.left && self.robot.state != 1 && self.rng.rand(10) == 5 {
+                        self.level.enemies[i].sub = 30;
+                    }
+                } else {
+                    self.enemy_anim(i, 2, [57, 0, 75, 32], [0; 4]);
+                }
+            }
+            20 | 30 => {
+                let left = self.level.enemies[i].sub == 20;
+                self.sound(421, 14);
+                // its picture stamped where it stands (seg1:0x6efe, drawing)
+                let e = &mut self.level.enemies[i];
+                e.zone = e.rect;
+                if left {
+                    self.enemy_anim(i, 21, [76, 0, 92, 5], [-16, 10, -18, -18]);
+                } else {
+                    self.enemy_anim(i, 31, [76, 6, 92, 11], [18, 10, 16, -18]);
+                }
+                let e = self.level.enemies[i];
+                let (rt, rl) = (self.robot.rect.top, self.robot.rect.left);
+                let dx = if left { e.rect.left - rl } else { rl - e.rect.left };
+                self.level.enemies[i].p12 = slope(&e, rt, dx);
+            }
+            21 => {
+                let v = self.level.enemies[i].p12;
+                self.enemy_anim(i, 21, [76, 0, 92, 5], [-5, v, -5, v]);
+                let e = &mut self.level.enemies[i];
+                if e.rect.right < 0 {
+                    // back where it fired; that place erased in the offscreen
+                    e.rect = e.zone;
+                    e.source = Rect::set(57, 0, 75, 32);
+                    e.sub = 2;
+                }
+            }
+            31 => {
+                let v = self.level.enemies[i].p12;
+                self.enemy_anim(i, 31, [76, 6, 92, 11], [5, v, 5, v]);
+                let e = &mut self.level.enemies[i];
+                if e.rect.left > 512 {
+                    e.rect = e.zone;
+                    e.source = Rect::set(57, 0, 75, 32);
+                    e.sub = 6;
+                }
+            }
+            s => self.enemy_anim(i, s + 1, STUNNED, [0; 4]),
+        }
+        let e = &mut self.level.enemies[i];
+        e.p6 = e.sub;
     }
 
     /// seg3:0xc28: the enemies shown into the sprite queue (drawing); their

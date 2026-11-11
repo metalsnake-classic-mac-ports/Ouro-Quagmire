@@ -586,3 +586,17 @@ fn rockets() {
         }
     }
 }
+
+#[test]
+fn red_robots() {
+    // level 36: a red robot walking, firing left and right at the robot
+    // (killing it), stunned by a hit set by the script (275 points, 81
+    // frames, then on); level 40: projectiles crossing its shot (not hit
+    // while its record is the shot)
+    for (name, frames) in [("watch_k12_l36", 400), ("redbot_right_l36", 600), ("redbot_stun_l36", 150), ("redbot_throw_l40", 200)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}

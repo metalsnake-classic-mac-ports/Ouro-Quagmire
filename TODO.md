@@ -52,8 +52,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
 - [ ] Core frame, next: the Option keys, the enemies one kind at a time
-      (done: 2 rockets, 4 barrier, 7 bat, 8 spikes, 9 mine, 10 piston, 11 bomb;
-      left, by how often they occur: 12, 3, 5, 6, 13, 1, 14)
+      (done: 2 rockets, 4 barrier, 7 bat, 8 spikes, 9 mine, 10 piston, 11 bomb,
+      12 red robot; left, by how often they occur: 3, 5, 6, 13, 1, 14)
 - [ ] Frontend: what the enemies stamp into the picture for good (seg1:0x6efe:
       the barrier's posts and lights) and draw with lines (its beam), from the
       core's state; the piston's rod pieces stamped into / erased from the

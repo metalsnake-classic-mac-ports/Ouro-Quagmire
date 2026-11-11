@@ -127,3 +127,6 @@ rocket_hit_l8   | 8 | 300 | 300,75,4 | -
 watch_k2_l17    | 17 | 800 | 470,260,2 | -
 watch_k2_l25    | 25 | 800 | 300,200,1 | -
 watch_k2_l21    | 21 | 1500 | - | -
+redbot_right_l36 | 36 | 600 | 475,200,1 | -
+redbot_stun_l36 | 36 | 150 | - | 20:e1.sub=500
+redbot_throw_l40 | 40 | 200 | 205,160,1 | 0:mouse=300,180 8:click+mouse=300,180 10:mouse=300,180 20:click+mouse=300,180 22:mouse=300,180 32:click+mouse=300,180 34:mouse=300,180 44:click+mouse=300,180 46:mouse=300,180 56:click+mouse=300,180 58:mouse=300,180 68:click+mouse=300,180 70:mouse=300,180 80:click+mouse=300,180 82:mouse=300,180 92:click+mouse=300,180 94:mouse=300,180 104:click+mouse=300,180 106:mouse=300,180 116:click+mouse=300,180 118:mouse=300,180 128:click+mouse=300,180 130:mouse=300,180 140:click+mouse=300,180 142:mouse=300,180 152:click+mouse=300,180 154:mouse=300,180 164:click+mouse=300,180 166:mouse=300,180 176:click+mouse=300,180 178:mouse=300,180 188:click+mouse=300,180 190:mouse=300,180

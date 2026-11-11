@@ -70,6 +70,11 @@ port does (kept / fixed / option) and why.
   wall draws the robot 2 px inside it until sub-state 6 pushes it back
   (wall_restart_l13). Port: kept.
 
+- **The red robot divides by zero** (seg1:0x65d6, 0x66dc): firing, its
+  shot's slope is (robot top + 14 - its top) div (dx div 5); with the
+  robot ahead by 1-4 px (and |dy| < dx) the divisor is 0 and the 68k
+  traps (a system error: the game crashes). Port: **fixed** (a crash):
+  the limit is taken - ±5 by the sign of dy, 0 for dy = 0.
 - **A falling bat hit again pays every frame** (seg3:0x2eec, 0xede): a
   hit bat falls with +6 = 500; seg3:0xede does not leave falling bats out,
   so a second projectile sets its sub-state to 500 again, and the bat's
