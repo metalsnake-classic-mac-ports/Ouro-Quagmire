@@ -446,6 +446,18 @@ the rolling frames) - not for the mine's blast.
   rect 3 px down, +38 left + 1; when platform +6's y - 4 ≤ its bottom,
   15. 15-19: held. 20: the rod's lowest piece erased in the offscreen,
   +38 left - 1, the rect 3 px up; at +38 left = 1 back to 1.
+- **Eyeball (1, seg3:0x38de).** The robot's narrowed rect (no arm)
+  meeting it: energy - 4 a frame. Blink: 1 → 50 → 51 → 2 (eye (0, 0,
+  19, 10)), 2-5 closing ((0, 180 / 191 / 202 / 213, 19, + 10); at 5,
+  unless the robot appears, sound 401 priority 1), 6-8 opening, 9, 10.
+  10: the first time (+12 = 1) +12 = 2 and blink again; else a hop:
+  flag ≠ 1 right (20-29), flag 1 left (40-49), ten frames each with the
+  rect's corners moving (NOTES' table in the code); at 29 / 49: +12 =
+  +10 → blink (1), +12 = 1, flag 1 / 0 (turn); else 10 and +12 + 1 (each
+  landing 2 px lower in the deltas' sum: the hop's deltas end at 0).
+  500 (shot): sound 402 priority 5, score + 1150, (0, 224, 21, 240), the
+  rect (left - 2, top - 2, left + 19, top + 14); 501-508 count; 509:
+  erased, gone.
 - **Slicer (13, seg1:0x5d32).** +46 / +48 its speed (x, y), a "bounced
   this frame" flag in the routine's frame. +12 > 6: the robot's rect 4 px
   narrower at the sides and the top meeting it: energy 0, sub-state
@@ -1297,6 +1309,10 @@ Rust workspace (see README). What is ported and tested:
   the robot's top edge exactly, the turn-left test's equality, two
   bounces in one frame (the once-a-frame flag, the direction flip), a
   bounce moving right off a wall.
+  Eyeballs (levels 5, 12, 20: blinking, hopping both ways, touching; a
+  hit set by the script), caught: the harm, the blink pictures, the
+  appearing exception, the sound, the first blink, both hops, the turn,
+  the count, the points, the burst's rect and length.
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

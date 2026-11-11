@@ -673,3 +673,15 @@ fn slicers() {
         }
     }
 }
+
+#[test]
+fn eyeballs() {
+    // levels 5, 12, 20: eyeballs blinking and hopping both ways, touching
+    // the robot (-4 a frame); a hit set by the script (1150 points, burst)
+    for (name, frames) in [("watch_k1_l5", 400), ("watch_k5_l12", 400), ("walk_a_l20", 300), ("walk_d_l20", 300), ("take_k11_l20", 60), ("eye_hit_l5", 100)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}

@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 12] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+pub const PORTED_KINDS: [i16; 13] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -22,6 +22,7 @@ impl Game {
                 continue;
             }
             match e.kind {
+                1 => self.eyeball(i),
                 2 => self.launcher(i),
                 3 => self.dragon(i),
                 4 => self.barrier(i),
@@ -34,8 +35,7 @@ impl Game {
                 11 => self.bomb(i),
                 12 => self.red_robot(i),
                 13 => self.slicer(i),
-                // 1 seg3:0x38de,
-                // 14 seg1:0x5806
+                                // 14 seg1:0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
                 _ => {}
             }
@@ -1238,6 +1238,106 @@ impl Game {
             4 => 3,
             d => d,
         };
+    }
+
+    /// Kind 1, an eyeball (seg3:0x38de): blinks (1-10, 50, 51; sound 401),
+    /// then hops right (20-29) or, with the flag +1 set, left (40-49);
+    /// after +10 hops (+12 counts) it turns. Touching it: energy - 4 a
+    /// frame. Shot: 1150 points, it bursts (500-509) and is gone.
+    fn eyeball(&mut self, i: usize) {
+        if sect(self.robot_body(), self.level.enemies[i].rect) && self.vulnerable() {
+            self.robot.energy -= 4;
+        }
+        const EYE: [i16; 4] = [0, 0, 19, 10];
+        const BLINK: [(i16, i16); 4] = [(180, 190), (191, 201), (202, 212), (213, 223)];
+        // the hop's pictures (left, top, right, bottom) and the right hop's deltas
+        const HOP: [([i16; 4], [i16; 4]); 10] = [
+            ([0, 11, 19, 23], [0, -2, 0, 0]),
+            ([0, 24, 18, 38], [1, -2, 0, 0]),
+            ([0, 39, 16, 56], [2, -3, 0, 0]),
+            ([0, 57, 14, 75], [2, -1, 0, 0]),
+            ([0, 76, 12, 95], [2, -1, 0, 0]),
+            ([0, 96, 11, 115], [1, 0, 0, 0]),
+            ([0, 116, 14, 134], [0, 1, 3, 0]),
+            ([0, 135, 17, 151], [0, 2, 3, 0]),
+            ([0, 152, 18, 166], [0, 2, 1, 0]),
+            ([0, 167, 19, 179], [0, 2, 1, 0]),
+        ];
+        const HOP_LEFT: [([i16; 4], [i16; 4]); 9] = [
+            ([0, 152, 18, 166], [0, -2, -1, 0]),
+            ([0, 135, 17, 151], [0, -2, -1, 0]),
+            ([0, 116, 14, 134], [0, -2, -3, 0]),
+            ([0, 96, 11, 115], [0, -1, -3, 0]),
+            ([0, 76, 12, 95], [-1, 0, 0, 0]),
+            ([0, 57, 14, 75], [-2, 1, 0, 0]),
+            ([0, 39, 16, 56], [-2, 1, 0, 0]),
+            ([0, 24, 18, 38], [-2, 3, 0, 0]),
+            ([0, 11, 19, 23], [-1, 2, 0, 0]),
+        ];
+        let s = self.level.enemies[i].sub;
+        match s {
+            1 => self.enemy_anim(i, 50, EYE, [0; 4]),
+            50 => self.enemy_anim(i, 51, EYE, [0; 4]),
+            51 => self.enemy_anim(i, 2, EYE, [0; 4]),
+            2..=5 => {
+                let (t, b) = BLINK[(s - 2) as usize];
+                self.enemy_anim(i, s + 1, [0, t, 19, b], [0; 4]);
+                if s == 5 && self.robot.state != 1 {
+                    self.sound(401, 1);
+                }
+            }
+            6..=8 => {
+                let (t, b) = BLINK[(8 - s) as usize];
+                self.enemy_anim(i, s + 1, [0, t, 19, b], [0; 4]);
+            }
+            9 => self.enemy_anim(i, 10, EYE, [0; 4]),
+            10 => {
+                if self.level.enemies[i].p12 == 1 {
+                    self.level.enemies[i].p12 += 1;
+                    self.enemy_anim(i, 1, EYE, [0; 4]);
+                } else if self.level.enemies[i].flag != 1 {
+                    let (src, d) = HOP[0];
+                    self.enemy_anim(i, 20, src, d);
+                } else {
+                    let (src, _) = HOP[9];
+                    self.enemy_anim(i, 40, src, [0, -2, 0, 0]);
+                }
+            }
+            20..=28 => {
+                let (src, d) = HOP[(s - 19) as usize];
+                self.enemy_anim(i, s + 1, src, d);
+            }
+            40..=48 => {
+                let (src, d) = HOP_LEFT[(s - 40) as usize];
+                self.enemy_anim(i, s + 1, src, d);
+            }
+            29 | 49 => {
+                let e = self.level.enemies[i];
+                if e.p12 == e.p10 {
+                    self.enemy_anim(i, 1, EYE, [0, 2, 0, 0]);
+                    let e = &mut self.level.enemies[i];
+                    e.p12 = 1;
+                    e.flag = (s == 29) as u8;
+                } else {
+                    self.enemy_anim(i, 10, EYE, [0, 2, 0, 0]);
+                    self.level.enemies[i].p12 += 1;
+                }
+            }
+            500 => {
+                self.sound(402, 5);
+                self.robot.score += 1150;
+                self.enemy_anim(i, 501, [0, 224, 21, 240], [0; 4]);
+                let e = &mut self.level.enemies[i];
+                let r = e.rect;
+                e.rect = Rect::set(r.left - 2, r.top - 2, r.left + 19, r.top + 14);
+            }
+            501..=508 => self.level.enemies[i].sub += 1,
+            509 => {
+                // erased (drawing)
+                self.level.enemies[i].active = false;
+            }
+            _ => {}
+        }
     }
 
     /// seg3:0xc28: the enemies shown into the sprite queue (drawing); their
