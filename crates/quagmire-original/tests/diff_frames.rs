@@ -9,7 +9,7 @@
 mod common;
 
 use quagmire_core::enemies::PORTED_KINDS;
-use quagmire_core::game::{Game, Input};
+use quagmire_core::game::{Game, Input, Sheet};
 
 /// Key names of the scenario scripts → Mac key codes.
 fn key(name: &str) -> Option<usize> {
@@ -162,7 +162,9 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
         game.robot.platform = v[2];
     }
     let mut frames = 0;
-    for (f, line) in text.lines().skip(1).take(limit).enumerate() {
+    for (f, raw) in text.lines().skip(1).take(limit).enumerate() {
+        // the sprite queue: " Q sheet/source/dest;..." at the end
+        let (line, queue) = raw.split_once(" Q ").unwrap_or((raw, ""));
         if let Some(s) = script.get(&f) {
             apply(s, &mut input, &mut game);
         }
@@ -232,6 +234,26 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
         let others = game.level.enemies[1..=7].iter().any(|e| e.active && !PORTED_KINDS.contains(&e.kind));
         if !others {
             assert_eq!(mine, theirs, "{name} frame {f}: enemies");
+        }
+        // the queue (empty in the dump while not playing)
+        if !queue.trim().is_empty() || (game.playing && !game.paused) {
+            let rr = |x: quagmire_core::rect::Rect| format!("{},{},{},{}", x.top, x.left, x.bottom, x.right);
+            let mine: Vec<String> = game
+                .sprites
+                .iter()
+                .map(|s| {
+                    let sheet = match s.sheet {
+                        Sheet::RobotRight => "R".to_string(),
+                        Sheet::RobotLeft => "L".to_string(),
+                        Sheet::Mover => "M".to_string(),
+                        Sheet::Projectile => "P".to_string(),
+                        Sheet::Enemy(k) => format!("E{k}"),
+                    };
+                    format!("{sheet}/{}/{}", rr(s.source), rr(s.dest))
+                })
+                .collect();
+            let theirs: Vec<String> = queue.trim().split(';').filter(|q| !q.is_empty()).map(String::from).collect();
+            assert_eq!(mine, theirs, "{name} frame {f}: sprite queue");
         }
         let mut mine: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
         let sounds: Vec<(i16, i16)> = if allowed.contains(&"enemies") && others {

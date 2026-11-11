@@ -15,7 +15,9 @@ from unicorn.m68k_const import UC_M68K_REG_D6  # noqa: E402
 from toolbox import Input, hook_pascal, install, skip  # noqa: E402
 
 SOUNDS = []
+QUEUE = [""]
 PORTS = 0xA00000
+SHEET = 0xB00000      # stand-in sheet "pointers" (never dereferenced)
 
 
 def entry(off):
@@ -46,6 +48,15 @@ def setup(seed=1):
     # screen (QuickDraw screenBits.bounds at -0xaa: a 640 x 480 Mac), mouse
     # aiming on (-0x10e), sound on (-0xe1c), WaitNextEvent there (-0x110)
     m.write(-0xaa, struct.pack(">4h", 0, 0, 480, 640))
+    # the sprite sheets (bitmaps the drawing only passes to stubbed
+    # CopyMask): distinct stand-in values, so the queue names its sheets -
+    # robot right/left, movers, projectile (sheet, mask), and per enemy
+    # kind k (-0x628 / -0x5f0 + 4 k, copied per enemy by the builder)
+    for i, off in enumerate((-0xd70, -0xd74, -0xd78, -0xd7c, -0xd80, -0xd84, -0xd8c, -0xd90)):
+        m.g32(off, SHEET + 4 * i)
+    for k in range(1, 15):
+        m.g32(-0x628 + 4 * k, SHEET + 0x100 + 4 * k)
+        m.g32(-0x5f0 + 4 * k, SHEET + 0x200 + 4 * k)
     m.g8(-0x10e, 1)
     m.g8(-0xe1c, 1)
     m.g8(-0x110, 1)
@@ -96,6 +107,7 @@ TRUE = (">h", 0x0100)      # a Pascal BOOLEAN argument: the byte in the word's h
 def step(m, inp):
     """One pass of the main loop seg5:0x6b80 (the tick wait left out):
     input, then the game routines in the original's order."""
+    QUEUE[0] = ""
     m.call_pascal(5, 0x645a, [])
     if m.g8(-0x596) != 0 or m.g8(-0x85c) == 0:      # paused or not playing
         inp.ticks += 1
@@ -113,8 +125,11 @@ def step(m, inp):
         m.uc.reg_write(UC_M68K_REG_D6, 0)
         m.call_pascal(3, 0x40ba, [(">I", m.a5 - 0xc7c)])
         m.call_pascal(3, 0xbbe, [(">I", m.a5 - 0xd30)])
-        for off in (0xcdc, 0xc28, 0xede, 0x106c, 0x6b8):
+        for off in (0xcdc, 0xc28, 0xede, 0x106c):
             m.call_pascal(3, off, [])
+        # the queue as seg3:0x6b8 finds it (it frees the slots it draws)
+        QUEUE[0] = queue(m)
+        m.call_pascal(3, 0x6b8, [])
         m.call_pascal(5, 0x5e7a, [])          # GetPort gives the window: always
     inp.ticks += max(1, m.g16(-0x5b4))
     return True
@@ -140,7 +155,25 @@ def dump(m, frame, sounds):
                       f" v{m.g16(-0xb00 + 36 * i + 0x22)}"
                       for i in range(1, 6) if m.g8(-0xb00 + 36 * i))
             + "".join(" " + enemy(m, i) for i in range(1, 8) if m.g8(-0xa5a + 50 * i))
-            + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else ""))
+            + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else "")
+            + " Q " + QUEUE[0])
+
+
+def queue(m):
+    """The sprite queue (seg3:0x8b0, 15 slots at -0x546 + 34 i): per used
+    slot its sheet (by which global holds the pointer: robot right / left,
+    mover, projectile, or enemy slot k) / source / destination."""
+    sheets = {m.g32(-0xd74): "R", m.g32(-0xd7c): "L", m.g32(-0xd84): "M", m.g32(-0xd90): "P"}
+    sheets.update({SHEET + 0x100 + 4 * k: f"E{k}" for k in range(1, 15)})
+    out = []
+    for i in range(1, 16):
+        b = -0x546 + 34 * i
+        if not m.g8(b):
+            continue
+        name = sheets.get(m.g32(b + 0x1a), "?")
+        r = lambda o: ",".join(str(v) for v in struct.unpack(">4h", m.read(b + o, 8)))
+        out.append(f"{name}/{r(0x12)}/{r(0xa)}")
+    return ";".join(out)
 
 
 def enemy(m, i):

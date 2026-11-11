@@ -188,7 +188,9 @@ impl Game {
             }
         }
         if self.robot.throwing {
-            // seg3:0x8b0 queues its picture (drawing)
+            // seg3:0x8b0: its picture into the sprite queue
+            let r = &self.robot;
+            self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Projectile, source: r.p_source, dest: r.p_rect });
             let p = &mut self.robot;
             p.p_old = p.p_rect;
             p.p_time += 1;

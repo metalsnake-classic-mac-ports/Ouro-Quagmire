@@ -661,8 +661,25 @@ the first free slot: the robot (seg3:0xbbe; its sheet by facing,
 `-0xd70`/`-0xd74` right, `-0xd78`/`-0xd7c` left), the movers (0xcdc),
 the enemies (0xc28: not the barrier (4), launchers only with their
 counter above 100, bombs only at sub-state 5, slicers only with +12
-≥ 5); seg3:0x6b8 draws them. In the port the core will hand this list
-to the frontend.
+≥ 5), the projectile (seg3:0x106c, at its end while in flight). A slot
+(34 bytes at `-0x546 + 34 i`): +0 used, +2 old rect, +0xa destination,
++0x12 source, +0x1a sheet, +0x1e mask; seg3:0x8b0 takes the first free
+of 1..14, else 15 (overwritten) - the robot, 5 movers, 7 enemies and the
+projectile never fill it. Sheets (sheet / mask globals): robot right
+`-0xd74` / `-0xd70`, left `-0xd7c` / `-0xd78`, movers `-0xd84` /
+`-0xd80`, projectile `-0xd90` / `-0xd8c`, enemy i `-0xd70 + 4 i` /
+`-0xd54 + 4 i` (per kind from `-0x628 + 4 k` / `-0x5f0 + 4 k`).
+seg3:0x6b8 draws them: per slot the union of old and new rect, merged
+with every other slot it meets (repeatedly), clipped against the status
+bar band (y 292..344: a rect reaching into it from above ends at 292,
+one starting inside it but reaching below starts at 344, one inside it
+is not drawn), the background restored from the offscreen `-0xd94` into
+the buffer `-0xd88`, the merged sprites CopyMask'ed in queue order, the
+buffer copied to the window. That is drawing only: the port's core
+hands the queue to the frontend (`Game::sprites`: sheet, source,
+destination), which draws the whole frame. The frame runner records
+the queue before seg3:0x6b8 frees it (" Q" in the dump; the sheet
+pointers get stand-in values there to tell them apart).
 
 ### Rules inside the status bar drawing (seg2:0x14f0)
 
@@ -1354,6 +1371,9 @@ Rust workspace (see README). What is ported and tested:
   guards. Not distinguishable here: Option+S's 0 against 1 (only the
   frame pacing, the frontend's, differs; the frame runner counts at least
   one tick a frame).
+  The sprite queue (all 155 scenarios, compared every frame), caught:
+  the mirrored sheet, an extra entry, the movers' destination, the bomb
+  shown only when flying, the projectile's destination, the clearing.
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

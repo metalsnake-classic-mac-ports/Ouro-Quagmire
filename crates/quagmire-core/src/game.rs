@@ -22,6 +22,28 @@ pub struct Sound {
     pub priority: i16,
 }
 
+/// The sheet a sprite is cut from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sheet {
+    /// The robot facing right; facing left its mirrored sheet (the source
+    /// rect is already mirrored, seg3:0xb88)
+    RobotRight,
+    RobotLeft,
+    Mover,
+    Projectile,
+    /// An enemy's sheet by its kind
+    Enemy(i16),
+}
+
+/// One entry of the sprite queue (seg3:0x8b0): drawn in this order over
+/// the level picture, but not over the status bar (y 292..344).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sprite {
+    pub sheet: Sheet,
+    pub source: Rect,
+    pub dest: Rect,
+}
+
 /// What the Mac reports in a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Input {
@@ -162,6 +184,10 @@ pub struct Game {
     /// `-0xd9e`: an Option cheat was used (no movies after levels 10-40,
     /// "PASSWORD: INVALID", no more Option+T)
     pub cheated: bool,
+    /// The sprite queue (seg3:0x948 clears it, seg3:0x8b0 adds, seg3:0x6b8
+    /// draws): at most 15 - the robot, 5 movers, 7 enemies and the
+    /// projectile never fill it.
+    pub sprites: Vec<Sprite>,
     /// `-0x12c`, `-0x130`: `TickCount` now and when an Option key with a
     /// repeat guard (M, G, S) was last held
     pub cheat_now: i32,
@@ -209,6 +235,7 @@ impl Game {
             sounds: Vec::new(),
             game_over: false,
             cheated: false,
+            sprites: Vec::new(),
             cheat_now: 0,
             cheat_last: 0,
             movie: None,
@@ -374,7 +401,8 @@ impl Game {
             return;
         }
         self.status_bar(true);
-        // seg3:0x948: the sprite queue is cleared (drawing)
+        // seg3:0x948: the sprite queue is cleared
+        self.sprites.clear();
         if self.robot.state == 13 && self.robot.dying {
             self.robot.state = 15;
         }
@@ -388,9 +416,11 @@ impl Game {
             self.enemies();
             self.robot_sprite();
             // seg3:0xcdc: the movers into the sprite queue; rect = rect2
-            for m in &mut self.level.movers[1..=5] {
+            for k in 1..=5 {
+                let m = self.level.movers[k];
                 if m.active {
-                    m.rect = m.rect2;
+                    self.sprites.push(Sprite { sheet: Sheet::Mover, source: m.source, dest: m.rect2 });
+                    self.level.movers[k].rect = m.rect2;
                 }
             }
             self.enemy_sprites();
@@ -607,7 +637,10 @@ impl Game {
             r.source.left = 397 - r.source.right;
             r.source.right = r.source.left + w;
         }
+        let sheet = if r.facing_right { Sheet::RobotRight } else { Sheet::RobotLeft };
+        let sprite = Sprite { sheet, source: r.source, dest: r.rect };
         r.old_rect = r.rect;
+        self.sprites.push(sprite);
     }
 
     /// seg5:0x5e7a: the mouse sets the aim while the robot aims.

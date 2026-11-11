@@ -42,7 +42,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
-- [ ] Core frame, next: the sprite queue - against a scenario dump
 - [ ] Frontend: frame pacing by `Game::ticks_per_frame` (2 = 30 fps, 4 = 15,
       0 = "as fast as the Mac can" - needs a sensible cap on a modern machine:
       to decide), `Input::ticks` from the clock
@@ -59,8 +58,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       exactly; up at a
       ladder's top with no projectiles (the snap without a ladder found); a projectile
       hitting the robot itself
-- [ ] Projectiles: which sheet the pictures (0,0,4,4) ... and the burst (28,46 ...)
-      come from (seg3:0x12f2 CopyMask from `-0xd94`)
+- [ ] Frontend: draw `Game::sprites` over the level picture (not over the status
+      bar band 292..344); map the sheets to the pack: which PICT `-0xd74`/`-0xd7c`
+      (robot), `-0xd84` (movers), `-0xd90` (projectile and burst) and per enemy
+      kind (`-0x628 + 4 k`) are loaded from (seg2 start-up)
 - [ ] Scenario dumps from other levels than via New Game (start_level) in diff_frames
 - [ ] Option: platform set 133's right end edge original (white) / fixed (yellow), see
       BUGS.md; the pack needs both versions of row 9

@@ -1404,6 +1404,7 @@ impl Game {
             if (e.kind == 2 && e.sub <= 100) || (e.kind == 11 && e.sub != 5) || (e.kind == 13 && e.p12 < 5) {
                 continue;
             }
+            self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Enemy(e.kind), source: e.source, dest: e.rect });
             e.old_rect = e.rect;
         }
     }
