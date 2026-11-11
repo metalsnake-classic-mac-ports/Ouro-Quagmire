@@ -29,6 +29,18 @@ throw_all_b_l2  | 2 | 400 | 132,220,1 | 0:mouse=200,108 10:click 12:- 40:click 4
 throw_all_c_l2  | 2 | 400 | 133,220,1 | 0:mouse=200,220 10:click 12:- 40:click 42:- 70:click 72:- 100:click 102:- 130:click 132:- 160:click 162:- 190:click 192:- 220:click 222:- 250:click 252:- 280:click 282:- 310:click 312:- 350:w+mouse=200,220 370:mouse=200,220
 throw_hold_l1   | 1 | 80  | 140,220,3   | 0:mouse=300,150 5:click+mouse=300,150 40:mouse=300,150
 items_roll_l2   | 2  | 140 | 200,75,2    | 2:d 60:-
+shrug_l1        | 1  | 80  | -           | 50:q 53:-
+take_k2_l7      | 7 | 60 | 476,160,1 | 2:q 5:-
+take_k3_l2      | 2 | 60 | 318,75,2 | 2:q 5:-
+take_k4_l9      | 9 | 60 | 248,150,2 | 2:q 5:-
+take_k6_l21     | 21 | 60 | 18,170,2 | 2:q 5:-
+take_k7_l21     | 21 | 60 | 278,200,8 | 2:q 5:-
+take_k8_l18     | 18 | 60 | 298,180,2 | 2:q 5:-
+take_k9_l17     | 17 | 120 | 83,132,4 | 2:q 5:-
+take_k11_l20    | 20 | 60 | 378,200,1 | 2:q 5:-
+take_k3_after6_l2 | 2 | 260 | 318,75,2 | 10:click 12:- 40:click 42:- 70:click 72:- 100:click 102:- 130:click 132:- 160:click 162:- 200:q 203:-
+take_k3_after4_l2 | 2 | 200 | 318,75,2 | 10:click 12:- 40:click 42:- 70:click 72:- 100:click 102:- 140:q 143:-
+take_k4_after4_l34 | 34 | 200 | 248,90,1 | 10:click 12:- 40:click 42:- 70:click 72:- 100:click 102:- 140:q 143:-
 items_take_l2   | 2  | 140 | 226,75,2    | 2:q 5:- 30:d 46:- 50:q 53:-
 trapdoor_l31     | 31 | 160 | -           | 50:a 150:-
 hard_landing_l2  | 2  | 120 | 390,75,2    | 2:d 40:-

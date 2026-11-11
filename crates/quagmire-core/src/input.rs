@@ -73,7 +73,7 @@ impl Game {
             self.action_jump();
         }
         if ch == special {
-            self.unported("the special key (seg2:0x42ba)");
+            self.special();
         }
     }
 

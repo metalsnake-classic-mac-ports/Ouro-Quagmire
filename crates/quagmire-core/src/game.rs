@@ -156,6 +156,16 @@ pub struct Game {
     /// No lives left (seg2:0x141e): the frontend waits for the sounds,
     /// plays 416 and goes back to the title.
     pub game_over: bool,
+    /// `-0xd9e`: an Option cheat was used (no movies after levels 10-40)
+    pub cheated: bool,
+    /// A story sequence to play now (seg2:0x49c8: after the level of that
+    /// number; 50 is the end, after which the game goes back to the title)
+    pub movie: Option<i16>,
+    /// The game is won (through level 50's exit): back to the title
+    pub finished: bool,
+    /// The mouse of this frame's input (`GetMouse` is called deep inside
+    /// seg2:0x1222)
+    pub(crate) frame_mouse: (i16, i16),
     /// The first part of the original this frame needed that is not ported.
     pub unported: Option<String>,
 }
@@ -190,6 +200,10 @@ impl Game {
             scratch: Rect::default(),
             sounds: Vec::new(),
             game_over: false,
+            cheated: false,
+            movie: None,
+            finished: false,
+            frame_mouse: (0, 0),
             unported: None,
         }
     }
@@ -232,7 +246,7 @@ impl Game {
         t.arrive = 1;
         t.arrive_platform = 1;
         self.robot_init();
-        self.teleport(1, input);
+        self.teleport(1, input.mouse);
     }
 
     /// seg1:0x56f0
@@ -285,7 +299,7 @@ impl Game {
 
     /// seg2:0x1222: through teleporter `i` of the current level (without
     /// the fades, the pattern and the drawing).
-    pub fn teleport(&mut self, i: usize, input: &Input) {
+    pub fn teleport(&mut self, i: usize, mouse: (i16, i16)) {
         let t = self.level.teleporters[i];
         if t.dest == 0 {
             self.unported("teleporter without destination: the end of the game");
@@ -309,7 +323,7 @@ impl Game {
         self.level.prepare_movers();
         self.place(arrive, arrive_platform);
         self.arrival = arrive;
-        self.mouse = (input.mouse.1, input.mouse.0);
+        self.mouse = (mouse.1, mouse.0);
         self.mouse_before = self.mouse;
         self.robot.lives = lives;
     }
@@ -342,6 +356,8 @@ impl Game {
     pub fn frame(&mut self, input: &Input) {
         self.sounds.clear();
         self.menu = None;
+        self.movie = None;
+        self.frame_mouse = input.mouse;
         self.sound_channels = input.sound_channels;
         self.input(input);
         if self.paused || !self.playing {

@@ -51,8 +51,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
-- [ ] Core frame, next: teleporting (50, 55, the special key seg2:0x42ba), items (45, 46, seg2:0x4a76),
-      death (30), walls (seg2:0x78c2), the
+- [ ] Core frame, next: walls (seg2:0x78c2), the
       Option keys, the enemies one kind at a time (seg3:0x40ba, 0xede), the sprite
       queue - each against a scenario dump
 - [ ] Tests still to reach: an extra life at 10 000 / 20 000 and the four-lives limit
@@ -61,7 +60,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       ladder's top with no projectiles (the snap without a ladder found); a projectile
       hitting the robot itself, or walls (levels with walls, after seg2:0x78c2)
 - [ ] Projectiles: which sheet the pictures (0,0,4,4) ... and the burst (28,46 ...)
-      come from (seg3:0x12f2 CopyMask from `-0xd94`); kinds given by items 3 / 4
+      come from (seg3:0x12f2 CopyMask from `-0xd94`)
 - [ ] Scenario dumps from other levels than via New Game (start_level) in diff_frames
 - [ ] Option: platform set 133's right end edge original (white) / fixed (yellow), see
       BUGS.md; the pack needs both versions of row 9

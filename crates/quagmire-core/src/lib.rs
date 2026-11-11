@@ -7,9 +7,11 @@
 pub mod draw;
 pub mod game;
 pub mod input;
+mod items;
 pub mod level;
 mod ladder;
 mod projectile;
+mod teleport;
 pub mod random;
 pub mod rect;
 mod robot;

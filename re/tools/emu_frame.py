@@ -130,7 +130,7 @@ def dump(m, frame, sounds):
                       f" v{m.g16(-0xb00 + 36 * i + 0x22)}"
                       for i in range(1, 6) if m.g8(-0xb00 + 36 * i))
             + "".join(" " + enemy(m, i) for i in range(1, 8) if m.g8(-0xa5a + 50 * i))
-            + (" snd " + ",".join(str(i) for _, i in sounds) if sounds else ""))
+            + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else ""))
 
 
 def enemy(m, i):

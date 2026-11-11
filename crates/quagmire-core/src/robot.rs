@@ -5,8 +5,10 @@
 //!
 //! Ported: 0 stand, 1 appear, 3 / 4 turn, 5 roll, 6 stop, 7 jump, 10 fall,
 //! 11 running jump, 12 / 13 aim, 15 (the aim lowered), 16 / 17 the arm
-//! moving down / up; landing (seg2:0x391a); ladders 20-26 and ducking
-//! 40 / 41 are in `ladder.rs`. Other states set
+//! moving down / up; landing (seg2:0x391a). In other files: ladders
+//! 20-26 and ducking 40 / 41 (`ladder.rs`), throwing 14
+//! (`projectile.rs`), teleporting 50 / 55 (`teleport.rs`), picking up
+//! 45, the shrug 46 and death 30 (`items.rs`). Other states set
 //! `Game::unported`.
 
 use crate::game::{Game, aim_group};
@@ -508,6 +510,11 @@ impl Game {
             22 | 23 => self.climb(),
             24 => self.off_ladder(),
             26 => self.stepped_off(),
+            30 => self.disintegrate(),
+            45 => self.pick_up(),
+            46 => self.shrug(),
+            50 => self.teleporting(),
+            55 => self.dissolving(),
             40 => self.duck(),
             41 => self.get_up(),
             s => self.unported(format!("robot state {s}")),

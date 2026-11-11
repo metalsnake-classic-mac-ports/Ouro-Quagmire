@@ -51,11 +51,10 @@ port does (kept / fixed / option) and why.
 - **The robot's own projectile kills it** (seg3:0x106c): more than 10
   frames after the throw, a projectile meeting the robot sets the
   energy to 0. Probably meant (a thrown rock falling back). Port: kept.
-- **A projectile kind other than 1 and 2** (seg2:0x18ae) leaves the
-  scratch rect `-0xe7e` as the projectile's picture - whatever was last
-  there. Whether such kinds occur depends on the items (not read yet).
-  Port: keeps the picture it had (a stale read; to decide when items
-  are ported).
+- **Projectile kinds never change**: every slot is set to kind 1 (new
+  game, a lost life: seg2:0x148c) and nothing else writes them, so the
+  second picture (kind 2) and the stale scratch rect `-0xe7e` for other
+  kinds (seg2:0x18ae) never occur. Port: kept (dead code).
 - **The arrow keys with Option move the robot** 2 px a step anywhere
   (a debug cheat, marks the game "cheated": no movies after levels
   10-40). Port: kept, as a cheat.

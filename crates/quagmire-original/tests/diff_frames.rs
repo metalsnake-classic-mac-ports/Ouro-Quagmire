@@ -22,6 +22,9 @@ fn key(name: &str) -> Option<usize> {
     })
 }
 
+/// Sounds only the enemies play (NOTES.md, "Sounds").
+const ENEMY_SOUNDS: [i16; 13] = [400, 401, 402, 403, 404, 406, 407, 411, 419, 420, 421, 422, 423];
+
 fn apply(script: &str, input: &mut Input) {
     let names: Vec<&str> = script.split('+').filter(|n| *n != "-" && !n.is_empty()).collect();
     input.button = names.contains(&"click");
@@ -47,10 +50,22 @@ fn robot_line(g: &Game) -> String {
     )
 }
 
-fn recorded_robot(line: &str) -> (String, Vec<i16>) {
+/// The robot part and the sounds (id, priority) of a dump line.
+fn recorded_robot(line: &str) -> (String, Vec<(i16, i16)>) {
     let rest = line.split_once(' ').unwrap().1;
     let robot = rest.split(" P ").next().unwrap().split(" I").next().unwrap().to_string();
-    let sounds = line.split(" snd ").nth(1).map(|s| s.split(',').map(|v| v.trim().parse().unwrap()).collect()).unwrap_or_default();
+    let sounds = line
+        .split(" snd ")
+        .nth(1)
+        .map(|s| {
+            s.split(',')
+                .map(|v| {
+                    let (id, p) = v.trim().split_once(':').unwrap();
+                    (id.parse().unwrap(), p.parse().unwrap())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     (robot, sounds)
 }
 
@@ -125,6 +140,11 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
             })
             .collect();
         assert_eq!(mine, movers, "{name} frame {f}: movers");
+        // the items still there: " I<i>k<kind>"
+        let theirs: Vec<String> = line.split(" I").skip(1).map(|t| t.split(' ').next().unwrap().to_string()).collect();
+        let mine: Vec<String> =
+            (1..=6).filter(|&i| game.level.items[i].active).map(|i| format!("{i}k{}", game.level.items[i].kind)).collect();
+        assert_eq!(mine, theirs, "{name} frame {f}: items");
         // the projectile: " P flag:old/rect s<source> k<kind> t<time> v<vx>,<vy>"
         let theirs = line.split(" P ").nth(1).unwrap().split(" M").next().unwrap().split(" E").next().unwrap().split(" snd").next().unwrap().trim();
         let p = &game.robot;
@@ -134,7 +154,10 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
             p.throwing as u8, rr(p.p_old), rr(p.p_rect), rr(p.p_source), p.p_kind, p.p_time, p.p_vx, p.p_vy
         );
         assert_eq!(mine, theirs, "{name} frame {f}: projectile");
-        let mine: Vec<i16> = game.sounds.iter().map(|s| s.id).collect();
+        let mine: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
+        // with the enemies not ported, their sounds are left out
+        let sounds: Vec<(i16, i16)> =
+            if allowed.contains(&"enemies") { sounds.into_iter().filter(|(id, _)| !ENEMY_SOUNDS.contains(id)).collect() } else { sounds };
         assert_eq!(mine, sounds, "{name} frame {f}: sounds");
         frames += 1;
     }
@@ -298,6 +321,33 @@ fn throwing() {
         [("throw_l1", 80), ("throw_detonate_l1", 80), ("throw_aims_l1", 380), ("throw_aims_left_l1", 400), ("throw_all_l2", 400), ("throw_all_b_l2", 400), ("throw_all_c_l2", 400), ("throw_hold_l1", 80)]
     {
         if let Some((n, why)) = run_limited(name, &["enemies"], true, frames) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
+
+#[test]
+fn teleporting() {
+    // level 1: under the exit dome, the special key: into the dome,
+    // dissolving, level 2 built, appearing there
+    if let Some((n, why)) = run_to("teleport_l1", &["enemies"], true) {
+        eprintln!("teleport_l1: {n} frames equal, then {why:?}");
+        assert_eq!((n, why), (200, None));
+    }
+}
+
+#[test]
+fn picking_up_and_shrugging() {
+    // level 2: the special key at an item (taken), roll on, the next one;
+    // level 1: the special key under the arrival dome, which does not lead
+    // back: a shrug; one item of each kind (take_k<kind>_l<level>; kind
+    // 9 empties the energy: the robot disintegrates and appears again;
+    // k4 and k8 only until an enemy hits the robot; the robot stands, so
+    // walls (not ported yet) do not matter; after throws: +5 / +3 and the
+    // limit of 10 projectiles (6 + 5 = 11 → 10))
+    for (name, frames) in [("items_take_l2", 140), ("shrug_l1", 80), ("take_k3_after6_l2", 260), ("take_k3_after4_l2", 200), ("take_k4_after4_l34", 200), ("take_k2_l7", 60), ("take_k3_l2", 60), ("take_k4_l9", 45), ("take_k6_l21", 60), ("take_k7_l21", 60), ("take_k8_l18", 18), ("take_k9_l17", 120), ("take_k11_l20", 60)] {
+        if let Some((n, why)) = run_limited(name, &["enemies", "walls"], true, frames) {
             eprintln!("{name}: {n} frames equal, then {why:?}");
             assert_eq!((n, why), (frames, None), "{name}");
         }

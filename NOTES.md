@@ -238,6 +238,37 @@ from the builder's arguments (+6, +10). A rolling robot passed spikes
 that were down. The lift (moving platform) moves 1 px a frame; the robot
 standing on it moves with it.
 
+### The special key, teleporting, items, death
+
+- seg2:0x42ba (the special key, standing only): an active item meeting
+  the robot's lowest 10 px → state 45 (pick up, `-0xd20` = the item);
+  else, with energy left, a dome meeting the robot's rect 5 px narrower
+  from 60 px above its bottom → state 50 (`-0xd20` = the teleporter) -
+  except the ways back that are closed (destination, level): (0, 1),
+  (10, 12), (11, 12), (20, 21), (30, 31), (40, 41), (15, 16), (25, 26),
+  (35, 36), (45, 46), (5, 6), (48, 50); else state 46 (a shrug, 4
+  frames).
+- State 50 (seg2:0x4dc2): 14 frames into the dome, then 55. State 55
+  (seg2:0x61d4): the teleporter is marked used; the picture shrinks from
+  the top for 43 frames, then the robot is a point (source and rect
+  empty) until sub-state 50: seg2:0x49c8, then (still playing)
+  seg2:0x1222 builds the next level.
+- seg2:0x49c8: through teleporter 2 (the exit) of level 10 or 11, 20,
+  30, 40 a story sequence (CODE 4: 0x2b6a, 0x1fea, 0x1938, 0x1086)
+  plays, of level 50 the ending (0x48c6), after which the game goes back
+  to the title (playing cleared). After a cheat (`-0xd9e`) no sequences,
+  but level 50 still ends the game. The port: `Game::movie`,
+  `Game::finished`.
+- State 45 (seg2:0x5022): 20 frames bending down and up; at sub-state 11
+  the item is gone (its rect erased and added to the robot's dirty rect
+  `-0xd1e`) and seg2:0x4a76 applies it: 1 energy + 60 (sound 414), 2
+  energy - 45 (409), 3 projectiles + 5 (412), 4 projectiles + 3 (412),
+  5 nothing, 6 energy full (414), 7 a life (412), 8 score + 5000 (414),
+  9 energy 0 (409), 10 score div 2 (409), 11 score 0 (409), all at
+  priority 2; projectiles at most 10 (the slots are not touched).
+- State 30 (seg2:0x570e, energy ≤ 0 seen by seg2:0x4cc4): 21 frames
+  disintegrating, then seg2:0x141e (a life lost).
+
 ### Throwing and the projectile (seg2:0x4916, 0x689e, 0x4524; seg3:0x106c)
 
 The projectile lives in the robot record: `-0xc9e` in flight, `-0xc9c`
@@ -896,7 +927,9 @@ Rust workspace (see README). What is ported and tested:
   losing a life (seg2:0x141e), the movers and riding them (seg3:0xd38),
   ladders (states 20-26, seg2:0x3b4c, 0x3d58, 0x4bba) and ducking (40,
   41), throwing (12-14, seg2:0x4916, 0x4524) and the projectile
-  (seg3:0x106c),
+  (seg3:0x106c), the special key (seg2:0x42ba), teleporting (50, 55,
+  seg2:0x49c8), picking up (45, seg2:0x4a76), the shrug (46) and death
+  (30),
   the arrival dome's sound (seg3:0x96c) and aiming (seg5:0x5e7a, screen
   height 480). What is not ported yet sets `Game::unported`.
   `tests/diff_frames.rs` plays the scenarios' scripts into the port and
@@ -916,7 +949,21 @@ Rust workspace (see README). What is ported and tested:
   throw_hold_l1, throw_aims_l1 / throw_aims_left_l1 (every second aim,
   both ways, bursting on platforms), throw_all_l2 / _b / _c (all ten,
   then up beside the ladder standing, at and just outside the arm's
-  reach) - equal. The dump has the projectile's fields since then.
+  reach), teleport_l1 (into the dome, dissolving, level 2 built,
+  appearing), shrug_l1 (the closed way back from level 1), items_take_l2,
+  take_k<kind>_l<level> for kinds 2, 3, 4, 6, 7, 8, 9 (death and a new
+  life), 11, take_k3_after6 / after4_l2, take_k4_after4_l34 (after
+  throws: +5, +3 and the limit of 10) - equal. The dump has the
+  projectile's fields and the sounds' priorities since then; while
+  enemies are not ported the test leaves their sounds (400-404, 406,
+  407, 411, 419-423) out and compares only up to an enemy's first hit.
+  Teleport, items and death, caught: the closed ways back, a teleport
+  step, the dissolving's length, point and frame, the bending frames,
+  the item taken, kinds 2, 3, 4, 7, 8, 11, the limit of 10 (only with
+  6 + 5), the item sounds' priority, a death step and its length, the
+  shrug. Survived, equivalent: the item reach (10 → 9 px: items stand
+  on the robot's platform), the dome reach (50 → 49 px above), the
+  dirty rect's union (reset at the end of the frame by seg3:0xbbe).
   Planted bugs caught: arm delta, appear source, band boundary (only
   with aim_bands_l1), dome sound frame, facing at arrival, the
   projectile rule, fall step rounded instead of truncated, damage factor
