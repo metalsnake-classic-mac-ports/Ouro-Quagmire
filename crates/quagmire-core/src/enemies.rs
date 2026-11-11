@@ -11,7 +11,7 @@ use crate::input::sect;
 use crate::rect::Rect;
 
 /// Kinds whose frame is ported.
-pub const PORTED_KINDS: [i16; 3] = [7, 8, 9];
+pub const PORTED_KINDS: [i16; 4] = [4, 7, 8, 9];
 
 impl Game {
     /// seg3:0x40ba: each active enemy's frame by its kind.
@@ -22,10 +22,11 @@ impl Game {
                 continue;
             }
             match e.kind {
+                4 => self.barrier(i),
                 7 => self.bat(i),
                 8 => self.spikes(i),
                 9 => self.mine(i),
-                // 1 seg3:0x38de, 2 0x1f42, 3 0x2118, 4 0x245e, 5 0x2bea,
+                // 1 seg3:0x38de, 2 0x1f42, 3 0x2118, 5 0x2bea,
                 // 6 0x3484, 10 seg1:0x6c14, 11 0x6842,
                 // 12 0x622c, 13 0x5d32, 14 0x5806
                 k @ 1..=14 => self.unported(format!("enemies: kind {k}")),
@@ -276,6 +277,114 @@ impl Game {
         self.scratch = if hit { crate::game::intersection(self.robot.rect, r) } else { Rect::default() };
         if hit && self.vulnerable() {
             self.robot.energy -= 1;
+        }
+    }
+
+    /// Kind 4, an electric barrier (seg3:0x245e): two posts +6 apart
+    /// (stamped into the picture for good at sub-state 1); a counter fires
+    /// at 25 (1 in 2), 50 (1 in 2) or 75; the lights go on at 1000 (above,
+    /// with the flag +1 - for +10 = 3 chosen 1 in 2 - or below), and at
+    /// 1020 a beam between the posts empties the robot's energy and hits
+    /// the bats it crosses; at 1022 the lights go off and the counter
+    /// starts again at 2. The rect is the left post's 2 px strip, +38 the
+    /// right post's.
+    fn barrier(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        let lit = |e: &crate::level::Enemy| {
+            let t = e.rect.top;
+            if e.flag != 0 {
+                (t + 2, t + 11)
+            } else if e.p10 != 3 {
+                (t + 33, t + 42)
+            } else {
+                (t + 35, t + 44)
+            }
+        };
+        match e.sub {
+            1 => {
+                let e = &mut self.level.enemies[i];
+                e.rect.bottom = e.rect.top + if e.p10 == 3 { 46 } else { 44 };
+                if e.p10 == 2 {
+                    e.rect.top += 2;
+                    e.rect.bottom += 2;
+                }
+                // the posts are stamped (seg1:0x6efe): the right one at
+                // +6, the left one where the rect is (drawing)
+                let r = e.rect;
+                e.zone = Rect::set(r.left + e.p6 + 2, r.top, r.left + e.p6 + 4, r.bottom);
+                e.rect = Rect::set(r.left + 7, r.top, r.left + 9, r.bottom);
+                self.scratch = e.rect;
+                e.sub = 2;
+            }
+            25 => {
+                if self.rng.rand(2) == 1 {
+                    self.level.enemies[i].sub += 1;
+                } else {
+                    self.level.enemies[i].sub = 1000;
+                }
+            }
+            50 => {
+                if self.rng.rand(2) == 1 {
+                    self.level.enemies[i].sub = 1000;
+                } else {
+                    self.level.enemies[i].sub += 1;
+                }
+            }
+            75 => self.level.enemies[i].sub = 1000,
+            1000 => {
+                if e.p10 == 3 {
+                    self.level.enemies[i].flag = (self.rng.rand(2) == 1) as u8;
+                }
+                // the lights go on (drawing): the right post's rect follows
+                let e = &mut self.level.enemies[i];
+                let (t, b) = lit(e);
+                e.zone.top = t;
+                e.zone.bottom = b;
+                e.sub = if e.flag == 1 { 1001 } else { 1007 };
+                self.scratch = Rect::set(0, 0, 2, 9);
+            }
+            1020 => {
+                self.sound(406, 4);
+                let e = self.level.enemies[i];
+                let (l, t, p6) = (e.rect.left, e.rect.top, e.p6);
+                let beam = if e.flag != 0 {
+                    Rect::set(l + 2, t + 4, l + p6 - 9, t + 6)
+                } else {
+                    Rect::set(l + 2, t + 38, l + p6 - 9, t + 40)
+                };
+                self.scratch = beam;
+                let mut body = self.robot_body();
+                self.feet_for_landing(&mut body);
+                if sect(body, beam) && self.vulnerable() {
+                    self.robot.energy = 0;
+                }
+                // bats in the beam (their rect with last frame's) are hit
+                for b in &mut self.level.enemies[1..=7] {
+                    if !b.active || b.kind != 7 || b.p6 == 500 {
+                        continue;
+                    }
+                    let r = b.rect;
+                    let o = b.old_rect;
+                    let both = Rect::new(r.top.min(o.top), r.left.min(o.left), r.bottom.max(o.bottom), r.right.max(o.right));
+                    if sect(beam, both) {
+                        b.sub = 500;
+                    }
+                }
+                self.level.enemies[i].sub = 1021;
+            }
+            1022 => {
+                // the beam erased, the lights off (drawing)
+                let e = self.level.enemies[i];
+                let l = e.rect.left;
+                let _beam = if e.flag != 0 {
+                    Rect::set(l + 2, e.rect.top + 5, l + e.p6, e.rect.top + 8)
+                } else {
+                    Rect::set(l + 2, e.rect.top + 39, l + e.p6, e.rect.top + 42)
+                };
+                self.scratch = Rect::set(0, 20, 2, 29);
+                self.level.enemies[i].sub = 2;
+            }
+            _ => self.level.enemies[i].sub += 1,
         }
     }
 

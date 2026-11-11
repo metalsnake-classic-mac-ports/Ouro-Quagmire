@@ -52,8 +52,11 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
 - [ ] Core frame, next: the Option keys, the enemies one kind at a time
-      (done: 7 bat, 8 spikes, 9 mine; left, by how often they occur: 4, 10, 11,
-      2, 12, 3, 5, 6, 13, 1, 14)
+      (done: 4 barrier, 7 bat, 8 spikes, 9 mine; left, by how often they occur:
+      10, 11, 2, 12, 3, 5, 6, 13, 1, 14)
+- [ ] Frontend: what the enemies stamp into the picture for good (seg1:0x6efe:
+      the barrier's posts and lights) and draw with lines (its beam), from the
+      core's state
 - [ ] Decide: the falling bat that pays 1500 points every frame when hit
       again (BUGS.md) - keep, or an option, the sprite queue - each against a scenario dump
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -

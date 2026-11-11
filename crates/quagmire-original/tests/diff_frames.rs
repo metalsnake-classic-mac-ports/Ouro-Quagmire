@@ -514,3 +514,31 @@ fn bats() {
         }
     }
 }
+
+#[test]
+fn barriers() {
+    // levels 7, 10, 11, 18: electric barriers firing at random (level 11:
+    // +10 = 3, the beam's height chosen at random), the beam emptying the
+    // robot's energy (levels 10, 18); level 18: bats put into a beam about
+    // to fire (one hit, one just below; at the beam's bottom and right
+    // ends exactly, at the lower beam's top - one hit, one not; a falling
+    // bat, not hit)
+    for (name, frames) in [
+        ("watch_k4_l7", 400),
+        ("take_k2_l7", 60),
+        ("walk_a_l10", 300),
+        ("walk_d_l10", 300),
+        ("walk_a_l11", 300),
+        ("walk_d_l11", 300),
+        ("take_k8_l18", 60),
+        ("beam_bat_l18", 60),
+        ("beam_edge_l18", 60),
+        ("beam_low_l18", 60),
+        ("beam_fall_l18", 60),
+    ] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}

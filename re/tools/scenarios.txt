@@ -107,3 +107,7 @@ bat_hit_twice_l34 | 34 | 60 | - | 0:e1.p6=500+e1.sub=500
 bat_gone_l34    | 34 | 40 | - | 0:e1.p6=500+e1.sub=28+e1.top=188
 bat_hit_hanging_l34 | 34 | 60 | - | 0:e1.sub=500
 bat_level_l34   | 34 | 70 | 360,270,2 | 0:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 6:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 12:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 18:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 24:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 30:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 36:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 42:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 48:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300 54:e1.sub=25+e1.p6=25+e1.top=246+e1.left=300
+beam_bat_l18    | 18 | 60 | - | 50:e1.sub=1020+e4.top=238+e4.left=200+e5.top=243+e5.left=150
+beam_edge_l18   | 18 | 60 | - | 50:e1.sub=1020+e4.top=236+e4.left=428+e5.top=239+e5.left=150
+beam_low_l18    | 18 | 60 | - | 50:e2.sub=1020+e4.top=165+e4.left=200+e5.top=164+e5.left=300
+beam_fall_l18   | 18 | 60 | - | 50:e1.sub=1020+e4.p6=500+e4.sub=28+e4.top=236+e4.left=200

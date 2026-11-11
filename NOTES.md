@@ -419,6 +419,25 @@ the rolling frames) - not for the mine's blast.
   bottom - 4): large: energy 0; small: energy div 2 once (the flag).
   511: source and rect empty (a point at the top left); 512: inactive.
   A projectile also sets it off (seg3:0xede → 500).
+- **Electric barrier (4, seg3:0x245e).** Sub-state 1: the rect's
+  bottom = top + 46 (+10 = 3) or + 44, 2 px lower for +10 = 2; the two
+  posts are stamped for good (seg1:0x6efe; sources by +10: 1 (13, 0, 24,
+  44) / (47, 0, 58, 44), 2 (24, 2, 35, 46) / (36, 2, 47, 46), 3 (2, 0, 13,
+  46) / (58, 0, 69, 46), the right one +6 further); then the rect is the
+  left post's strip (left + 7 .. + 9) and +38 the right post's (left + 6
+  + 2 .. + 4); 2. Then + 1 a frame; at 25 rand(2) = 1 goes on, else 1000;
+  at 50 rand(2) = 1 → 1000; at 75 → 1000. 1000: for +10 = 3 the flag +1
+  = (rand(2) = 1); the lights are stamped on at the beam's height (flag
+  1: top + 2 .. + 11, else + 33 .. + 42, for +10 = 3 + 35 .. + 44; +38
+  takes those rows); 1001 (flag 1) or 1007. 1020: sound 406 priority 4,
+  the beam drawn 3 px thick (ForeColor 69) from left + 2 to left + 6 - 9
+  at top + 5 or + 39; its rect (left + 2, top + 4 / + 38, left + 6 - 9,
+  + 6 / + 40) empties the robot's energy (narrowed rect with the arm)
+  and hits every bat not falling whose rect with its old rect meets it
+  (sub-state 500: 1500 points); 1021. 1022: the beam erased, the lights
+  off (sources (0, 20, 2, 29), (0, 30, 2, 39)); 2. Not drawn as a sprite
+  (seg3:0xc28 leaves kind 4 out): the frontend draws posts, lights and
+  beam from the sub-state, the flag and the rects.
 - **Bat (7, seg3:0x2eec).** Every frame first rand(200) = 25: sound 411
   priority 1 (a chirp). 500 (hit): score + 1500, sub-state = +6 (the
   sub-state before), +6 = 500 (falling). 1: source (26, 5, 33, 14), +38
@@ -1083,6 +1102,15 @@ Rust workspace (see README). What is ported and tested:
   limit of four lives: caught there the 20 000 test, the limit of 4 and
   the extra life's sound priority; 10 000 → 10 001 survives (the score
   passes 10 000 by 1500 steps; exactly 10 000 needs two items of kind 8).
+  Barriers (watch, walk and take scenarios of levels 7, 10, 11, 18; bats
+  put into a beam about to fire), caught: the heights (46, 44, the
+  shift), both strips, all three random choices, 75, the light rows (all
+  three), the wait (1001 / 1007), the sound, the beam's edges (bottom,
+  top of the lower one, right end), the arm, the bats hit (500, not the
+  falling ones), the steps 1021 and 2. Survived, equivalent: the union
+  with the bat's old rect - in the only levels with both kinds (7, 18)
+  the bats come after the barriers in the table, so their old rect is
+  their rect when the beam fires.
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up
