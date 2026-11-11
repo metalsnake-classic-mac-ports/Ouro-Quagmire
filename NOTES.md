@@ -119,6 +119,15 @@ What the first run showed:
   movers' speeds are set to 0 (the lifts stop), else each gets rand(2)
   (1 or 2 px a frame - restarted lifts may run twice as fast). Checked
   in level 2.
+- Option+arrows (0x7B-0x7E, every frame while held): the robot's rect 2
+  px that way.
+- The repeat guards: `-0x12c` = TickCount when the key is seen, an action
+  only when it is more than 25 (M) / 40 (G, S) ticks after `-0x130`, and
+  `-0x130` = TickCount again whenever the key is held - so holding it
+  never repeats; M, G and S share `-0x130`. Option+G and +S set "cheated"
+  even when the guard holds them back, Option+M only when it acts.
+  Port: `Game::option_keys`, `option_gravity_speed`; the frontend gives
+  `Input::ticks` (60 a second).
 - All of them (and the Option+arrows) set `-0xd9e`: seg2:0x49c8 then
   plays no movies after levels 10-40 (level 50 still ends the game), and
   the status bar shows "PASSWORD:  INVALID" instead of the level's
@@ -1338,6 +1347,13 @@ Rust workspace (see README). What is ported and tested:
   reach, the strike, its length, the bob, the points, the sound, the
   sinking's length. Not reached: a hit at sub-state 2 (the strike's
   first frame). All 149 recorded scenarios now run equal to the end.
+  Option keys (cheat_* scenarios: T twice, M stop / start / too soon /
+  with T, G with jumps, S, the arrows; at 1 tick a frame M, G and S just
+  at their guards), caught: M's guard, its "cheated", rand(2), T only
+  once, T's lives, an arrow's step, both gravity values, the G and S
+  guards. Not distinguishable here: Option+S's 0 against 1 (only the
+  frame pacing, the frontend's, differs; the frame runner counts at least
+  one tick a frame).
   Ladders, caught: keep, the foot check, the platform on leaving, the
   mode flags on leaving, the climbing step, falling after stepping off,
   the ducking deltas, up while aiming, the platform set on releasing up

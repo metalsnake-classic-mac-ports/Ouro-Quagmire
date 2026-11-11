@@ -1,6 +1,7 @@
 # Scenarios for the frame runner (re/tools/run_scenarios.py).
 # name | level (0 = New Game) | frames | place (after 45 frames: x,bottom,platform[,frames instead of 45] or -) | script
-# script: frame:input, input = "+"-list of keys a s d w q space, click, mouse=x,y, or "-";
+# script: frame:input, input = "+"-list of keys a s d w q space, opt t m g left right down up,
+#   click, mouse=x,y, or "-";
 #   e<i>.<p6|sub|p10|p12|flag|top|left>=<value> sets an enemy field once (top, left: the rect
 #   moved there, the old rect with it) - for states play rarely gives
 start_idle      | 0 | 200 | -           | -
@@ -154,3 +155,9 @@ guard_throw_l50 | 50 | 400 | 230,260,1 | 0:mouse=300,180 60:click+mouse=300,180 
 guard_sink_l50  | 50 | 400 | 230,260,1 | 0:e1.p6=2+mouse=300,180 60:click+mouse=300,180 62:mouse=300,180 85:click+mouse=300,180 87:mouse=300,180 110:click+mouse=300,180 112:mouse=300,180 135:click+mouse=300,180 137:mouse=300,180 160:click+mouse=300,180 162:mouse=300,180 185:click+mouse=300,180 187:mouse=300,180 210:click+mouse=300,180 212:mouse=300,180 235:click+mouse=300,180 237:mouse=300,180 260:click+mouse=300,180 262:mouse=300,180 285:click+mouse=300,180 287:mouse=300,180 310:click+mouse=300,180 312:mouse=300,180 335:click+mouse=300,180 337:mouse=300,180 360:click+mouse=300,180 362:mouse=300,180 385:click+mouse=300,180 387:mouse=300,180
 guard_edge_a_l50 | 50 | 100 | 255,260,1 | -
 guard_edge_b_l50 | 50 | 100 | 256,260,1 | -
+cheat_t_l1      | 0 | 240 | - | 0:mouse=300,150 60:click+mouse=300,150 62:mouse=300,150 100:opt+t 103:- 140:click+mouse=300,150 142:mouse=300,150 180:opt+t 183:- 220:opt+t 223:-
+cheat_m_l2      | 2 | 220 | - | 50:opt+m 53:- 80:opt+m 83:- 120:opt+m 123:- 127:opt+m 129:- 160:opt+m+t 163:- 200:opt+m 230:-
+cheat_g_l1      | 1 | 300 | - | 50:opt+g 52:- 60:space 62:- 100:opt+g 102:- 104:opt+g 106:- 130:space 132:- 170:opt+g 172:- 200:opt+g 202:- 230:space 232:-
+cheat_s_l1      | 1 | 200 | - | 50:opt+s 52:- 54:opt+s 56:- 80:opt+s 82:- 120:opt+s 122:- 160:opt+s 162:-
+cheat_arrows_l1 | 1 | 120 | - | 50:opt+right 60:opt+up 64:opt+left 70:opt+down 72:- 80:right 84:-
+cheat_guard_l2  | 2 | 320 | - | 20:opt+s 21:- 40:opt+s 41:- 100:opt+m 102:- 126:opt+m 127:- 160:opt+m 161:- 200:opt+g 201:- 241:opt+g 242:- 282:opt+s 283:-

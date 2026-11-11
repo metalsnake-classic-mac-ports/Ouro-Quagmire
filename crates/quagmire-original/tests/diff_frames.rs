@@ -20,6 +20,14 @@ fn key(name: &str) -> Option<usize> {
         "w" => 0x0d,
         "q" => 0x0c,
         "space" | " " => 0x31,
+        "opt" => 0x3a,
+        "t" => 0x11,
+        "m" => 0x2e,
+        "g" => 0x05,
+        "left" => 0x7b,
+        "right" => 0x7c,
+        "down" => 0x7d,
+        "up" => 0x7e,
         _ => return None,
     })
 }
@@ -67,6 +75,13 @@ fn apply(script: &str, input: &mut Input, game: &mut Game) {
             input.keymap[k >> 3] |= 1 << (k & 7);
         }
     }
+}
+
+/// One frame, with `TickCount` as the frame runner keeps it: from 1000, +
+/// the ticks per frame (at least 1) while playing, + 1 otherwise.
+fn step(game: &mut Game, input: &mut Input) {
+    game.frame(input);
+    input.ticks += if game.paused || !game.playing { 1 } else { game.ticks_per_frame.max(1) as i32 };
 }
 
 /// The robot part of a dump line, as `emu_frame.py` writes it.
@@ -128,7 +143,7 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
         }
     }
     let mut game = Game::new(scripts, 1);
-    let mut input = Input::default();
+    let mut input = Input { ticks: 1000, ..Input::default() };
     if level == 0 {
         game.new_game(&input);
     } else {
@@ -139,7 +154,7 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
         // robot moved to (x, bottom) on a platform
         let v: Vec<i16> = place.split(',').map(|x| x.parse().unwrap()).collect();
         for _ in 0..v.get(3).copied().unwrap_or(45) {
-            game.frame(&input);
+            step(&mut game, &mut input);
             game.unported = None;
         }
         let r = game.robot.rect;
@@ -151,7 +166,7 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
         if let Some(s) = script.get(&f) {
             apply(s, &mut input, &mut game);
         }
-        game.frame(&input);
+        step(&mut game, &mut input);
         if let Some(u) = game.unported.take() {
             if !allowed.iter().any(|a| u.starts_with(a)) {
                 assert!(stop, "{name} frame {f}: needs {u}");
@@ -693,6 +708,22 @@ fn guards() {
     // reach, shot (50 points a hit), sinking after its last hit (+6 set to
     // 2 by the script); the robot at its reach's edge (255: out, 256: in)
     for (name, frames) in [("watch_k14_l50", 400), ("guard_walk_l50", 300), ("guard_throw_l50", 400), ("guard_sink_l50", 400), ("guard_edge_a_l50", 100), ("guard_edge_b_l50", 100)] {
+        if let Some((n, why)) = run_to(name, &[], true) {
+            eprintln!("{name}: {n} frames equal, then {why:?}");
+            assert_eq!((n, why), (frames, None), "{name}");
+        }
+    }
+}
+
+#[test]
+fn option_cheats() {
+    // Option+T twice (refills only the first time), Option+M (the lifts stop,
+    // start again at random speed; pressed again too soon: nothing; with T:
+    // no refill), Option+G (gravity, a jump after each), Option+S (speed:
+    // the repeat guard counts ticks, fewer at full speed), Option+arrows;
+    // at full speed (1 tick a frame) M, G, S just at their guards (25, 40: no;
+    // 26, 41: yes)
+    for (name, frames) in [("cheat_t_l1", 240), ("cheat_m_l2", 220), ("cheat_g_l1", 300), ("cheat_s_l1", 200), ("cheat_arrows_l1", 120), ("cheat_guard_l2", 320)] {
         if let Some((n, why)) = run_to(name, &[], true) {
             eprintln!("{name}: {n} frames equal, then {why:?}");
             assert_eq!((n, why), (frames, None), "{name}");

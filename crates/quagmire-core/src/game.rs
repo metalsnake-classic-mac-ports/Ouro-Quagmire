@@ -32,11 +32,14 @@ pub struct Input {
     pub mouse: (i16, i16),
     /// The priorities the two sound channels play now (-1: idle).
     pub sound_channels: [i16; 2],
+    /// `TickCount`: 60ths of a second since some start (the Option keys'
+    /// repeat guards compare two of them).
+    pub ticks: i32,
 }
 
 impl Default for Input {
     fn default() -> Input {
-        Input { keymap: [0; 16], button: false, mouse: (0, 0), sound_channels: [-1, -1] }
+        Input { keymap: [0; 16], button: false, mouse: (0, 0), sound_channels: [-1, -1], ticks: 0 }
     }
 }
 
@@ -156,8 +159,13 @@ pub struct Game {
     /// No lives left (seg2:0x141e): the frontend waits for the sounds,
     /// plays 416 and goes back to the title.
     pub game_over: bool,
-    /// `-0xd9e`: an Option cheat was used (no movies after levels 10-40)
+    /// `-0xd9e`: an Option cheat was used (no movies after levels 10-40,
+    /// "PASSWORD: INVALID", no more Option+T)
     pub cheated: bool,
+    /// `-0x12c`, `-0x130`: `TickCount` now and when an Option key with a
+    /// repeat guard (M, G, S) was last held
+    pub cheat_now: i32,
+    pub cheat_last: i32,
     /// A story sequence to play now (seg2:0x49c8: after the level of that
     /// number; 50 is the end, after which the game goes back to the title)
     pub movie: Option<i16>,
@@ -170,7 +178,7 @@ pub struct Game {
     pub unported: Option<String>,
 }
 
-const ENERGY_FULL: i16 = 114;
+pub(crate) const ENERGY_FULL: i16 = 114;
 
 impl Game {
     pub fn new(scripts: Vec<Script>, seed: u32) -> Game {
@@ -201,6 +209,8 @@ impl Game {
             sounds: Vec::new(),
             game_over: false,
             cheated: false,
+            cheat_now: 0,
+            cheat_last: 0,
             movie: None,
             finished: false,
             frame_mouse: (0, 0),

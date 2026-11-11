@@ -42,8 +42,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
 - [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
       (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
-- [ ] Core frame, next: the Option keys (seg5:0x6552), the sprite queue - each
-      against a scenario dump
+- [ ] Core frame, next: the sprite queue - against a scenario dump
+- [ ] Frontend: frame pacing by `Game::ticks_per_frame` (2 = 30 fps, 4 = 15,
+      0 = "as fast as the Mac can" - needs a sensible cap on a modern machine:
+      to decide), `Input::ticks` from the clock
 - [ ] Frontend: what the enemies stamp into the picture for good (seg1:0x6efe:
       the barrier's posts and lights) and draw with lines (its beam), from the
       core's state; the piston's rod pieces stamped into / erased from the

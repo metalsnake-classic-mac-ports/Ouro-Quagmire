@@ -154,7 +154,8 @@ def enemy(m, i):
 
 KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "space": 0x31,
             # the Option cheats (seg5:0x6552 ...)
-            "opt": 0x3A, "t": 0x11, "m": 0x2E, "g": 0x05}
+            "opt": 0x3A, "t": 0x11, "m": 0x2E, "g": 0x05,
+            "left": 0x7B, "right": 0x7C, "down": 0x7D, "up": 0x7E}
 
 
 def run(m, inp, frames, script, out):

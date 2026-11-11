@@ -77,6 +77,82 @@ impl Game {
         }
     }
 
+    /// seg5:0x6552 (Option held): the cheats. Each sets "cheated".
+    /// Option+M (0x2E; at most every 25 ticks): the movers stop, or start
+    /// again at rand(2) px a frame. Option+T (0x11): energy, lives and
+    /// projectiles refilled - only while not "cheated" yet, so once.
+    /// Option+arrows: the robot 2 px that way, every frame.
+    fn option_keys(&mut self, map: &[u8; 16], ticks: i32) {
+        if down(map, 0x2e) {
+            self.cheat_now = ticks;
+            if self.cheat_now.wrapping_sub(self.cheat_last) > 25 {
+                self.cheated = true;
+                self.sound(414, 2);
+                if self.level.movers[1].speed != 0 {
+                    for m in &mut self.level.movers[1..=5] {
+                        m.speed = 0;
+                    }
+                } else {
+                    for k in 1..=5 {
+                        self.level.movers[k].speed = self.rng.rand(2);
+                    }
+                }
+            }
+            self.cheat_last = ticks;
+        }
+        if down(map, 0x11) && !self.cheated {
+            self.sound(414, 2);
+            self.cheated = true;
+            let r = &mut self.robot;
+            r.energy = crate::game::ENERGY_FULL;
+            r.lives = 3;
+            r.projectiles = 10;
+        }
+        // left, right, down, up
+        for (code, dx, dy) in [(0x7b, -2, 0), (0x7c, 2, 0), (0x7d, 0, 2), (0x7e, 0, -2)] {
+            if down(map, code) {
+                self.cheated = true;
+                let r = &mut self.robot.rect;
+                r.left += dx;
+                r.right += dx;
+                r.top += dy;
+                r.bottom += dy;
+            }
+        }
+    }
+
+    /// seg5:0x66ba: Option+G (gravity 0.2 → 0.1 → 0.6 → 0.2) and Option+S
+    /// (ticks per frame 2 → 4 → 0 → 2), each at most every 40 ticks.
+    fn option_gravity_speed(&mut self, map: &[u8; 16], ticks: i32) {
+        if down(map, 0x05) && down(map, OPTION) {
+            self.cheated = true;
+            self.cheat_now = ticks;
+            if self.cheat_now.wrapping_sub(self.cheat_last) > 40 {
+                self.sound(414, 2);
+                // seg5:0x641e: round(gravity · 10), in extended
+                self.gravity = match ((self.gravity as f64) * 10.0).round() as i16 {
+                    2 => 0.1,
+                    1 => 0.6,
+                    _ => 0.2,
+                };
+            }
+            self.cheat_last = ticks;
+        }
+        if down(map, 0x01) && down(map, OPTION) {
+            self.cheated = true;
+            self.cheat_now = ticks;
+            if self.cheat_now.wrapping_sub(self.cheat_last) > 40 {
+                self.sound(414, 2);
+                self.ticks_per_frame = match self.ticks_per_frame {
+                    2 => 4,
+                    4 => 0,
+                    _ => 2,
+                };
+            }
+            self.cheat_last = ticks;
+        }
+    }
+
     /// seg5:0x645a while playing.
     pub(crate) fn input(&mut self, input: &Input) {
         if input.button {
@@ -105,8 +181,9 @@ impl Game {
         self.keymap = input.keymap;
         let map = self.keymap;
         if down(&map, OPTION) {
-            self.unported("Option keys (seg5:0x6552)");
+            self.option_keys(&map, input.ticks);
         }
+        self.option_gravity_speed(&map, input.ticks);
         if down(&map, COMMAND) {
             self.menu = if down(&map, 0x00) {
                 Some(MenuCommand::Abort)
