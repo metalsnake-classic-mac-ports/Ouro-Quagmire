@@ -30,9 +30,16 @@ You need Rust (via [rustup](https://rustup.rs)). The workspace:
 - `quagmire`: the game, `ouro-quagmire` (SDL3; for now a level viewer:
   ← → change the level)
 
-      cargo run --release --bin ouro-quagmire-extract -- re/work/orig/Quagmire.rsrc re/work/ouro-quagmire-data.zip
-      cargo run --release --bin ouro-quagmire -- re/work/ouro-quagmire-data.zip
+      cargo run --release --bin ouro-quagmire
       cargo test
+
+The game data, `data/ouro-quagmire-data.zip` (PNG, WAV, text), is built
+into the program; a pack on the command line, in `QUAGMIRE_DATA` or
+named `ouro-quagmire-data.zip` next to the program replaces it. It is
+made from the original application (`re/tools/prepare_work.sh` puts it
+into `re/work/orig/`):
+
+      cargo run --release --bin ouro-quagmire-extract -- re/work/orig/Quagmire.rsrc data/ouro-quagmire-data.zip
 
 SDL3 comes from Homebrew on macOS (`brew install sdl3`).
 
@@ -48,3 +55,16 @@ disassembly and decompiled C:
 
 It needs `unar` and Ghidra (Homebrew) and the shared tools in
 `../ouro-tools` (or `OURO_TOOLS`).
+
+## Credits
+Quagmire © 1993 Tony Small (CelluSoft). Title screen: Trevor Powell
+(Infini-D); background textures: Synesthesia; many of the digitized
+sounds: Sound Library 2000; Sound Tool and Monitor Tool © 1993 Andrew
+Welch / Ambrosia Software. The game data in `data/` is theirs; this
+project is not affiliated with them.
+
+## License
+The code is free software under the GNU General Public License, version 3
+or later (see [LICENSE](LICENSE)). The game data in `data/` (pictures,
+sounds, levels) is not covered by it: it belongs to the authors of the
+original game.

@@ -3,8 +3,9 @@
 //!
 //! Usage: ouro-quagmire [pack] [--level N] [--screenshot out.bmp]
 //! The data pack (`ouro-quagmire-data.zip`, made by ouro-quagmire-extract)
-//! comes from the command line, `QUAGMIRE_DATA`, next to the program, or
-//! `re/work/` of the repository. Keys: ← → level, Esc quits.
+//! comes from the command line, `QUAGMIRE_DATA`, next to the program or the
+//! current folder; else the one built into the program
+//! (`data/ouro-quagmire-data.zip`). Keys: ← → level, Esc quits.
 
 mod render;
 
@@ -22,18 +23,24 @@ use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
 
 use render::{Assets, Canvas, HEIGHT, WIDTH};
 
-fn pack_path(arg: Option<&str>) -> Result<PathBuf> {
+/// The data pack built into the program.
+const BUNDLED: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ouro-quagmire-data.zip"));
+const PACK: &str = "ouro-quagmire-data.zip";
+
+/// The pack's bytes: from the command line (must exist), `QUAGMIRE_DATA`,
+/// next to the program or in the current folder, else the built-in one.
+fn pack_bytes(arg: Option<&str>) -> Result<Vec<u8>> {
+    if let Some(a) = arg {
+        return std::fs::read(a).with_context(|| a.to_string());
+    }
     let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-    let candidates = arg
-        .map(PathBuf::from)
-        .into_iter()
-        .chain(std::env::var_os("QUAGMIRE_DATA").map(PathBuf::from))
-        .chain(exe_dir.map(|d| d.join("ouro-quagmire-data.zip")))
-        .chain(Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../re/work/ouro-quagmire-data.zip"))));
-    candidates
-        .into_iter()
-        .find(|p| p.exists())
-        .ok_or_else(|| anyhow!("no data pack: give ouro-quagmire-data.zip on the command line (made by ouro-quagmire-extract)"))
+    let candidates = std::env::var_os("QUAGMIRE_DATA").map(PathBuf::from).into_iter().chain(exe_dir.map(|d| d.join(PACK))).chain([PathBuf::from(PACK)]);
+    for p in candidates {
+        if p.exists() {
+            return std::fs::read(&p).with_context(|| p.display().to_string());
+        }
+    }
+    Ok(BUNDLED.to_vec())
 }
 
 /// Build level `number` as New Game would (seed 1 for now).
@@ -91,8 +98,7 @@ fn main() -> Result<()> {
         }
         i += 1;
     }
-    let path = pack_path(pack_arg.as_deref())?;
-    let files = quagmire_data::pack::read_zip(&std::fs::read(&path).with_context(|| path.display().to_string())?)?;
+    let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let assets = Assets::load(&files)?;
     let count = scripts.len() as i16;

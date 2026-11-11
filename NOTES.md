@@ -725,10 +725,10 @@ Rust workspace (see README). What is ported and tested:
   window. Level 1 compared with the original's screenshot (gamma
   undone): both domes, the platforms and the background equal pixel for
   pixel; missing are the name box, the status bar (inside the play
-  window, at the bottom), the robot and the moving enemies. The pack is
-  read from the command line, `QUAGMIRE_DATA`, next to the program or
-  `re/work/` - not built into the program (whether converted data may
-  ship is the user's decision).
+  window, at the bottom), the robot and the moving enemies. The pack
+  (`data/ouro-quagmire-data.zip`) is in the repository and built into
+  the program (decided by the user 2026-11-11); one on the command line,
+  in `QUAGMIRE_DATA` or next to the program replaces it.
 
 ## Port improvements
 
