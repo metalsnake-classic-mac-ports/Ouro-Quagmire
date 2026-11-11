@@ -173,7 +173,8 @@ Seen in the frame runner (scenarios in `re/tools/scenarios.txt`):
 | 7 | jump standing: up 6, 5, 4, 3, 2, 2, 1, 0 px and down the same (23 px, 15 frames), sound 426 "Jump" | |
 | 10 | fall: speed v from 10, down `trunc(gravity · 4 · v) - 6` a frame (gravity `-0x59e` 0.2: 2, 2, 3, 4, 5, 6, 6, 7 ...), v + 1; seg2:0x391a lands; below the window (top > portRect.bottom 364): sub-state 3, **energy -7 a frame** (sound 413 "Aya") until ≤ 0, then a life is lost (seg2:0x141e) | rolling off a platform |
 | 11 | running jump: jump while rolling with the roll past its 4th frame (seg2:0x4220; earlier the jump is kept in `-0x54d`); about 12 frames, 40 px far | onto the lift in level 2 |
-| 13 | idle (after standing a frame) | |
+| 13 | **aiming**: holding a projectile, the frame chosen by the aim `-0xca0` (1-17); with projectiles left, state 0 goes through 12 (seg2:0x4916) into 13 in the same frame | standing |
+| 16 / 17 | the arm moves down / up a group of aim values (1-3, 4-7, 8-11, 12-14, 15-17; seg5:0x5e0c), one frame | moving the mouse |
 | 12 / 14 | throw (from 0 / from 13): 5 frames, sound 427 "FireRock", a 4x4 projectile towards the mouse (record `-0xc9e` flag, rect `-0xc94`), projectiles - 1 | |
 | 20 / 22 / 21 | to the ladder going up (x snaps to the ladder), climb up (18-frame cycle, about 0.9 px a frame), hang | `w` at a ladder |
 | 26 / 24 | step off at the top, turn away from the ladder | |
@@ -263,6 +264,18 @@ same at the same point of the frame:
   lives + 1 and sound 412 "Hey" - only these two, no extra life after
   20 000 (BUGS.md).
 
+### Aiming (seg5:0x5e7a, every frame)
+
+In state 13, if `-0x10e` (mouse aiming, set at start-up) and `-0xd22`
+≠ 5: the mouse's vertical position in the window picks the aim: 1 if
+v < h div 17 - 50, 2 if v < 2 (h div 17) - 50, ..., 17 otherwise, with
+h the **screen's** height (`screenBits.bounds.bottom`, `-0xa6`) - so the
+bands depend on the monitor; on the 640 x 480 Mac the game is made for,
+28 px each. The aim moves at most one step a frame toward that value.
+When it crosses into another group (seg5:0x5e0c: 1-3, 4-7, 8-11, 12-14,
+15-17 → 1..5) the state becomes 17 (up) or 16 (down). The port uses
+h = 480.
+
 ### The frame runner (`re/tools/emu_frame.py`)
 
 The original's game logic in Unicorn, one main-loop pass per call:
@@ -274,7 +287,10 @@ level 1, teleporter 1, platform 1). `re/tools/toolbox.py` stands in for
 the Toolbox: rect arithmetic, SANE (with the rounding direction and the
 inexact flag), NumToString, `GetKeys`/`Button`/`GetMouse`/`TickCount`
 from a script; drawing and sound only pop their arguments (PlaySound
-calls are recorded). Presentation routines are skipped (fades
+calls are recorded). It sets what the main program's start-up sets and
+the game reads: screenBits.bounds (0, 0, 480, 640), mouse aiming
+`-0x10e`, sound `-0xe1c`, `-0x110`. (Before 2026-11-11 these were 0:
+dumps made then had no aiming.) Presentation routines are skipped (fades
 seg2:0x280/0x2cc, menus 0x310/0x274, title 0x3f0, menu bar region
 0x202, pattern 0x11c6). The play window and the offscreen are GrafPorts
 with portRect (0, 0, 364, 512) - the code reads the window's bottom.

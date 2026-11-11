@@ -2,6 +2,7 @@
 # name | level (0 = New Game) | frames | place (after 45 frames: x,bottom,platform or -) | script
 # script: frame:input, input = "+"-list of keys a s d w q space, click, mouse=x,y, or "-"
 start_idle      | 0 | 200 | -           | -
+aim_l1          | 0 | 120 | -           | 0:mouse=200,300 50:mouse=200,20 90:mouse=200,150
 roll_fall_l1    | 0 | 160 | -           | 45:d 50:- 60:space 62:- 100:d+space 103:d 125:-
 mine_spikes_l2  | 2 | 200 | -           | 50:a 115:-
 ladder_l2       | 2 | 330 | 104,220,1   | 2:w 200:- 210:d 230:- 240:a 262:- 270:s 320:-

@@ -35,6 +35,13 @@ def setup(seed=1):
         port = PORTS + 0x200 * i
         m.uc.mem_write(port + 0x10, struct.pack(">4h", 0, 0, 364, 512))
         m.g32(off, port)
+    # what the main program's start-up sets that the game reads: the
+    # screen (QuickDraw screenBits.bounds at -0xaa: a 640 x 480 Mac), mouse
+    # aiming on (-0x10e), sound on (-0xe1c), WaitNextEvent there (-0x110)
+    m.write(-0xaa, struct.pack(">4h", 0, 0, 480, 640))
+    m.g8(-0x10e, 1)
+    m.g8(-0xe1c, 1)
+    m.g8(-0x110, 1)
     # presentation only: fades, menus, title picture, menu bar region, pattern
     for seg, off, n in ((2, 0x280, 4), (2, 0x2cc, 4), (2, 0x310, 0), (2, 0x274, 0),
                         (2, 0x3f0, 0), (2, 0x202, 0), (2, 0x11c6, 2)):
@@ -111,7 +118,7 @@ def dump(m, frame, sounds):
     src = struct.unpack(">4h", r(-0xd0e, 8))
     return (f"{frame} lv {m.g16(-0xc7c)} st {m.g16(-0xd26)}.{m.g16(-0xd24)} rect {rect[0]},{rect[1]},{rect[2]},{rect[3]}"
             f" src {src[0]},{src[1]},{src[2]},{src[3]} face {m.g8(-0xd29)} plat {m.g16(-0xd28)}"
-            f" v {m.g16(-0xd20)} hp {m.g16(-0xd00)} lives {m.g16(-0xd04)} shots {m.g16(-0xca6)}"
+            f" v {m.g16(-0xd20)} aim {m.g16(-0xca0)} hp {m.g16(-0xd00)} lives {m.g16(-0xd04)} shots {m.g16(-0xca6)}"
             f" score {m.g32(-0xcfa)}"
             + "".join(f" I{i}k{m.g16(-0xbd0 + 12 * i + 2)}" for i in range(1, 7) if m.g8(-0xbd0 + 12 * i))
             + f" P {m.g8(-0xc9e)}:{','.join(str(v) for v in struct.unpack('>4h', r(-0xc94, 8)))}"
