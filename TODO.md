@@ -50,10 +50,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option
 - [ ] Frontend: the title's moving credits sign (PICT 130 on its cart, seg3:0x228?),
       Review Movies, the story sequences (`Game::movie`)
-- [ ] Gamepad (decided 2026-11-12: wanted for Quagmire): the stick or buttons for
-      the six actions, an analog stick aiming in place of the mouse (up / down
-      picks the 17 aim bands), a button throwing; buttons set on the keys page.
-      Maybe later shared by all ports in a common Ouro framework
+- [ ] Gamepad: try it with a real pad (aim speed, dead zone, the menus); maybe later
+      shared by all ports in a common Ouro framework
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -
       not reached by a scenario yet
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its

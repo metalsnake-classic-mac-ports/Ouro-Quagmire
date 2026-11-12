@@ -5,13 +5,15 @@
 //! Form, Quit; Game: Pause, Sound, Set Controls, Help) by the Ouro ports'
 //! rules: Resume / Continue first, a level selection instead of Password
 //! Continue, no registration form, and the keys set in a list of the
-//! actions (any key) instead of the original's keys dialog.
+//! actions (any key, and a gamepad's buttons) instead of the original's
+//! keys dialog.
 
 use quagmire_core::rect::Rect;
 use sdl3::keyboard::Scancode;
 
 use crate::records::{Records, clock};
-use crate::settings::{DEFAULT_KEYS, KEYS, Settings};
+use crate::pad::PadInput;
+use crate::settings::{KEYS, PAD, Settings};
 use crate::render::{Assets, Canvas, HEIGHT, WIDTH};
 use crate::text::{Face, Fonts, Line};
 
@@ -33,8 +35,8 @@ pub enum Action {
     Level(i16),
     Sound,
     Quit,
-    /// A key of the game changed (saved at once)
-    Keys([Scancode; KEYS]),
+    /// A key or pad binding changed (saved at once)
+    Controls(Settings),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,26 +59,32 @@ pub enum Page {
     Levels { first: usize },
     /// A help page (index into `HELP`)
     Help(usize),
-    /// The game's keys: the row chosen is `selected` (the actions, then
-    /// Defaults, Back); `waiting` for the new key
+    /// The game's keys and pad buttons: the row chosen is `selected` (the
+    /// actions and throwing, then Defaults, Back); `waiting` for the new
+    /// key or button
     Controls { waiting: bool },
 }
 
-/// The keys page: the actions' names and what they do.
-const ACTIONS: [(&str, &str); KEYS] = [
+/// The keys page: the actions' names and what they do (the last,
+/// throwing, is the mouse button's: a pad button only).
+const ACTIONS: [(&str, &str); PAD] = [
     ("Left", "Walk left"),
     ("Right", "Walk right"),
     ("Down / Duck", "Duck, climb down"),
     ("Up", "Climb up"),
     ("Jump", "Jump over gaps and enemies"),
     ("Special", "Use a teleporter, a switch"),
+    ("Throw", "Throw a projectile (hold to aim)"),
 ];
 /// The page's rows in the picture's order (UP above DOWN/DUCK, as the
-/// original's dialog lists them): indexes into the keys.
-const ORDER: [usize; KEYS] = [0, 1, 3, 2, 4, 5];
-const CONTROL_ROWS: usize = KEYS + 2;
-/// The rows, then room for two lines: the chosen row's text and the mouse.
-const CONTROLS: Rect = Rect::set(96, 50, 416, 50 + CONTROL_ROWS as i16 * ROW + 16 + 40);
+/// original's dialog lists them): indexes into the bindings.
+const ORDER: [usize; PAD] = [0, 1, 3, 2, 4, 5, 6];
+const CONTROL_ROWS: usize = PAD + 2;
+/// The rows, then room for two lines: the chosen row's text and the aim.
+const CONTROLS: Rect = Rect::set(56, 40, 456, 40 + CONTROL_ROWS as i16 * ROW + 16 + 40);
+/// The columns: action, key, pad
+const KEY_COLUMN: i16 = 150;
+const PAD_COLUMN: i16 = 280;
 
 pub struct Menu {
     pub page: Page,
@@ -87,8 +95,8 @@ pub struct Menu {
     pub saved: bool,
     /// The levels' names
     names: Vec<String>,
-    /// The game's keys
-    pub keys: [Scancode; KEYS],
+    /// The game's keys and pad buttons
+    pub controls: Settings,
 }
 
 /// The main box: centred, under the title's sign.
@@ -106,7 +114,7 @@ const LIST_ROWS: usize = 14;
 
 impl Menu {
     pub fn new(names: Vec<String>) -> Menu {
-        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, keys: DEFAULT_KEYS }
+        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default() }
     }
 
     pub fn open(&mut self, game: bool, saved: bool) {
@@ -178,13 +186,12 @@ impl Menu {
             }
             Page::Controls { waiting: true } => {
                 // Escape cancels; the menu's and the shortcuts' keys cannot
-                // be taken
-                if !crate::settings::reserved(code) {
-                    let mut s = Settings { keys: self.keys };
-                    s.set_key(ORDER[self.selected], code);
-                    self.keys = s.keys;
+                // be taken, nor a key for throwing (the mouse button's)
+                let action = ORDER[self.selected];
+                if !crate::settings::reserved(code) && action < KEYS {
+                    self.controls.set_key(action, code);
                     self.page = Page::Controls { waiting: false };
-                    return Some(Action::Keys(self.keys));
+                    return Some(Action::Controls(self.controls));
                 }
                 if code == Scancode::Escape {
                     self.page = Page::Controls { waiting: false };
@@ -205,6 +212,28 @@ impl Menu {
             },
         }
         None
+    }
+
+    /// Waiting for a key or button on the keys page.
+    pub fn waiting(&self) -> bool {
+        self.page == Page::Controls { waiting: true }
+    }
+
+    /// A pad button or trigger while waiting on the keys page: it is the
+    /// action's (swapped with one that had it); Start cancels.
+    pub fn pad(&mut self, input: PadInput) -> Option<Action> {
+        if !self.waiting() {
+            return None;
+        }
+        if crate::pad::reserved(input) {
+            if input == PadInput::Button(sdl3::gamepad::Button::Start) {
+                self.page = Page::Controls { waiting: false };
+            }
+            return None;
+        }
+        self.controls.set_pad(ORDER[self.selected], input);
+        self.page = Page::Controls { waiting: false };
+        Some(Action::Controls(self.controls))
     }
 
     /// The mouse moved to (x, y) in picture pixels: the line under it is
@@ -284,10 +313,10 @@ impl Menu {
     /// defaults, or back.
     fn take_control_row(&mut self) -> Option<Action> {
         match self.selected {
-            k if k < KEYS => self.page = Page::Controls { waiting: true },
-            KEYS => {
-                self.keys = DEFAULT_KEYS;
-                return Some(Action::Keys(self.keys));
+            k if k < PAD => self.page = Page::Controls { waiting: true },
+            PAD => {
+                self.controls = Settings::default();
+                return Some(Action::Controls(self.controls));
             }
             _ => self.back(Item::Controls),
         }
@@ -408,21 +437,27 @@ impl Menu {
                     }
                     let color = if chosen { BLACK } else { YELLOW };
                     let base = (top + 13) as f32;
-                    let (label, value) = match k {
-                        _ if k < KEYS => {
+                    let (label, key, pad) = match k {
+                        _ if k < PAD => {
                             let action = ORDER[k];
-                            let value = if waiting && chosen { "press a key...".to_string() } else { crate::keys::name(self.keys[action]) };
-                            (ACTIONS[action].0, value)
+                            let key = if action < KEYS { crate::keys::name(self.controls.keys[action]) } else { "Mouse button".into() };
+                            (ACTIONS[action].0, key, self.controls.pad[action].label())
                         }
-                        KEYS => ("Defaults", String::new()),
-                        _ => ("Back", String::new()),
+                        PAD => ("Defaults", String::new(), String::new()),
+                        _ => ("Back", String::new(), String::new()),
                     };
                     lines.push(Line { x: (r.left + 16) as f32, baseline: base, size: 12.0, face: Face::Chicago, color, text: label.into() });
-                    lines.push(Line { x: (r.left + 176) as f32, baseline: base, size: 12.0, face: Face::Chicago, color, text: value });
+                    if waiting && chosen {
+                        let ask = if ORDER[k] < KEYS { "press a key or a pad button..." } else { "press a pad button..." };
+                        lines.push(Line { x: (r.left + KEY_COLUMN) as f32, baseline: base, size: 12.0, face: Face::Chicago, color, text: ask.into() });
+                    } else {
+                        lines.push(Line { x: (r.left + KEY_COLUMN) as f32, baseline: base, size: 12.0, face: Face::Chicago, color, text: key });
+                        lines.push(Line { x: (r.left + PAD_COLUMN) as f32, baseline: base, size: 12.0, face: Face::Chicago, color, text: pad });
+                    }
                 }
                 let about = match self.selected {
-                    k if k < KEYS => ACTIONS[ORDER[k]].1,
-                    KEYS => "A D S W, Space, Q (the original's keys)",
+                    k if k < PAD => ACTIONS[ORDER[k]].1,
+                    PAD => "A D S W, Space, Q (the original's keys); D-pad, A, B, RT",
                     _ => "Back to the menu",
                 };
                 let mid = |fonts: &Fonts, y: i16, text: &str| {
@@ -430,8 +465,8 @@ impl Menu {
                     Line { x: WIDTH as f32 / 2.0 - w / 2.0, baseline: y as f32, size: 10.0, face: Face::Chicago, color: YELLOW, text: text.into() }
                 };
                 lines.push(mid(fonts, r.bottom - 26, about));
-                lines.push(mid(fonts, r.bottom - 10, "Mouse: up and down aims, the button throws"));
-                lines.push(hint(fonts, if waiting { "Press the new key   Esc: keep the old one" } else { "↑ ↓ choose   Return: change   Esc: back" }));
+                lines.push(mid(fonts, r.bottom - 10, "Aim: the mouse or the right stick, up and down; the left stick walks"));
+                lines.push(hint(fonts, if waiting { "Press the new key or button   Esc / Start: keep the old one" } else { "↑ ↓ choose   Return: change   Esc: back" }));
             }
             Page::Help(_) => {}
         }
@@ -498,19 +533,34 @@ mod tests {
         }
         m.key(Scancode::Return);
         assert_eq!(m.key(Scancode::Backspace), None, "reserved");
-        let mut want = DEFAULT_KEYS;
-        want[4] = Scancode::Up;
-        assert_eq!(m.key(Scancode::Up), Some(Action::Keys(want)));
+        let mut want = Settings::default();
+        want.keys[4] = Scancode::Up;
+        assert_eq!(m.key(Scancode::Up), Some(Action::Controls(want)));
         m.key(Scancode::Up);
         m.key(Scancode::Up);
         m.key(Scancode::Up);
         m.key(Scancode::Up);
         m.key(Scancode::Return);
         m.key(Scancode::D);
-        assert_eq!(&m.keys[..2], &[Scancode::D, Scancode::A]);
-        m.key(Scancode::Up);
-        m.key(Scancode::Up);
-        assert_eq!(m.key(Scancode::Return), Some(Action::Keys(DEFAULT_KEYS)));
+        assert_eq!(&m.controls.keys[..2], &[Scancode::D, Scancode::A]);
+        // throwing: no key, a pad button (taken from Jump: swapped)
+        for _ in 0..6 {
+            m.key(Scancode::Down);
+        }
+        m.key(Scancode::Return);
+        assert!(m.waiting());
+        assert_eq!(m.key(Scancode::T), None, "no key for throwing");
+        let a = PadInput::Button(sdl3::gamepad::Button::South);
+        let r = m.pad(a);
+        assert_eq!(m.controls.pad[6], a);
+        assert_eq!(m.controls.pad[4], crate::settings::DEFAULT_PAD[6]);
+        assert_eq!(r, Some(Action::Controls(m.controls)));
+        // Start cancels
+        m.key(Scancode::Return);
+        assert_eq!(m.pad(PadInput::Button(sdl3::gamepad::Button::Start)), None);
+        assert!(!m.waiting());
+        m.key(Scancode::Down);
+        assert_eq!(m.key(Scancode::Return), Some(Action::Controls(Settings::default())));
         m.key(Scancode::Escape);
         assert_eq!(m.page, Page::Main);
     }

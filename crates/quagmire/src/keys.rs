@@ -120,12 +120,13 @@ pub fn keymap(state: &KeyboardState) -> [u8; 16] {
 /// arrow, a key without a character, would else repeat the action before
 /// it: BUGS.md). With Command held the map stays as pressed (the menu
 /// shortcuts); with Option the cheats' keys (M, T, G, S, the arrows) stay.
-pub fn play_keymap(state: &KeyboardState, bindings: &[Scancode; 6], actions: &[i16; 6]) -> [u8; 16] {
+/// `pad`: the actions a gamepad holds (pad.rs), as if their keys were.
+pub fn play_keymap(state: &KeyboardState, bindings: &[Scancode; 6], actions: &[i16; 6], pad: &[bool; 6]) -> [u8; 16] {
     let pressed = keymap(state);
     if down(&pressed, COMMAND) {
         return pressed;
     }
-    let held: Vec<bool> = bindings.iter().map(|&sc| state.is_scancode_pressed(sc)).collect();
+    let held: Vec<bool> = bindings.iter().zip(pad).map(|(&sc, &p)| p || state.is_scancode_pressed(sc)).collect();
     remap(pressed, bindings, actions, &held)
 }
 

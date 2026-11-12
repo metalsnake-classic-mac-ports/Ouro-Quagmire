@@ -3,11 +3,15 @@
 //! now the game keys. The original kept its keys in "Quagmire Prefs"
 //! (seg1:0x510e) and set them in its own dialog (Set Controls, NOTES.md);
 //! the port sets them in a modern menu page instead (the Ouro ports' rule:
-//! any key, a key in use is swapped).
+//! any key, a key in use is swapped), with a gamepad's buttons beside them
+//! (`pad_left = dpleft` ..., `pad_throw = righttrigger`).
 
 use std::path::PathBuf;
 
+use sdl3::gamepad::{Axis, Button};
 use sdl3::keyboard::Scancode;
+
+use crate::pad::PadInput;
 
 const FOLDER: &str = "Ouro Quagmire";
 const FILE: &str = "settings.txt";
@@ -17,9 +21,24 @@ const FILE: &str = "settings.txt";
 pub const KEYS: usize = 6;
 pub const KEY_NAMES: [&str; KEYS] = ["left", "right", "down", "up", "jump", "special"];
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The gamepad's bindings: the six actions, then throwing (the mouse
+/// button's part).
+pub const PAD: usize = KEYS + 1;
+pub const PAD_NAMES: [&str; PAD] = ["pad_left", "pad_right", "pad_down", "pad_up", "pad_jump", "pad_special", "pad_throw"];
+pub const DEFAULT_PAD: [PadInput; PAD] = [
+    PadInput::Button(Button::DPadLeft),
+    PadInput::Button(Button::DPadRight),
+    PadInput::Button(Button::DPadDown),
+    PadInput::Button(Button::DPadUp),
+    PadInput::Button(Button::South),
+    PadInput::Button(Button::East),
+    PadInput::Trigger(Axis::TriggerRight),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub keys: [Scancode; KEYS],
+    pub pad: [PadInput; PAD],
 }
 
 /// The original's defaults (seg1:0x4fbe): A D S W, Space, Q - by
@@ -29,7 +48,7 @@ pub const DEFAULT_KEYS: [Scancode; KEYS] = [Scancode::A, Scancode::D, Scancode::
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { keys: DEFAULT_KEYS }
+        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD }
     }
 }
 
@@ -60,13 +79,19 @@ impl Settings {
             {
                 s.set_key(i, code);
             }
+            if let Some(i) = PAD_NAMES.iter().position(|k| k.eq_ignore_ascii_case(name.trim()))
+                && let Some(p) = PadInput::from_id(value.trim()).filter(|&p| !crate::pad::reserved(p))
+            {
+                s.set_pad(i, p);
+            }
         }
         s
     }
 
     pub fn save(&self) {
         let Some(p) = path() else { return };
-        let text: String = KEY_NAMES.iter().zip(self.keys).map(|(n, k)| format!("{n} = {}\n", k.name())).collect();
+        let mut text: String = KEY_NAMES.iter().zip(self.keys).map(|(n, k)| format!("{n} = {}\n", k.name())).collect();
+        text.extend(PAD_NAMES.iter().zip(self.pad).map(|(n, p)| format!("{n} = {}\n", p.id())));
         if let Err(e) = std::fs::write(&p, text) {
             eprintln!("cannot save the settings to {}: {e}", p.display());
         }
@@ -79,6 +104,14 @@ impl Settings {
             self.keys[other] = self.keys[action];
         }
         self.keys[action] = code;
+    }
+
+    /// The same for a gamepad input (`action` 6: throwing).
+    pub fn set_pad(&mut self, action: usize, input: PadInput) {
+        if let Some(other) = self.pad.iter().position(|&p| p == input) {
+            self.pad[other] = self.pad[action];
+        }
+        self.pad[action] = input;
     }
 }
 
@@ -93,6 +126,14 @@ mod tests {
         assert_eq!(&s.keys[..2], &[Scancode::D, Scancode::A]);
         s.set_key(4, Scancode::Up);
         assert_eq!(s.keys[4], Scancode::Up);
+    }
+
+    #[test]
+    fn a_pad_button_in_use_is_swapped() {
+        let mut s = Settings::default();
+        s.set_pad(6, PadInput::Button(Button::South));
+        assert_eq!(s.pad[6], PadInput::Button(Button::South));
+        assert_eq!(s.pad[4], PadInput::Trigger(Axis::TriggerRight));
     }
 
     /// The defaults are the core's keys (the original's).

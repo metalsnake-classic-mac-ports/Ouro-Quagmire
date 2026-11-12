@@ -13,6 +13,7 @@ mod audio;
 mod fade;
 mod keys;
 mod menu;
+mod pad;
 mod records;
 mod render;
 mod save;
@@ -213,7 +214,8 @@ fn main() -> Result<()> {
     let mut records = records::Records::load();
     let mut previews: std::collections::BTreeMap<i16, Canvas> = std::collections::BTreeMap::new();
     let mut menu = menu::Menu::new(names);
-    menu.keys = settings.keys;
+    menu.controls = settings;
+    let mut pad = pad::Pad::new(&sdl);
     menu.saved = save::exists();
     let mut in_menu = number.is_none();
     if let Some(n) = number {
@@ -275,6 +277,28 @@ fn main() -> Result<()> {
         }
         let mut action = None;
         for e in events.poll_iter() {
+            // the gamepad: plugged in or out; a button on the keys page;
+            // in the menus and the timeline the arrows, Return and Escape,
+            // in play Start and Back as Escape and Backspace
+            pad.device(&e);
+            let pressed = pad.pressed(&e);
+            if in_menu && menu.waiting() {
+                if let Some(p) = pressed {
+                    action = action.or(menu.pad(p));
+                    continue;
+                }
+            } else if let Some(sc) = if in_menu || in_timeline { pad.menu_key(&e) } else { pad::Pad::play_key(&e) } {
+                let _ = sender.push_event(Event::KeyDown {
+                    timestamp: 0,
+                    window_id: canvas.window().id(),
+                    keycode: Keycode::from_scancode(sc, sdl3::sys::keycode::SDL_KMOD_NONE, false),
+                    scancode: Some(sc),
+                    keymod: sdl3::keyboard::Mod::NOMOD,
+                    repeat: false,
+                    which: 0,
+                    raw: 0,
+                });
+            }
             match e {
                 Event::Quit { .. } => return quit(&game, &screen, &mut timeline),
                 Event::KeyDown { scancode: Some(sc), .. } if in_timeline => match timeline.key(sc) {
@@ -351,8 +375,8 @@ fn main() -> Result<()> {
                 fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
             }
             Some(menu::Action::Sound) => audio.on = !audio.on,
-            Some(menu::Action::Keys(keys)) => {
-                settings.keys = keys;
+            Some(menu::Action::Controls(c)) => {
+                settings = c;
                 settings.save();
             }
             Some(menu::Action::Quit) => return quit(&game, &screen, &mut timeline),
@@ -415,10 +439,12 @@ fn main() -> Result<()> {
         while !focus_lost && !in_menu && !in_timeline && fading.is_none() && Instant::now() >= next && steps < 8 {
             steps += 1;
             let mouse = events.mouse_state();
+            let (pad_held, pad_throw) = pad.actions(&settings.pad);
+            let (h, v) = aim_mouse(play_mouse(&canvas, mouse.x(), mouse.y()));
             let input = Input {
-                keymap: keys::play_keymap(&events.keyboard_state(), &settings.keys, &game.keys),
-                button: mouse.left(),
-                mouse: aim_mouse(play_mouse(&canvas, mouse.x(), mouse.y())),
+                keymap: keys::play_keymap(&events.keyboard_state(), &settings.keys, &game.keys, &pad_held),
+                button: mouse.left() || pad_throw,
+                mouse: (h, pad.aim((mouse.x(), mouse.y()), v, Instant::now())),
                 sound_channels: audio.status(),
                 ticks: ticks(),
             };

@@ -1791,3 +1791,25 @@ Rust workspace (see README). What is ported and tested:
   The port maps the picture's height onto the screen's (v = y · 480 /
   364 - 68), so every aim is inside the window; the bands keep their
   order and relative size.
+- **Gamepad** (`pad.rs`; the Ouro ports' rule 10, decided for Quagmire
+  2026-11-12; the original has none): any SDL gamepad, several at once
+  (their inputs combined). Each of the six actions and throwing (the
+  mouse button's part) has a pad input - a button, or a trigger past
+  half way -, set on the keys page in a second column (Return on a row,
+  then a key or a pad button; throwing takes only a pad button; Start,
+  Back and Guide cannot be taken; Start cancels; a button in use is
+  swapped), saved as `pad_left = dpleft` ... `pad_throw = righttrigger`
+  (SDL's mapping names). Defaults: the D-pad for the directions, A jump,
+  B special, the right trigger throws. The left stick (past half) walks
+  and climbs as well, whatever the bindings. The right stick aims in
+  place of the mouse: tilted up or down it moves the aim line (the
+  screen lines -68..411 of `aim_mouse`, all 17 bands) by up to 600 lines
+  a second, from where the mouse had it; let go, the aim stays; the
+  mouse takes over again when it moves. Start opens the menu (Escape),
+  Back the timeline (Backspace); in the menus and the timeline the D-pad
+  or the left stick are the arrows, A Return, B and Start Escape. The
+  pad's held actions go through `keys::play_keymap` like held keys.
+  Tested: the names, the swap, the aim's speed, dead zone and ends, the
+  left stick's directions, binding on the keys page (unit tests). Not
+  tested with a real gamepad (none was connected); the page checked in
+  the running window.
