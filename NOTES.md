@@ -1572,13 +1572,22 @@ Rust workspace (see README). What is ported and tested:
   the differential tests (the original cannot run that case).
 - The witch's dodge test returns false where the original returns an
   unset register (BUGS.md).
-- **Speed (Option+S)**: the original's fast step (ticks per frame 0, "as
-  fast as the Mac can") would run thousands of frames a second on a
-  modern machine. The port gives it two steps, 60 and 120 fps: Option+S
-  goes 30 → 15 → 60 → 120 → 30 fps (decided by the user 2026-11-12), and
-  every change shows the new rate for 1.5 s ("SPEED: 60 FPS"). The core
-  keeps the original's cycle 2 → 4 → 0 → 2; the frontend (`speed.rs`)
-  turns its first step out of 0 into the 120 fps step.
+- **Speed (Option+S) and frame rate** (the Ouro ports' rule 7): the
+  picture runs at the display's rate (VSync); the game steps by its own
+  clock, `ticks_per_frame` 60ths of a second. The original's fast step
+  (ticks per frame 0, "as fast as the Mac can") gets two game speeds, 60
+  and 120 frames a second: Option+S goes 30 → 15 → 60 → 120 → 30 (decided
+  by the user 2026-11-12), shown for 1.5 s as "SPEED: 100%" / 50% / 200%
+  / 400%. The core keeps the original's cycle 2 → 4 → 0 → 2; the frontend
+  (`speed.rs`) turns its first step out of 0 into the 400% step. Between
+  game frames the sprites are drawn between where they were and where
+  they are (`Sprite::id`: robot 0, mover 10 + k, enemy 20 + i,
+  projectile 30), over the window without this frame's sprites
+  (`Screen::between`); a sprite new in the frame or jumping more than
+  32 px is drawn where it is. This shows the picture up to one game
+  frame late (33 ms at 100%). With the original's pictures the gain is
+  small; fan datasets with more animation steps will show it. Checked in
+  the running window: 300 pictures and 153 game frames in about 5 s.
 - Sound starts with the picture (a 256-frame device buffer).
 - **Fonts** (decided by the user 2026-11-12): the original draws its texts
   in the Mac's bitmap fonts Chicago and New York. The port uses fonts of

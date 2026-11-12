@@ -179,6 +179,9 @@ fn main() -> Result<()> {
     let window = video.window("Quagmire", 2 * WIDTH as u32, 2 * HEIGHT as u32).resizable().position_centered().build()?;
     let mut canvas = window.into_canvas();
     let _ = canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    // the picture at the display's rate
+    // SAFETY: the renderer is alive
+    let vsync = unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) };
     let creator = canvas.texture_creator();
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
@@ -247,6 +250,7 @@ fn main() -> Result<()> {
             && pass == shot_at
         {
             canvas.read_pixels(None)?.save_bmp(path)?;
+            eprintln!("shot after {pass} passes, {:.2} s, {} game frames", clock.elapsed().as_secs_f32(), game.frames);
             return Ok(());
         }
         let mut action = None;
@@ -372,12 +376,11 @@ fn main() -> Result<()> {
             next = Instant::now();
             continue;
         }
-        if focus_lost || now < next {
-            std::thread::sleep((next.saturating_duration_since(now)).min(Duration::from_millis(5)).max(Duration::from_millis(1)));
-            if !focus_lost {
-                continue;
-            }
-        } else {
+        // the game's frames by its own clock (`ticks_per_frame`); the
+        // picture at the display's rate, sprites drawn in between
+        let mut steps = 0;
+        while !focus_lost && !in_menu && !in_timeline && Instant::now() >= next && steps < 8 {
+            steps += 1;
             let mouse = events.mouse_state();
             let input = Input {
                 keymap: keys::keymap(&events.keyboard_state()),
@@ -425,15 +428,23 @@ fn main() -> Result<()> {
                 in_menu = true;
                 menu.open(false, save::exists());
             }
-            next = (next + speed.period(game.ticks_per_frame)).max(now);
+            next += speed.period(game.ticks_per_frame);
         }
+        if steps == 8 || focus_lost || game.paused {
+            // fallen behind, or waiting: no catching up
+            next = next.max(Instant::now());
+        }
+        // how far between the last game frame and the next
+        let period = speed.period(game.ticks_per_frame).as_secs_f32();
+        let alpha = if game.paused || focus_lost { 1.0 } else { 1.0 - (next.saturating_duration_since(Instant::now()).as_secs_f32() / period).clamp(0.0, 1.0) };
 
         if title_serial != Some(game.picture_serial) {
             canvas.window_mut().set_title(&format!("Quagmire - Level {} {}", game.level.number, game.level.name))?;
             title_serial = Some(game.picture_serial);
         }
         let lines = screen.lines(&game, &fonts);
-        present(&mut canvas, &mut texture, &creator, &screen.window, &fonts, lines, &mut text_texture, &mut text_shown)?;
+        let view = screen.between(alpha, &game, &assets);
+        present(&mut canvas, &mut texture, &creator, &view, &fonts, lines, &mut text_texture, &mut text_shown)?;
         if let Some(text) = speed.overlay(now) {
             overlay(&mut canvas, &text)?;
         }
@@ -441,6 +452,9 @@ fn main() -> Result<()> {
             overlay(&mut canvas, "PAUSED")?;
         }
         canvas.present();
+        if !vsync || focus_lost {
+            std::thread::sleep(Duration::from_millis(if focus_lost { 10 } else { 2 }));
+        }
     }
 }
 

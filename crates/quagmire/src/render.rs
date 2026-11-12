@@ -238,16 +238,22 @@ pub struct Screen {
     pub offscreen: Canvas,
     pub window: Canvas,
     serial: Option<u32>,
+    /// The window without this frame's sprites (their places restored from
+    /// the offscreen): what the sprites are drawn over between frames
+    bare: Canvas,
+    /// The sprites' places in the frame before and in this one, by id
+    before: Vec<(u16, Rect)>,
+    now: Vec<(u16, Rect)>,
 }
 
 impl Screen {
     pub fn new() -> Screen {
-        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None }
+        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None, bare: Canvas::new(WIDTH, HEIGHT), before: Vec::new(), now: Vec::new() }
     }
 
     /// A screen as saved: its pictures of the level `serial`.
     pub fn restored(offscreen: Canvas, window: Canvas, serial: u32) -> Screen {
-        Screen { offscreen, window, serial: Some(serial) }
+        Screen { bare: window.clone(), offscreen, window, serial: Some(serial), before: Vec::new(), now: Vec::new() }
     }
 
     /// The status bar's texts by the ports' rules: where the original shows
@@ -322,10 +328,42 @@ impl Screen {
         for st in &game.stamps {
             self.stamp(st, game, assets)?;
         }
+        let moved_on = self.serial == Some(game.picture_serial);
         self.serial = Some(game.picture_serial);
+        self.bare = self.window.clone();
         self.sprite_pass(game, assets);
+        // where the sprites were: only within the same level
+        self.before = if moved_on { std::mem::take(&mut self.now) } else { Vec::new() };
+        self.now = game.sprites.iter().map(|s| (s.id, s.dest)).collect();
         status_bar(&mut self.window, game, assets);
+        status_bar(&mut self.bare, game, assets);
         Ok(())
+    }
+
+    /// The window as shown at `alpha` (0..1) of the way from the last game
+    /// frame to the next (the Ouro ports' rule: the picture at the
+    /// display's rate): the sprites drawn over the bare window between
+    /// where they were the frame before and where they are now. A sprite
+    /// new in this frame, or one that jumped (more than 32 px), is drawn
+    /// where it is. At 1 this is the window as the original shows it.
+    pub fn between(&self, alpha: f32, game: &Game, assets: &Assets) -> Canvas {
+        if alpha >= 1.0 || self.before.is_empty() {
+            return self.window.clone();
+        }
+        let mut out = self.bare.clone();
+        for s in &game.sprites {
+            let mut s = *s;
+            if let Some(&(_, b)) = self.before.iter().find(|(id, _)| *id == s.id) {
+                let (dx, dy) = (s.dest.left - b.left, s.dest.top - b.top);
+                if dx.abs() <= 32 && dy.abs() <= 32 {
+                    let back = |d: i16| ((1.0 - alpha) * d as f32).round() as i16;
+                    let (bx, by) = (back(dx), back(dy));
+                    s.dest = Rect::new(s.dest.top - by, s.dest.left - bx, s.dest.bottom - by, s.dest.right - bx);
+                }
+            }
+            draw_sprite(&mut out, &s, game.level.world.set, assets);
+        }
+        out
     }
 
     fn enter(&mut self, game: &Game, assets: &Assets) -> Result<()> {
@@ -451,6 +489,7 @@ impl Screen {
                 for x in r.left.max(0)..r.right.min(WIDTH as i16) {
                     let o = y as usize * WIDTH + x as usize;
                     self.window.rgb[o] = buffer.rgb[o];
+                    self.bare.rgb[o] = self.offscreen.rgb[o];
                 }
             }
         }
@@ -548,4 +587,47 @@ fn draw_sprite(out: &mut Canvas, s: &Sprite, set: i16, assets: &Assets) {
     let b = Blit { sheet: 0, src: s.source, dst: s.dest };
     out.blit_rows(sheet, &b, 0..BAR_TOP);
     out.blit_rows(sheet, &b, BAR_BOTTOM..out.height);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quagmire_core::game::Input;
+
+    /// Between frames: at 1 the window as the original shows it; halfway a
+    /// moving mover is drawn halfway (level 2's lift, 1 px a frame: at
+    /// 0.5 it is the window of the frame before only where nothing moves).
+    #[test]
+    fn drawing_between_frames() {
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let mut g = Game::new(scripts, 1);
+        g.start_level(2, &Input::default());
+        let mut s = Screen::new();
+        let mut input = Input { ticks: 1000, ..Input::default() };
+        for _ in 0..60 {
+            g.frame(&input);
+            input.ticks += 2;
+            s.update(&g, &assets).unwrap();
+        }
+        assert!(s.between(1.0, &g, &assets).rgb == s.window.rgb);
+        let lift = g.sprites.iter().find(|p| p.id == 11).copied().expect("the lift");
+        let before = s.before.iter().find(|(id, _)| *id == 11).unwrap().1;
+        assert_ne!(lift.dest, before, "the lift moves");
+        // at 0: the sprites where they were the frame before
+        let at0 = s.between(0.0, &g, &assets);
+        let mut moved = g.clone();
+        for p in &mut moved.sprites {
+            if let Some((_, b)) = s.before.iter().find(|(id, _)| *id == p.id) {
+                p.dest = *b;
+            }
+        }
+        let mut want = s.bare.clone();
+        for p in &moved.sprites {
+            draw_sprite(&mut want, p, g.level.world.set, &assets);
+        }
+        assert!(at0.rgb == want.rgb);
+        assert!(at0.rgb != s.window.rgb);
+    }
 }

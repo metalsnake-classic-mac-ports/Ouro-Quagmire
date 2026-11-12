@@ -3,8 +3,10 @@
 //! The original runs a frame every `ticks_per_frame` 60ths of a second:
 //! 2 (30 fps), 4 (15 fps) or 0 - "as fast as the Mac can", which on a
 //! modern machine would be thousands of frames a second. The port gives
-//! the fast setting two steps, 60 and 120 fps, so Option+S goes
-//! 30 → 15 → 60 → 120 → 30 (decided 2026-11-12). The core keeps the
+//! the fast setting two steps, 60 and 120 game frames a second, so
+//! Option+S goes 30 → 15 → 60 → 120 → 30 (decided 2026-11-12), shown as
+//! 100%, 50%, 200%, 400%: the game's speed, apart from the picture's rate
+//! (the display's; sprites drawn between game frames). The core keeps the
 //! original's cycle 2 → 4 → 0 → 2; when it leaves 0 after the 60 fps step,
 //! the frontend puts it back to 0 and takes the 120 fps step instead. Every
 //! change shows the new rate for a moment.
@@ -65,7 +67,9 @@ impl Speed {
     /// The text to show now, if any.
     pub fn overlay(&self, now: Instant) -> Option<String> {
         let (fps, since) = self.shown?;
-        (now.duration_since(since) < SHOW).then(|| format!("SPEED: {fps} FPS"))
+        // the game's speed against the original's 30 frames a second (the
+        // picture runs at the display's rate whatever it is)
+        (now.duration_since(since) < SHOW).then(|| format!("SPEED: {}%", fps * 100 / 30))
     }
 }
 
@@ -90,7 +94,7 @@ mod tests {
             };
             speed.after_frame(&mut game, before, now);
             seen.push(speed.fps(game.ticks_per_frame));
-            assert_eq!(speed.overlay(now), Some(format!("SPEED: {} FPS", seen.last().unwrap())));
+            assert_eq!(speed.overlay(now), Some(format!("SPEED: {}%", seen.last().unwrap() * 100 / 30)));
         }
         assert_eq!(seen, [30, 15, 60, 120, 30]);
     }

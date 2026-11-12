@@ -38,11 +38,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       replaces them
 - [ ] Level selection: the same layout in every Ouro port (S.C.Out and Harry to follow
       Quagmire's: list left with ticks, start view and first / best / latest time right)
-- [ ] Game speed separate from the frame rate: the core keeps its 30 / 15 / fast frames a
-      second (Option+S), the picture runs at the display's rate with the sprites drawn
-      between their last two positions; replaces the 60 / 120 fps "fast" display steps
-      (the fast setting stays as game speeds 60 and 120); with the original's pictures
-      this shows little - fan datasets with more animation steps make it visible
 - [ ] Fan datasets (CLAUDE.md rule 8): graphics in higher resolution and with more
       animation steps, sounds, levels with higher limits (10 platforms, 7 enemies, 6 items,
       5 movers, 3 teleporters, 50 levels...), a config file in the format shared by the

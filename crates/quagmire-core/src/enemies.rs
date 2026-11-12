@@ -1455,14 +1455,14 @@ impl Game {
     /// rect becomes last frame's rect. Not shown: kind 4, kind 2 up to
     /// sub-state 100, kind 11 but at sub-state 5, kind 13 below +12 = 5.
     pub(crate) fn enemy_sprites(&mut self) {
-        for e in &mut self.level.enemies[1..=7] {
+        for (i, e) in self.level.enemies.iter_mut().enumerate().skip(1).take(7) {
             if !e.active || e.kind == 4 {
                 continue;
             }
             if (e.kind == 2 && e.sub <= 100) || (e.kind == 11 && e.sub != 5) || (e.kind == 13 && e.p12 < 5) {
                 continue;
             }
-            self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Enemy(e.kind), source: e.source, dest: e.rect, old: e.old_rect });
+            self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Enemy(e.kind), source: e.source, dest: e.rect, old: e.old_rect, id: 20 + i as u16 });
             e.old_rect = e.rect;
         }
     }

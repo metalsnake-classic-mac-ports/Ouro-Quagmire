@@ -45,6 +45,10 @@ pub struct Sprite {
     /// Where it was drawn last frame (the slot's +2): seg3:0x6b8 restores
     /// this and the destination from the offscreen
     pub old: Rect,
+    /// What it shows, the same from frame to frame (not the original's):
+    /// 0 the robot, 10 + k mover k, 20 + i enemy i, 30 the projectile - for
+    /// drawing between frames
+    pub id: u16,
 }
 
 /// Where the original draws: the level's offscreen (`-0xd94`, the picture
@@ -527,7 +531,7 @@ impl Game {
             for k in 1..=5 {
                 let m = self.level.movers[k];
                 if m.active {
-                    self.sprites.push(Sprite { sheet: Sheet::Mover, source: m.source, dest: m.rect2, old: m.rect });
+                    self.sprites.push(Sprite { sheet: Sheet::Mover, source: m.source, dest: m.rect2, old: m.rect, id: 10 + k as u16 });
                     self.level.movers[k].rect = m.rect2;
                 }
             }
@@ -786,7 +790,7 @@ impl Game {
             r.source.right = r.source.left + w;
         }
         let sheet = if r.facing_right { Sheet::RobotRight } else { Sheet::RobotLeft };
-        let sprite = Sprite { sheet, source: r.source, dest: r.rect, old: r.old_rect };
+        let sprite = Sprite { sheet, source: r.source, dest: r.rect, old: r.old_rect, id: 0 };
         r.old_rect = r.rect;
         self.sprites.push(sprite);
     }
