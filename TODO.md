@@ -34,6 +34,25 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Confirm THINK Pascal (runtime routine shapes) and note its calling convention
       for `machine.py`
 
+## Port rules (CLAUDE.md, "How every port plays", 2026-11-12)
+- [ ] Deaths instead of lives: no game over; a death counter instead of the life cards
+      (where to show it in the status bar: to decide); extra lives at 10 000 / 20 000 and
+      Option+T's lives have nothing left to do
+- [ ] No passwords: drop the password line of the status bar and the passwords in the
+      settings (just added); Password Continue becomes the level selection
+- [ ] Level selection in the main menu: 50 levels with name ("Level n name" from the
+      scripts) and a thumbnail of the start view, done mark, best / first / latest time,
+      deaths; decide what a run's time is (teleporters lead between levels, some back)
+- [ ] Continue: save the exact state on quitting (program or game), "Continue" first in
+      the main menu - needs `Game` serialisable (serde), including the RNG and the
+      frontend's offscreen/window pictures (or rebuild them: they depend on the drawing
+      history, so save them)
+- [ ] Rewind: a snapshot every few seconds, forks as a tree, a timeline with screenshots
+- [ ] Game speed separate from the frame rate: the core keeps its 30 / 15 / fast frames a
+      second (Option+S), the picture runs at the display's rate with the sprites drawn
+      between their last two positions; replaces the 60 / 120 fps "fast" display steps
+      (the fast setting stays as game speeds 60 and 120)
+
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
