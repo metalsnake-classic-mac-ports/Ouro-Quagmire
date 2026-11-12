@@ -164,6 +164,7 @@ def _sane(m, inp):
         return read_ext(src)
 
     mode = (SANE_ENV["env"] >> 13) & 3
+    flags = None
     if code == 0x0E:                     # F?2X: convert format -> extended (dst)
         write_ext(dst, float(read_src()))
     elif code == 0x10:                   # FX2?: extended (src) -> format (dst)
@@ -178,7 +179,6 @@ def _sane(m, inp):
         else:
             raise RuntimeError(f"SANE {op:#x} not done")
     elif code in (0x08, 0x0A):           # FCMP / FCPX: dst (extended) vs src -> CCR
-        from unicorn.m68k_const import UC_M68K_REG_SR
         a, b = read_ext(dst), read_src()
         if a != a or b != b:
             cc = 0x02                    # unordered: V
@@ -188,8 +188,7 @@ def _sane(m, inp):
             cc = 0x04                    # equal: Z
         else:
             cc = 0x00
-        sr = m.uc.reg_read(UC_M68K_REG_SR)
-        m.uc.reg_write(UC_M68K_REG_SR, (sr & ~0x1F) | cc)
+        flags = cc    # set after the stack (machine.set_ccr: SR writes do not reach Bcc)
     elif code == 0x04:                   # FMUL: dst (extended) *= src
         write_ext(dst, read_ext(dst) * read_src())
     elif code == 0x00:
@@ -201,6 +200,8 @@ def _sane(m, inp):
     else:
         raise RuntimeError(f"SANE opword {op:#06x} not done")
     m.uc.reg_write(UC_M68K_REG_A7, sp + 10)
+    if flags is not None:
+        m.set_ccr(flags)
 
 
 def round_even(v):

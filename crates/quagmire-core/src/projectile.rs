@@ -122,9 +122,9 @@ impl Game {
         if crate::input::sect(body, self.robot.p_rect) && self.robot.p_time > 10 && self.robot.state != 55 && self.robot.state != 1 {
             self.robot.energy = 0;
         }
-        // falling: vy + trunc(single(gravity · t))
+        // falling: vy + round(single(gravity · t)) (seg1:0x4b9c)
         let x = (self.gravity as f64) * (self.robot.p_time as f64);
-        let dy = ((x as f32) as f64).trunc() as i16 + self.robot.p_vy;
+        let dy = crate::real::round_real(x as f32) + self.robot.p_vy;
         let vx = self.robot.p_vx;
         grow(&mut self.robot.p_rect, vx, dy, vx, dy);
         self.robot.p_source = Rect::set(0, 0, 4, 4);

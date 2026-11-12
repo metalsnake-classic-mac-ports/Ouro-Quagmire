@@ -483,7 +483,7 @@ impl Game {
     /// Kind 11, a bomb launcher (seg1:0x6842) with a fuse of +6 pieces to
     /// the right and +10 to the left (+38: the launcher's rect). At rand(20)
     /// = 10 it throws a bomb (4) that steers towards the robot (at most
-    /// 3 px a frame) and falls (trunc(single(gravity · +12)) - 5); it hurts
+    /// 3 px a frame) and falls (round(single(gravity · +12)) - 5, seg1:0x4b9c); it hurts
     /// 4 a frame and is gone below 384. Shot (500): 900 points and a fuse
     /// piece burnt; with a side used up it throws no more.
     fn bomb(&mut self, i: usize) {
@@ -532,7 +532,7 @@ impl Game {
                 let e = self.level.enemies[i];
                 let dx = (self.robot.rect.left + 3 - e.rect.left).clamp(-3, 3);
                 let g = ((self.gravity as f64) * (e.p12 as f64)) as f32;
-                let dy = (g as f64).trunc() as i16 - 5;
+                let dy = crate::real::round_real(g) - 5;
                 let e = &mut self.level.enemies[i];
                 e.rect.left += dx;
                 e.rect.top += dy;
@@ -614,7 +614,7 @@ impl Game {
         }
     }
 
-    /// seg3:0x1b7a: the rocket's frame: it moves by (+10, trunc(single(
+    /// seg3:0x1b7a: the rocket's frame: it moves by (+10, round(single(
     /// gravity · +6)) + +12) - +6 counting the frames since it last
     /// bounced - empties the robot's energy, bounces on platforms and
     /// movers it comes down on and turns at walls; out of the window it
@@ -622,7 +622,7 @@ impl Game {
     fn rocket(&mut self, i: usize) {
         let e = self.level.enemies[i];
         let g = ((self.gravity as f64) * (e.p6 as f64)) as f32;
-        let dy = (g as f64).trunc() as i16 + e.p12;
+        let dy = crate::real::round_real(g) + e.p12;
         let dx = e.p10;
         {
             let r = &mut self.level.enemies[i].rect;

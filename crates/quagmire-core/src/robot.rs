@@ -19,11 +19,12 @@ pub(crate) const WINDOW_BOTTOM: i16 = 364;
 const STAND: [i16; 4] = [78, 49, 90, 93];
 
 impl Game {
-    /// The vertical step of jumps and falls: `trunc(single(gravity · 4 ·
-    /// v)) - 6` (SANE in extended, rounded to single, seg1:0x4b9c truncates).
+    /// The vertical step of jumps and falls: `round(single(gravity · 4 ·
+    /// v)) - 6` (SANE in extended, rounded to single; seg1:0x4b9c rounds,
+    /// halves down).
     fn fall_step(&self) -> i16 {
         let x = (self.gravity as f64) * 4.0 * (self.robot.v as f64);
-        ((x as f32) as f64).trunc() as i16 - 6
+        crate::real::round_real(x as f32) - 6
     }
 
     /// The part of jumps after a step: speed + 1, the step's height kept in

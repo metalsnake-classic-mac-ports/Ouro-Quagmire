@@ -289,8 +289,8 @@ Seen in the frame runner (scenarios in `re/tools/scenarios.txt`):
 | 3 / 4 | turn to face left / right (6 frames), then roll | |
 | 5 | roll: 4 px a frame, frames 6-7-8 repeating, sound 428 "Thrust" | |
 | 6 | stop rolling (about 5 frames) | |
-| 7 | jump standing: up 6, 5, 4, 3, 2, 2, 1, 0 px and down the same (23 px, 15 frames), sound 426 "Jump" | |
-| 10 | fall: speed v from 10, down `trunc(gravity · 4 · v) - 6` a frame (gravity `-0x59e` 0.2: 2, 2, 3, 4, 5, 6, 6, 7 ...), v + 1; seg2:0x391a lands; below the window (top > portRect.bottom 364): sub-state 3, **energy -7 a frame** (sound 413 "Aya") until ≤ 0, then a life is lost (seg2:0x141e) | rolling off a platform |
+| 7 | jump standing: up 5, 4, 4, 3, 2, 1, 0, 0 px and down 1, 2, 3, 4, 4, 5 (19 px, 14 frames; the fall step below with v from 0), sound 426 "Jump" | |
+| 10 | fall: speed v from 10, down `round(gravity · 4 · v) - 6` a frame (seg1:0x4b9c; gravity `-0x59e` 0.2: 2, 3, 4, 4, 5, 6, 7, 8 ...), v + 1; seg2:0x391a lands; below the window (top > portRect.bottom 364): sub-state 3, **energy -7 a frame** (sound 413 "Aya") until ≤ 0, then a life is lost (seg2:0x141e) | rolling off a platform |
 | 11 | running jump: jump while rolling with the roll past its 4th frame (seg2:0x4220; earlier the jump is kept in `-0x54d`); about 12 frames, 40 px far | onto the lift in level 2 |
 | 13 | **aiming**: holding a projectile, the frame chosen by the aim `-0xca0` (1-17); with projectiles left, state 0 goes through 12 (seg2:0x4916) into 13 in the same frame | standing |
 | 16 / 17 | the arm moves down / up a group of aim values (1-3, 4-7, 8-11, 12-14, 15-17; seg5:0x5e0c), one frame | moving the mouse |
@@ -368,7 +368,7 @@ thrown is n = projectiles left.
   (seg2:0x44f8) vy = aim - 9, vx = 8 - |aim - 9|, mirrored facing left.
 - seg3:0x106c every frame in flight: after 10 frames it **hits the robot
   itself** (energy 0) if it meets the robot's rect narrowed by 4 px
-  (not in states 1 and 55); it moves by (vx, vy + trunc(single(gravity
+  (not in states 1 and 55); it moves by (vx, vy + round(single(gravity
   · t))); the explosion's pictures 1000-1003 (its rect grows by 1 and
   shrinks), at 1004 it is gone; it explodes on walls of kind ≠ 0 (rect
   x .. x + 6) and on platforms not red (kind ≠ 1; y .. y + 8) - over a
@@ -625,7 +625,7 @@ the rolling frames) - not for the mine's blast.
   -2, +6 = 0, a flight step; 104: flight steps. Shown (seg3:0xc28) above
   100; never hit by projectiles.
 - **The rocket's flight (seg3:0x1b7a).** The rect moves by (+10,
-  trunc(single(gravity · +6)) + +12); the robot's narrowed rect (no arm)
+  round(single(gravity · +6)) + +12; seg1:0x4b9c); the robot's narrowed rect (no arm)
   meeting it empties the energy (not in states 1, 50, 55); +6 + 1. Per
   active platform (scratch rect = its top (x1, y, x2, y + 3)): meeting
   it while falling (bottom > old bottom) and (y + 3 > bottom or fall - 1
@@ -644,7 +644,7 @@ the rolling frames) - not for the mine's blast.
   (24, 0, 31, 7), the bomb (7 x 7) at the launcher's left + 9, top - 10,
   old rect = rect, +12 = 1; 5. 5: the robot's narrowed rect (no arm)
   meeting it: energy - 4; it moves by dx = robot left + 3 - its left
-  clamped to ±3 and dy = trunc(single(gravity · +12)) - 5 (seg1:0x4b9c,
+  clamped to ±3 and dy = round(single(gravity · +12)) - 5 (seg1:0x4b9c,
   as the projectile); +12 + 1; top > 384: 2. 500 (shot, only while
   flying): sound 423 priority 2, score + 900, the bomb erased, the fuse
   piece on the side with more (+6 > +10: the right one) erased and its
@@ -1091,8 +1091,17 @@ rest are sprites and the name box).
   FPROCENTRY, FSETENV(0x6000 = round toward zero), FX2L; ROUND then
   tests the inexact exception (FTESTXCP 4) and, if set, converts
   `±(|x| + 0.5)` again: halves round away from zero. seg1:0x4b9c (a
-  single by value → integer) is a truncation too: the fall speed below
-  only matches with it. `0x100A` FCPX compares (extended vs single) into
+  single by value → integer; every fall step: robot, projectile, bombs,
+  rockets) **rounds**: t = TRUNC(x), then FCPX of 0.5 against single(x -
+  t), above it t + 1 - halves down (0.5 → 0, 0.6 → 1), negative values
+  truncated (`real.rs`). Until 2026-11-12 the notes and the port said
+  truncation: the harness's FCPX stub wrote the condition codes into SR,
+  which Unicorn's m68k does not hand on to the Bcc after it, so the
+  recorded "original" truncated too and the differential tests agreed.
+  The user's video of the emulated original (level 8: the rockets hop
+  low and roll off the platform; the port's jumped high and stayed up)
+  showed it; ouro-tools' `Machine.set_ccr` fixes the harness, the
+  scenario dumps were recorded again (69 changed) and the port rounds. `0x100A` FCPX compares (extended vs single) into
   the condition codes (less: N, C; equal: Z; unordered: V).
 - **Random**: seg1:0x530e(n) (jump table 68) = `abs(Random) · n div
   32768 + 1`, i.e. **1..n** (long multiply seg1:0xeac, long divide
@@ -1435,7 +1444,7 @@ Rust workspace (see README). What is ported and tested:
   dirty rect's union (reset at the end of the frame by seg3:0xbbe).
   Planted bugs caught: arm delta, appear source, band boundary (only
   with aim_bands_l1), dome sound frame, facing at arrival, the
-  projectile rule, fall step rounded instead of truncated, damage factor
+  projectile rule, fall step truncated instead of rounded (since the harness fix), damage factor
   and threshold (5 and 7; only with jump6/jump7), the vertical mover's
   turn (`>=` → `>`; only after the dump got the +10 rect), shown energy
   not set. Survived, equivalent: single rounding of the fall step left
@@ -1499,7 +1508,7 @@ Rust workspace (see README). What is ported and tested:
   Bombs (level 26: thrown at the robot left and right of the launcher,
   shot down; set by the script: a longer fuse, a bomb held at 384, one
   beside the robot), caught: the chance, both sounds, the start rect,
-  +12's start, the harm, both clamps, the robot's left + 3, trunc, the
+  +12's start, the harm, both clamps, the robot's left + 3, the rounding, the
   end below 384, the shot's sound and points, the side burnt, the
   narrowed rect, seg3:0xede only at 5. Survived, equivalent: +6 ≥ 0 in
   the throw test (never negative while +10 is not, with the builders'
@@ -1507,7 +1516,7 @@ Rust workspace (see README). What is ported and tested:
   Rockets (levels 8, 17, 21, 25: bouncing on platforms and on both kinds
   of movers, turning at walls, leaving the window, hitting the robot),
   caught: the count, the sound, the launch frames' deltas, both speeds,
-  trunc, the narrowed rect, a fast fall, the bounce's +12, the movers'
+  the rounding, the narrowed rect, a fast fall, the bounce's +12, the movers'
   +12 (all three ways; going up only with + 3: + 1 stays under the -2
   floor), the movers' floor, the wall's width, the right exit. Survived,
   not reached: a landing with a 1 px fall (the platform test's second
@@ -1585,7 +1594,7 @@ Rust workspace (see README). What is ported and tested:
   for a robot standing on the platform (it is 44 px high); "dying"
   while climbing down (needs enemies); the two checks short-circuited
   (the second only sets `-0xd20`, which leaving the ladder overwrites).
-  Throwing, caught: the fall's trunc, vy, mirroring vx, the launch
+  Throwing, caught: the fall's rounding, vy, mirroring vx, the launch
   rects (both ways), the arm's frames, the throw sound's frame, the
   burst rects, red platforms, the button's t > 7, the ladder reach (3
   and 5 px, only with no projectiles), the idle cycle's wrap (sub-state
