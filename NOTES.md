@@ -955,6 +955,51 @@ The game has **no level resources**: levels are built by code (see
 `snd ` 417 "LevelClear" has **0 sample frames** (50 bytes, loop end
 0xFFFFFFFE) - a silent sound. To check what the game does when it plays it.
 
+### Story sequences (CODE 4)
+
+Six "movies", each a routine of seg4 (called through the jump table):
+the intro 0x342a (New Game seg1:0x6fb6; Review Movies seg1:0x748c plays
+it and the four next), after level 10/11 0x2b6a, 20 0x1fea, 30 0x1938,
+40 0x1086 (seg2:0x49c8, see "After a level"), the ending 0x48c6 (level
+50). They draw into the play window (512x364): black, a strip framed in
+cyan (FrameRect 106,2,260,510 in colour 273 and 105,1,261,511 in black)
+with the scene's still parts, actors moved over it, captions above and
+below it, "Movie in progress.  Press mouse button to skip." (Geneva 9,
+blue 409) at (3, 350).
+
+The movie routines are chains of argument pushes and calls of a few
+helpers (strings pc-relative after the routine's code); the intro and
+the ending also hold loops and Toolbox calls of their own:
+
+| Helper | Arguments (call order) | What |
+|---|---|---|
+| 0x41ae | VAR running (-0x138), scene | HideCursor, fade out (seg2:0x280, 40 steps), the scene's still parts into the offscreen O (-0xd94) and the second offscreen B (-0xd88) (a switch per scene 1-6), the strip copied to the window, black above and below |
+| 0x0 | - | reset: actors 1-3 inactive, their pending rects empty |
+| 0x44 | ticks | wait; the mouse button clears -0x138 (skips: every helper does nothing then) |
+| 0x8c | 30 words, flag | an actor: number, place, 3 frames (source rects and the rect's change per frame, mirrored by the flag) |
+| 0x598 | actor, costume, flag (facing) | an actor's costume from a table (switch at 0xfd0) - calls 0x8c with the actor's current place |
+| 0x282 | frames, ticks per frame | animate: per frame each active actor's next frame (1 → 2 → 3 → 1), its rect moved by the frame's change, drawn through the game's sprite pass (CODE 3 0x8b0 / 0xb88 mirrored, 0x6b8) from the story sheet 164 (mask 165; -0x5aa / -0x5a6, mirrored copies -0x5b2 / -0x5ae) |
+| 0x4d0 | text, font name, h, v, size, wait before, wait after, colour | a caption: wait, GetFNum(font) (unknown: the font at 0x590 and size - 2), DrawString in ForeColor colour (classic colours: 69 yellow, 205 red, 273 cyan, 341 green, 409 blue, 33 black), kept in -0x31e; with "wait after" > 0 wait, then erased |
+| 0x4a6 | - | erase the last caption: drawn again in black |
+| 0x101e, 0x1836, 0x1f82 | (text ...), static link | nested helpers of the 40, 30 and 20 movies (lines of a report) |
+| 0x47ec, 0x485a | ... | nested helpers of the ending |
+| 0x5c80 | - | the end: fade, back |
+
+Fonts named: Helvetica, New York, Times, Geneva. Globals: -0x138 running,
+-0x141 + k actor k active, -0x13d + k facing, -0x1f6 + 8 k actor k's
+rect, -0x20e + 8 k its old rect, -0x226 + 8 k a rect it jumps to, frame
+tables at -0x1ee + 0x18 k (sources) and -0x1ae + 0x18 k (changes), -0x148
++ 2 k the frame shown.
+
+`re/tools/emu_movie.py NAME` runs a movie in Unicorn (TickCount one tick
+a call, the button never down) and records every drawing call with its
+tick (`re/work/diff/movies/*.txt`: intro 3076 calls to tick 7800, l10
+1337 / 6197, l20 2606 / 10051, l30 3080 / 6927, l40 1861 / 7751, end
+8071 / 19108). `re/tools/movie_scripts.py` reads the scripts out of the
+code (a prototype for the extract tool): l10, l20, l30, l40 completely;
+the intro stops at an inline SetRect (0x34c2: actor 1 placed), the
+ending at its first loop (0x48fa: a picture copied in 55 steps).
+
 ### Pictures
 
 All PICT v2 (0x0011 0x02FF) except 152, 184 and 190 (PICT v1). Every
