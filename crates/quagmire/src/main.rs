@@ -12,7 +12,9 @@
 mod audio;
 mod keys;
 mod render;
+mod settings;
 mod speed;
+mod text;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -132,7 +134,7 @@ fn main() -> Result<()> {
         };
         let mut game = Game::new(scripts, 1);
         start(&mut game);
-        let mut screen = render::Screen::default();
+        let mut screen = render::Screen::new(std::array::from_fn(|_| "-------".to_string()));
         for k in 0..n {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
             screen.update(&game, &assets)?;
@@ -140,7 +142,20 @@ fn main() -> Result<()> {
         if n == 0 {
             screen.update(&game, &assets)?;
         }
-        return write_bmp(&out, &screen.window);
+        // with the texts, at twice the size
+        let lines = screen.lines(&game);
+        let rgba = text::Fonts::load().draw(&lines, 2);
+        let w = &screen.window;
+        let mut big = Canvas::new(WIDTH * 2, HEIGHT * 2);
+        for y in 0..HEIGHT * 2 {
+            for x in 0..WIDTH * 2 {
+                let p = w.rgb[(y / 2) * WIDTH + x / 2];
+                let t = &rgba[(y * WIDTH * 2 + x) * 4..][..4];
+                let a = t[3] as u32;
+                big.rgb[y * WIDTH * 2 + x] = std::array::from_fn(|i| ((t[i] as u32 * a + p[i] as u32 * (255 - a)) / 255) as u8);
+            }
+        }
+        return write_bmp(&out, &big);
     }
 
     let sdl = sdl3::init()?;
@@ -163,7 +178,12 @@ fn main() -> Result<()> {
 
     let mut speed = speed::Speed::default();
     let mut title_serial = None;
-    let mut screen = render::Screen::default();
+    let settings = settings::Settings::load();
+    let fonts = text::Fonts::load();
+    let mut screen = render::Screen::new(settings.passwords.clone());
+    // the texts at the window's resolution: k window pixels per picture pixel
+    let mut text_texture: Option<(sdl3::render::Texture, usize)> = None;
+    let mut text_shown: Option<(Vec<text::Line>, usize)> = None;
     let mut menu_before = None;
     let mut focus_lost = false;
     let mut next = Instant::now();
@@ -247,6 +267,24 @@ fn main() -> Result<()> {
         canvas.set_draw_color(sdl3::pixels::Color::RGB(0, 0, 0));
         canvas.clear();
         canvas.copy(&texture, None, None)?;
+        let (ow, oh) = canvas.output_size()?;
+        let k = ((ow as usize / WIDTH).min(oh as usize / HEIGHT)).max(1);
+        let lines = screen.lines(&game);
+        if text_shown.as_ref() != Some(&(lines.clone(), k)) {
+            if text_texture.as_ref().is_none_or(|t| t.1 != k) {
+                let mut t = creator.create_texture_streaming(PixelFormat::ABGR8888, (WIDTH * k) as u32, (HEIGHT * k) as u32)?;
+                t.set_blend_mode(sdl3::render::BlendMode::Blend);
+                text_texture = Some((t, k));
+            }
+            let rgba = fonts.draw(&lines, k);
+            if let Some((t, _)) = &mut text_texture {
+                t.update(None, &rgba, WIDTH * k * 4)?;
+            }
+            text_shown = Some((lines, k));
+        }
+        if let Some((t, _)) = &text_texture {
+            canvas.copy(t, None, None)?;
+        }
         if let Some(text) = speed.overlay(now) {
             overlay(&mut canvas, &text)?;
         }

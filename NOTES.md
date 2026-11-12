@@ -810,10 +810,13 @@ port: `Game::status_bar` (the rules only; drawing is the frontend's).
   top 302, 25 x 32: more → CopyBits of PICT 132 (4, 0, 29, 32) per new
   slot; fewer → slot `shown` (at least 1) filled black.
 - Password (seg2:0xfea, from seg2:0x11c6 at every level): Chicago 10,
-  yellow "PASSWORD:" at (8, 312); at (8, 332) the level's password for
-  levels 6, 12, 16, 21, 26, 31, 36, 41, 46 (strings at `-0xf00` ...
-  `-0xec0`, 7 characters, seg2:0xfb8), else "--------" in blue, and
-  "INVALID" in red when "cheated".
+  yellow "PASSWORD:" at (8, 312); at (8, 332) the password of levels 5,
+  10, ..., 45 on levels 6, 12, 16, 21, 26, 31, 36, 41, 46 (`-0xf00 + 8 k`,
+  7 letters, copied by seg1:0xeec, drawn by seg2:0xfb8 in yellow, also
+  kept in `-0x850`), else "   ------" in blue (409), and "  INVALID" in
+  red (205) when "cheated" (the strings at seg2:0x11a0, 0x11aa, with
+  their leading spaces). Drawn only when a level is entered: a cheat
+  shows at the next level.
 Under the cards and dots PICT 129 is black, so the bar follows from the
 shown values alone (the frontend draws it whole each frame). Compared
 with two screenshots (gamma undone): the energy box, cards, empty slots
@@ -1568,3 +1571,15 @@ Rust workspace (see README). What is ported and tested:
   keeps the original's cycle 2 → 4 → 0 → 2; the frontend (`speed.rs`)
   turns its first step out of 0 into the 120 fps step.
 - Sound starts with the picture (a 256-frame device buffer).
+- **Fonts** (decided by the user 2026-11-12): the original draws its texts
+  in the Mac's bitmap fonts Chicago and New York. The port uses fonts of
+  those names when the system has them (macOS has Apple's outline New
+  York, hidden as ".New York"; Chicago only if the user installed one,
+  e.g. ChicagoFLF), else a look-alike that comes with the system
+  (Chicago: Lucida Grande / Tahoma / Verdana / DejaVu Sans, bold; New
+  York: Times / Times New Roman / Liberation Serif / DejaVu Serif). Text
+  is drawn at the window's resolution over the picture (`text.rs`), so
+  it is not pixel-equal to the original.
+- Settings live in SDL's pref folder (`Ouro Quagmire/settings.txt`), not
+  in "Quagmire Prefs"; for now only the passwords (made at random on the
+  first start, as the original does).

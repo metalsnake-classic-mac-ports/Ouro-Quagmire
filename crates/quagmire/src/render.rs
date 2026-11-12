@@ -11,6 +11,8 @@ use quagmire_core::level::Level;
 use quagmire_core::rect::Rect;
 use quagmire_data::pack::{Image, decode_png};
 
+use crate::text::{Face, Line};
+
 /// The play window: 512 x 364 (seg2:0x31f8).
 pub const WIDTH: usize = 512;
 pub const HEIGHT: usize = 364;
@@ -226,13 +228,45 @@ pub struct Screen {
     pub offscreen: Canvas,
     pub window: Canvas,
     serial: Option<u32>,
+    /// The passwords of the settings (levels 5, 10, ..., 45)
+    passwords: [String; 9],
+    /// The status bar's password line as drawn when the level was entered
+    password: Option<(String, [u8; 3])>,
 }
 
-impl Default for Screen {
-    fn default() -> Screen {
-        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None }
+impl Screen {
+    pub fn new(passwords: [String; 9]) -> Screen {
+        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None, passwords, password: None }
+    }
+
+    /// The status bar's texts (seg2:0xfea, drawn when a level is entered;
+    /// seg2:0x17c8, the score).
+    pub fn lines(&self, game: &Game) -> Vec<Line> {
+        let mut out = vec![Line { x: 8.0, baseline: 312.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: "PASSWORD:".into() }];
+        if let Some((text, color)) = &self.password {
+            out.push(Line { x: 8.0, baseline: 332.0, size: 10.0, face: Face::Chicago, color: *color, text: text.clone() });
+        }
+        if game.robot.score_shown >= 0 {
+            out.push(Line { x: 426.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score_shown.to_string() });
+        }
+        out
     }
 }
+
+/// seg2:0x102a: the level's password (levels 6, 12, 16, 21, 26, 31, 36,
+/// 41, 46 show those of levels 5, 10, ..., 45) in yellow, else dashes in
+/// blue; "INVALID" in red after a cheat.
+fn password_line(passwords: &[String; 9], level: i16, cheated: bool) -> (String, [u8; 3]) {
+    if cheated {
+        return ("  INVALID".into(), quickdraw_color(205));
+    }
+    match [6, 12, 16, 21, 26, 31, 36, 41, 46].iter().position(|&l| l == level) {
+        Some(k) => (passwords[k].clone(), YELLOW),
+        None => ("   ------".into(), quickdraw_color(409)),
+    }
+}
+
+const YELLOW: [u8; 3] = [255, 255, 0];
 
 impl Screen {
     /// After a frame of the core: its stamps, then the sprite pass and the
@@ -255,6 +289,7 @@ impl Screen {
     fn enter(&mut self, game: &Game, assets: &Assets) -> Result<()> {
         self.offscreen = picture_of(&game.level, &game.picture, assets)?;
         self.window = self.offscreen.clone();
+        self.password = Some(password_line(&self.passwords, game.level.number, game.cheated));
         Ok(())
     }
 
@@ -412,7 +447,7 @@ fn pixel(img: &Image, x: i16, y: i16) -> Option<[u8; 4]> {
 fn quickdraw_color(c: i32) -> [u8; 3] {
     match c {
         30 => [255, 255, 255],
-        69 => [255, 255, 0],
+        69 => YELLOW,
         205 => [221, 0, 0],
         341 => GREEN,
         409 => [0, 0, 204],
