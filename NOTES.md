@@ -1398,17 +1398,50 @@ Rust workspace (see README). What is ported and tested:
   Not yet compared: enemies, items, the sprite queue.
 - QuickDraw's `randSeed` is `-0xb4(a5)` (`thePort` at `-0x36`, minus
   126); the main program seeds it from the clock (`GetDateTime`).
-- **Frontend** `ouro-quagmire` (crate `quagmire`, SDL3): for now a level
-  viewer - the level built by the core and drawn from the pack
-  (`render::level_picture`: pattern tiled, still parts copied); ← →
-  change the level, integer scaling; `--screenshot FILE.bmp` without a
-  window. Level 1 compared with the original's screenshot (gamma
+- **Frontend** `ouro-quagmire` (crate `quagmire`, SDL3): for now
+  straight into a new game (`--level N`: start in level N), no title or
+  menus yet. Each frame: the level picture (`render::picture_of`: the
+  pattern tiled, the still parts `Game::picture` that seg2:0x5f2 drew
+  when the robot came in; rebuilt when `Game::picture_serial` changes),
+  the sprite queue `Game::sprites` in its order but never into the
+  status bar band (y 292..344), PICT 129 as the status bar (its
+  contents - energy, score, lives, projectiles, password - not yet).
+  Integer scaling; `--screenshot FILE.bmp` writes level N's picture
+  without a window, with `--frames F` the screen after F frames without
+  input. Level 1 compared with the original's screenshot (gamma
   undone): both domes, the platforms and the background equal pixel for
-  pixel; missing are the name box, the status bar (inside the play
-  window, at the bottom), the robot and the moving enemies. The pack
-  (`data/ouro-quagmire-data.zip`) is in the repository and built into
-  the program (decided by the user 2026-11-11); one on the command line,
-  in `QUAGMIRE_DATA` or next to the program replaces it.
+  pixel. The pack (`data/ouro-quagmire-data.zip`) is in the repository
+  and built into the program (decided by the user 2026-11-11); one on
+  the command line, in `QUAGMIRE_DATA` or next to the program replaces
+  it.
+  - Sheets (start-up, seg2:0x33f0 ff.): the robot PICT 137 into `-0xd74`
+    (mask 138, `-0xd70`) and a mirrored copy (seg1:0x4ace(flip, from,
+    to): CopyBits column by column, 1 px wide) into `-0xd7c` / `-0xd78`;
+    the projectile and its burst PICT 132 / 131 into `-0xd90` / `-0xd8c`;
+    the movers use the level's set sheet (seg2:0x642: `-0x650 + 4 set`
+    into `-0xd84`, mask `-0x63c + 4 set` into `-0xd80`); the enemies
+    `ENEMY_SHEETS` (seg2:0x1bc0).
+  - Keys: the `GetKeys` map from SDL's keyboard state (`keys.rs`):
+    letters by the keyboard layout, the rest by position; Alt is Option,
+    Ctrl is Command outside macOS. Mouse: `GetMouse` in the play
+    window's coordinates (beyond its edges while the pointer is in the
+    window's border); the left button is `Button`.
+  - Timing: a frame every `ticks_per_frame` 60ths of a second;
+    `Input::ticks` from the clock (60 a second). Option+S's fast step:
+    see "Port improvements".
+  - Sound (`audio.rs`): the Sound Tool's rule (seg1:0x4a90 → seg1:0x286a,
+    `-0xf0a` its record, two channels at +2..+0x12 and +0x16..+0x26):
+    channel 1 if idle, else channel 2 if idle, else the channel playing
+    the lower priority (channel 2 when equal) - if the new priority is
+    at least that; otherwise the sound is dropped. `-0xe1c` = sound on
+    (the Sound menu command). The 11127 Hz samples are repeated to
+    22254 Hz (as the Mac played them) on two SDL streams; the channels'
+    priorities go back to the core (`Input::sound_channels`).
+  - Command keys from the core (`Game::menu`): Q quits, P pauses (Command
+    P again resumes - the core reads no keys while paused), S switches
+    the sound, A starts a new game (no title yet). Esc quits. Focus lost:
+    the game and the sound pause. Game over (once the channels are
+    quiet) and the end of the game start a new game.
 
 ## Port improvements
 
@@ -1417,3 +1450,11 @@ Rust workspace (see README). What is ported and tested:
   the differential tests (the original cannot run that case).
 - The witch's dodge test returns false where the original returns an
   unset register (BUGS.md).
+- **Speed (Option+S)**: the original's fast step (ticks per frame 0, "as
+  fast as the Mac can") would run thousands of frames a second on a
+  modern machine. The port gives it two steps, 60 and 120 fps: Option+S
+  goes 30 → 15 → 60 → 120 → 30 fps (decided by the user 2026-11-12), and
+  every change shows the new rate for 1.5 s ("SPEED: 60 FPS"). The core
+  keeps the original's cycle 2 → 4 → 0 → 2; the frontend (`speed.rs`)
+  turns its first step out of 0 into the 120 fps step.
+- Sound starts with the picture (a 256-frame device buffer).

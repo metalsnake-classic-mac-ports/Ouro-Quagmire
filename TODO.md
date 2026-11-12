@@ -40,11 +40,17 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
-- [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), the status bar
-      (seg2:0x14f0 and parts), settings in SDL's pref folder, pause on focus loss, sound
-- [ ] Frontend: frame pacing by `Game::ticks_per_frame` (2 = 30 fps, 4 = 15,
-      0 = "as fast as the Mac can" - needs a sensible cap on a modern machine:
-      to decide), `Input::ticks` from the clock
+- [ ] Frontend: the status bar's contents (seg2:0x14f0 and parts: energy, score,
+      lives, projectiles, password)
+- [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), settings in
+      SDL's pref folder, the title screen and menus (New Game, Password, Pause,
+      Help pages, keys dialog), the story sequences (`Game::movie`)
+- [ ] Frontend: the teleport's presentation (fades, seg2:0x1222), the dome lights
+      (seg3:0x96c), the game over sequence (sound 416, fade, title)
+- [ ] Aiming: the original's window sits on a 480-line screen, so `GetMouse` reaches
+      above and below it (the 17 aim bands use 480 / 17); in a window just the
+      size of the picture the lowest aims need the pointer below the picture -
+      map the window's height to the screen's? (to try in play)
 - [ ] Frontend: what the enemies stamp into the picture for good (seg1:0x6efe:
       the barrier's posts and lights) and draw with lines (its beam), from the
       core's state; the piston's rod pieces stamped into / erased from the
@@ -55,10 +61,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its
       end exactly; up at a ladder's top with no projectiles (the snap without a ladder
       found); a projectile hitting the robot itself
-- [ ] Frontend: draw `Game::sprites` over the level picture (not over the status
-      bar band 292..344); map the sheets to the pack: which PICT `-0xd74`/`-0xd7c`
-      (robot), `-0xd84` (movers), `-0xd90` (projectile and burst) and per enemy
-      kind (`-0x628 + 4 k`) are loaded from (seg2 start-up)
 - [ ] Scenario dumps from other levels than via New Game (start_level) in diff_frames
 - [ ] Option: platform set 133's right end edge original (white) / fixed (yellow), see
       BUGS.md; the pack needs both versions of row 9

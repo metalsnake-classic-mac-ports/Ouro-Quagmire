@@ -202,6 +202,11 @@ pub struct Game {
     pub(crate) frame_mouse: (i16, i16),
     /// The first part of the original this frame needed that is not ported.
     pub unported: Option<String>,
+    /// The level's still parts as seg2:0x5f2 drew them into the offscreen
+    /// when the robot came in (`crate::draw::still_parts`), for the
+    /// frontend's level picture; `picture_serial` counts the levels entered.
+    pub picture: Vec<crate::draw::Blit>,
+    pub picture_serial: u32,
 }
 
 pub(crate) const ENERGY_FULL: i16 = 114;
@@ -242,6 +247,8 @@ impl Game {
             finished: false,
             frame_mouse: (0, 0),
             unported: None,
+            picture: Vec::new(),
+            picture_serial: 0,
         }
     }
 
@@ -356,7 +363,8 @@ impl Game {
         self.status_bar(false);
         self.level.clear();
         self.build(dest);
-        crate::draw::still_parts(&mut self.level);
+        self.picture = crate::draw::still_parts(&mut self.level);
+        self.picture_serial = self.picture_serial.wrapping_add(1);
         self.level.prepare_movers();
         self.place(arrive, arrive_platform);
         self.arrival = arrive;

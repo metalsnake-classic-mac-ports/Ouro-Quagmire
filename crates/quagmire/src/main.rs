@@ -1,21 +1,28 @@
-//! Ouro Quagmire. For now a level viewer: the level built by the ported
-//! builder and drawn as the original's seg2:0x5f2 draws it.
+//! Ouro Quagmire. For now straight into a new game (no title or menus
+//! yet): the level picture, the sprites, the status bar picture, sound.
 //!
 //! Usage: ouro-quagmire [pack] [--level N] [--screenshot out.bmp]
 //! The data pack (`ouro-quagmire-data.zip`, made by ouro-quagmire-extract)
 //! comes from the command line, `QUAGMIRE_DATA`, next to the program or the
 //! current folder; else the one built into the program
-//! (`data/ouro-quagmire-data.zip`). Keys: ← → level, Esc quits.
+//! (`data/ouro-quagmire-data.zip`). `--level N` starts in level N;
+//! `--screenshot FILE` writes level N's picture and quits, with
+//! `--frames F` the screen after F frames without input. Esc quits.
 
+mod audio;
+mod keys;
 mod render;
+mod speed;
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
 use quagmire_core::level::{Level, Script};
 use quagmire_core::random::Random;
-use sdl3::event::Event;
+use quagmire_core::game::{Game, Input};
+use quagmire_core::input::MenuCommand;
+use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::Keycode;
 use sdl3::pixels::PixelFormat;
 use sdl3::render::ScaleMode;
@@ -81,13 +88,18 @@ fn write_bmp(path: &str, c: &Canvas) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut pack_arg = None;
-    let mut number: i16 = 1;
+    let mut number: Option<i16> = None;
     let mut screenshot = None;
+    let mut frames: Option<u32> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--level" => {
-                number = args.get(i + 1).and_then(|s| s.parse().ok()).ok_or_else(|| anyhow!("--level N"))?;
+                number = Some(args.get(i + 1).and_then(|s| s.parse().ok()).ok_or_else(|| anyhow!("--level N"))?);
+                i += 1;
+            }
+            "--frames" => {
+                frames = Some(args.get(i + 1).and_then(|s| s.parse().ok()).ok_or_else(|| anyhow!("--frames N"))?);
                 i += 1;
             }
             "--screenshot" => {
@@ -102,14 +114,35 @@ fn main() -> Result<()> {
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let assets = Assets::load(&files)?;
     let count = scripts.len() as i16;
-    number = number.clamp(1, count);
+    let number = number.map(|n| n.clamp(1, count));
 
+    let start = |game: &mut Game| {
+        let input = Input::default();
+        // the menu's New Game clears "cheated" (seg1:0x6fb2)
+        game.cheated = false;
+        match number {
+            Some(n) => game.start_level(n, &input),
+            None => game.new_game(&input),
+        }
+    };
     if let Some(out) = screenshot {
-        let mut level = build(&scripts, number);
-        return write_bmp(&out, &render::level_picture(&mut level, &assets)?);
+        let Some(n) = frames else {
+            let mut level = build(&scripts, number.unwrap_or(1));
+            return write_bmp(&out, &render::level_picture(&mut level, &assets)?);
+        };
+        let mut game = Game::new(scripts, 1);
+        start(&mut game);
+        for k in 0..n {
+            game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
+        }
+        let level = render::picture_of(&game.level, &game.picture, &assets)?;
+        let mut screen = render::Canvas::new(WIDTH, HEIGHT);
+        render::frame(&mut screen, &level, &game, &assets);
+        return write_bmp(&out, &screen);
     }
 
     let sdl = sdl3::init()?;
+    let mut audio = audio::Audio::open(&sdl, audio::load(&files));
     let video = sdl.video()?;
     let window = video.window("Quagmire", 2 * WIDTH as u32, 2 * HEIGHT as u32).resizable().position_centered().build()?;
     let mut canvas = window.into_canvas();
@@ -118,32 +151,131 @@ fn main() -> Result<()> {
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
     let mut events = sdl.event_pump()?;
-    let mut shown = None;
+
+    let clock = Instant::now();
+    // `TickCount`: 60ths of a second; any start will do
+    let ticks = || 1000 + (clock.elapsed().as_micros() * 60 / 1_000_000) as i32;
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs() as u32) | 1;
+    let mut game = Game::new(scripts, seed);
+    start(&mut game);
+
+    let mut speed = speed::Speed::default();
+    let mut picture_serial = None;
+    let mut level_picture = render::Canvas::new(WIDTH, HEIGHT);
+    let mut screen = render::Canvas::new(WIDTH, HEIGHT);
+    let mut menu_before = None;
+    let mut focus_lost = false;
+    let mut next = Instant::now();
     loop {
         for e in events.poll_iter() {
             match e {
                 Event::Quit { .. } | Event::KeyDown { keycode: Some(Keycode::Escape), .. } => return Ok(()),
-                Event::KeyDown { keycode: Some(Keycode::Right), .. } => number = number % count + 1,
-                Event::KeyDown { keycode: Some(Keycode::Left), .. } => number = (number + count - 2) % count + 1,
+                // Command-P again ends the pause (the core reads no keys
+                // while paused)
+                Event::KeyDown { keycode: Some(Keycode::P), keymod, repeat: false, .. }
+                    if game.paused && keymod.intersects(sdl3::keyboard::Mod::LGUIMOD | sdl3::keyboard::Mod::RGUIMOD | sdl3::keyboard::Mod::LCTRLMOD | sdl3::keyboard::Mod::RCTRLMOD) =>
+                {
+                    game.paused = false;
+                }
+                Event::Window { win_event: WindowEvent::FocusLost, .. } => {
+                    focus_lost = true;
+                    audio.pause();
+                }
+                Event::Window { win_event: WindowEvent::FocusGained, .. } => {
+                    focus_lost = false;
+                    audio.resume();
+                    next = Instant::now();
+                }
                 _ => {}
             }
         }
-        if shown != Some(number) {
-            let mut level = build(&scripts, number);
-            let pic = render::level_picture(&mut level, &assets)?;
-            texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
-                for (y, line) in pic.rgb.chunks_exact(WIDTH).enumerate() {
-                    for (x, p) in line.iter().enumerate() {
-                        buf[y * pitch + x * 3..y * pitch + x * 3 + 3].copy_from_slice(p);
-                    }
+        let now = Instant::now();
+        if focus_lost || now < next {
+            std::thread::sleep((next.saturating_duration_since(now)).min(Duration::from_millis(5)).max(Duration::from_millis(1)));
+            if !focus_lost {
+                continue;
+            }
+        } else {
+            let mouse = events.mouse_state();
+            let input = Input {
+                keymap: keys::keymap(&events.keyboard_state()),
+                button: mouse.left(),
+                mouse: play_mouse(&canvas, mouse.x(), mouse.y()),
+                sound_channels: audio.status(),
+                ticks: ticks(),
+            };
+            let before = game.ticks_per_frame;
+            game.frame(&input);
+            speed.after_frame(&mut game, before, now);
+            for s in &game.sounds {
+                audio.play(s.id, s.priority);
+            }
+            if game.menu != menu_before {
+                match game.menu {
+                    Some(MenuCommand::Quit) => return Ok(()),
+                    Some(MenuCommand::Pause) => game.paused = true,
+                    Some(MenuCommand::Sound) => audio.on = !audio.on,
+                    Some(MenuCommand::Abort) => start(&mut game),
+                    None => {}
                 }
-            })?;
-            canvas.window_mut().set_title(&format!("Quagmire - Level {number} {}", level.name))?;
-            shown = Some(number);
+            }
+            menu_before = game.menu;
+            if let Some(what) = game.unported.take() {
+                eprintln!("not ported yet: {what}");
+            }
+            if game.finished || (game.game_over && audio.status() == [-1, -1]) {
+                game.finished = false;
+                game.game_over = false;
+                start(&mut game);
+            }
+            next = (next + speed.period(game.ticks_per_frame)).max(now);
         }
+
+        if picture_serial != Some(game.picture_serial) {
+            level_picture = render::picture_of(&game.level, &game.picture, &assets)?;
+            canvas.window_mut().set_title(&format!("Quagmire - Level {} {}", game.level.number, game.level.name))?;
+            picture_serial = Some(game.picture_serial);
+        }
+        render::frame(&mut screen, &level_picture, &game, &assets);
+        texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
+            for (y, line) in screen.rgb.chunks_exact(WIDTH).enumerate() {
+                for (x, p) in line.iter().enumerate() {
+                    buf[y * pitch + x * 3..y * pitch + x * 3 + 3].copy_from_slice(p);
+                }
+            }
+        })?;
+        canvas.set_draw_color(sdl3::pixels::Color::RGB(0, 0, 0));
         canvas.clear();
         canvas.copy(&texture, None, None)?;
+        if let Some(text) = speed.overlay(now) {
+            overlay(&mut canvas, &text)?;
+        }
+        if game.paused || focus_lost {
+            overlay(&mut canvas, "PAUSED")?;
+        }
         canvas.present();
-        std::thread::sleep(Duration::from_millis(16));
     }
+}
+
+/// A line of text in a dark box at the top of the play window (SDL's
+/// built-in 8x8 font).
+fn overlay(canvas: &mut sdl3::render::WindowCanvas, text: &str) -> Result<()> {
+    let w = 8.0 * text.len() as f32;
+    let (x, y) = ((WIDTH as f32 - w) / 2.0, 8.0);
+    canvas.set_draw_color(sdl3::pixels::Color::RGB(0, 0, 0));
+    canvas.fill_rect(sdl3::render::FRect::new(x - 4.0, y - 3.0, w + 8.0, 14.0))?;
+    canvas.set_draw_color(sdl3::pixels::Color::RGB(255, 255, 255));
+    canvas.draw_debug_text(text, (x, y))?;
+    Ok(())
+}
+
+/// The mouse in the play window's coordinates (`GetMouse`), from the
+/// window's: outside the picture it goes on beyond its edges.
+fn play_mouse(canvas: &sdl3::render::WindowCanvas, x: f32, y: f32) -> (i16, i16) {
+    let (mut fx, mut fy) = (0.0f32, 0.0f32);
+    // SAFETY: the renderer is alive; the out pointers are valid
+    unsafe {
+        sdl3::sys::render::SDL_RenderCoordinatesFromWindow(canvas.raw(), x, y, &mut fx, &mut fy);
+    }
+    (fx.floor() as i16, fy.floor() as i16)
 }
