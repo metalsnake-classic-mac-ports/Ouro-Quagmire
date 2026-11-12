@@ -11,11 +11,21 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu_levels import ROOT, machine  # noqa: E402
 from machine import STUB  # noqa: E402
-from unicorn.m68k_const import UC_M68K_REG_D6  # noqa: E402
+from unicorn.m68k_const import UC_M68K_REG_A7, UC_M68K_REG_D6  # noqa: E402
+import toolbox  # noqa: E402
 from toolbox import Input, hook_pascal, install, skip  # noqa: E402
 
 SOUNDS = []
 QUEUE = [""]
+# what the game routines draw this frame (not the sprite pass seg3:0x6b8
+# nor the status bar): see draw()
+DRAWN = []
+LOGGING = [False]
+CURRENT = [0]
+# the pen of each port: (h, v), size, colour; inside seg2:0x1222 (a level
+# entered: its own presentation) nothing is recorded
+PEN = {}
+QUIET = [0]
 PORTS = 0xA00000
 SHEET = 0xB00000      # stand-in sheet "pointers" (never dereferenced)
 
@@ -57,6 +67,27 @@ def setup(seed=1):
     for k in range(1, 15):
         m.g32(-0x628 + 4 * k, SHEET + 0x100 + 4 * k)
         m.g32(-0x5f0 + 4 * k, SHEET + 0x200 + 4 * k)
+    # the level sets (seg2:0x1af6: -0x650 + 4 k, masks -0x63c + 4 k) - the
+    # movers' sheet is set k's (seg2:0x642)
+    for k in range(1, 6):
+        m.g32(-0x650 + 4 * k, SHEET + 0x300 + 4 * k)
+    toolbox.DRAW = draw
+    # seg2:0x1222 draws the new level: not recorded (the port rebuilds the
+    # picture from `Game::picture`)
+    from unicorn import UC_HOOK_CODE
+    ret = []
+
+    def enter(uc, a, size, _):
+        ret.append(struct.unpack(">I", uc.mem_read(uc.reg_read(UC_M68K_REG_A7), 4))[0])
+        QUIET[0] += 1
+        uc.hook_add(UC_HOOK_CODE, leave, begin=ret[-1], end=ret[-1])
+
+    def leave(uc, a, size, _):
+        if ret and a == ret[-1] and QUIET[0]:
+            ret.pop()
+            QUIET[0] -= 1
+    t = m.address(2, 0x1222)
+    m.uc.hook_add(UC_HOOK_CODE, enter, begin=t, end=t)
     m.g8(-0x10e, 1)
     m.g8(-0xe1c, 1)
     m.g8(-0x110, 1)
@@ -104,10 +135,68 @@ def password_continue(m, level, teleporter=2):
 TRUE = (">h", 0x0100)      # a Pascal BOOLEAN argument: the byte in the word's high half
 
 
+def sheet_name(m, bits):
+    """A sheet by the address of its bits (port + 2)."""
+    names = {m.g32(-0xd94) + 2: "O", m.g32(-0xd34) + 2: "W", m.g32(-0xd74) + 2: "R", m.g32(-0xd90) + 2: "P",
+             m.g32(-0xd8c) + 2: "PM"}
+    names.update({SHEET + 0x100 + 4 * k + 2: f"E{k}" for k in range(1, 15)})
+    names.update({SHEET + 0x200 + 4 * k + 2: f"EM{k}" for k in range(1, 15)})
+    names.update({SHEET + 0x300 + 4 * k + 2: f"S{k}" for k in range(1, 6)})
+    return names.get(bits, f"?{bits:x}")
+
+
+def draw(m, name, args):
+    """Record a drawing trap while LOGGING (not inside seg2:0x1222): per
+    call the target (O the level offscreen, W the window) and its
+    arguments, rects as top,left,bottom,right. The pen calls are folded
+    into the lines: L<port>/h1,v1,h2,v2/pen w,h/colour (ForeColor's
+    number, or r,g,b)."""
+    if name == "SetPort":
+        CURRENT[0] = args[0]
+        return
+    port = "O" if CURRENT[0] == m.g32(-0xd94) else ("W" if CURRENT[0] == m.g32(-0xd34) else f"?{CURRENT[0]:x}")
+    pen = PEN.setdefault(port, {"at": (0, 0), "size": (1, 1), "color": "33"})
+    if name == "MoveTo":
+        pen["at"] = args
+    elif name == "PenSize":
+        pen["size"] = args
+    elif name == "PenNormal":
+        pen["size"] = (1, 1)
+    elif name == "ForeColor":
+        pen["color"] = str(args[0])
+    elif name == "RGBForeColor":
+        pen["color"] = ",".join(str(v) for v in struct.unpack(">3H", m.uc.mem_read(args[0], 6)))
+    if not LOGGING[0] or QUIET[0]:
+        if name == "LineTo":
+            pen["at"] = args
+        return
+    rect = lambda a: ",".join(str(v) for v in struct.unpack(">4h", m.uc.mem_read(a, 8)))
+    if name == "CopyBits":
+        src, dst, sr, dr, mode, rgn = args
+        DRAWN.append(f"C{sheet_name(m, src)}>{sheet_name(m, dst)}/{rect(sr)}/{rect(dr)}/{mode}")
+    elif name == "CopyMask":
+        src, mask, dst, sr, mr, dr = args
+        DRAWN.append(f"K{sheet_name(m, src)}:{sheet_name(m, mask)}>{sheet_name(m, dst)}/{rect(sr)}/{rect(mr)}/{rect(dr)}")
+    elif name in ("EraseRect", "PaintRect", "FrameRect"):
+        DRAWN.append(f"{name[:-4]}{port}/{rect(args[0])}")
+    elif name == "FillRect":
+        DRAWN.append(f"Fill{port}/{rect(args[0])}/{args[1] - m.a5:#x}")
+    elif name == "LineTo":
+        (h, v), (w, hh) = pen["at"], pen["size"]
+        DRAWN.append(f"L{port}/{h},{v},{args[0]},{args[1]}/{w},{hh}/{pen['color']}")
+        pen["at"] = args
+    elif name == "PenMode":
+        DRAWN.append(f"PenMode{port}/{args[0]}")
+
+
 def step(m, inp):
     """One pass of the main loop seg5:0x6b80 (the tick wait left out):
     input, then the game routines in the original's order."""
     QUEUE[0] = ""
+    DRAWN.clear()
+    # a seg2:0x1222 called from Python (start_level) ends at the caller's
+    # stop address, where its return hook never runs
+    QUIET[0] = 0
     m.call_pascal(5, 0x645a, [])
     if m.g8(-0x596) != 0 or m.g8(-0x85c) == 0:      # paused or not playing
         inp.ticks += 1
@@ -117,8 +206,11 @@ def step(m, inp):
     if m.g16(-0xd26) == 13 and m.g8(-0xd2a):
         m.g16(-0xd26, 15)
     m.call_pascal(2, 0x4cc4, [])
+    LOGGING[0] = True
     m.call_pascal(2, 0x79a4, [(">I", m.a5 - 0xd30)])
+    LOGGING[0] = False
     if m.g8(-0x85c):
+        LOGGING[0] = True
         m.call_pascal(3, 0xd38, [])
         # d6 reaches the witch's dodge test (seg3:0x2af0) unset - a garbage
         # read in the original (BUGS.md); 0 here, as the port takes it
@@ -127,6 +219,7 @@ def step(m, inp):
         m.call_pascal(3, 0xbbe, [(">I", m.a5 - 0xd30)])
         for off in (0xcdc, 0xc28, 0xede, 0x106c):
             m.call_pascal(3, off, [])
+        LOGGING[0] = False
         # the queue as seg3:0x6b8 finds it (it frees the slots it draws)
         QUEUE[0] = queue(m)
         m.call_pascal(3, 0x6b8, [])
@@ -156,13 +249,13 @@ def dump(m, frame, sounds):
                       for i in range(1, 6) if m.g8(-0xb00 + 36 * i))
             + "".join(" " + enemy(m, i) for i in range(1, 8) if m.g8(-0xa5a + 50 * i))
             + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else "")
-            + " Q " + QUEUE[0])
+            + " Q " + QUEUE[0] + " S " + ";".join(DRAWN))
 
 
 def queue(m):
     """The sprite queue (seg3:0x8b0, 15 slots at -0x546 + 34 i): per used
     slot its sheet (by which global holds the pointer: robot right / left,
-    mover, projectile, or enemy slot k) / source / destination."""
+    mover, projectile, or enemy slot k) / source / destination / old rect."""
     sheets = {m.g32(-0xd74): "R", m.g32(-0xd7c): "L", m.g32(-0xd84): "M", m.g32(-0xd90): "P"}
     sheets.update({SHEET + 0x100 + 4 * k: f"E{k}" for k in range(1, 15)})
     out = []
@@ -172,7 +265,7 @@ def queue(m):
             continue
         name = sheets.get(m.g32(b + 0x1a), "?")
         r = lambda o: ",".join(str(v) for v in struct.unpack(">4h", m.read(b + o, 8)))
-        out.append(f"{name}/{r(0x12)}/{r(0xa)}")
+        out.append(f"{name}/{r(0x12)}/{r(0xa)}/{r(2)}")
     return ";".join(out)
 
 

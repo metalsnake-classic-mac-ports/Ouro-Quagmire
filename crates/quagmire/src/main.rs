@@ -132,22 +132,15 @@ fn main() -> Result<()> {
         };
         let mut game = Game::new(scripts, 1);
         start(&mut game);
-        let mut serial = None;
-        let mut level = render::Canvas::new(WIDTH, HEIGHT);
+        let mut screen = render::Screen::default();
         for k in 0..n {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
-            if serial != Some(game.picture_serial) {
-                level = render::picture_of(&game.level, &game.picture, &assets)?;
-                serial = Some(game.picture_serial);
-            }
-            render::stamp(&mut level, &game, &assets);
+            screen.update(&game, &assets)?;
         }
-        if serial.is_none() {
-            level = render::picture_of(&game.level, &game.picture, &assets)?;
+        if n == 0 {
+            screen.update(&game, &assets)?;
         }
-        let mut screen = render::Canvas::new(WIDTH, HEIGHT);
-        render::frame(&mut screen, &level, &game, &assets);
-        return write_bmp(&out, &screen);
+        return write_bmp(&out, &screen.window);
     }
 
     let sdl = sdl3::init()?;
@@ -169,9 +162,8 @@ fn main() -> Result<()> {
     start(&mut game);
 
     let mut speed = speed::Speed::default();
-    let mut picture_serial = None;
-    let mut level_picture = render::Canvas::new(WIDTH, HEIGHT);
-    let mut screen = render::Canvas::new(WIDTH, HEIGHT);
+    let mut title_serial = None;
+    let mut screen = render::Screen::default();
     let mut menu_before = None;
     let mut focus_lost = false;
     let mut next = Instant::now();
@@ -215,13 +207,7 @@ fn main() -> Result<()> {
             };
             let before = game.ticks_per_frame;
             game.frame(&input);
-            // a new level's picture first, then this frame's stamps on it
-            if picture_serial != Some(game.picture_serial) {
-                level_picture = render::picture_of(&game.level, &game.picture, &assets)?;
-                canvas.window_mut().set_title(&format!("Quagmire - Level {} {}", game.level.number, game.level.name))?;
-                picture_serial = Some(game.picture_serial);
-            }
-            render::stamp(&mut level_picture, &game, &assets);
+            screen.update(&game, &assets)?;
             speed.after_frame(&mut game, before, now);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);
@@ -247,14 +233,12 @@ fn main() -> Result<()> {
             next = (next + speed.period(game.ticks_per_frame)).max(now);
         }
 
-        if picture_serial != Some(game.picture_serial) {
-            level_picture = render::picture_of(&game.level, &game.picture, &assets)?;
+        if title_serial != Some(game.picture_serial) {
             canvas.window_mut().set_title(&format!("Quagmire - Level {} {}", game.level.number, game.level.name))?;
-            picture_serial = Some(game.picture_serial);
+            title_serial = Some(game.picture_serial);
         }
-        render::frame(&mut screen, &level_picture, &game, &assets);
         texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
-            for (y, line) in screen.rgb.chunks_exact(WIDTH).enumerate() {
+            for (y, line) in screen.window.rgb.chunks_exact(WIDTH).enumerate() {
                 for (x, p) in line.iter().enumerate() {
                     buf[y * pitch + x * 3..y * pitch + x * 3 + 3].copy_from_slice(p);
                 }

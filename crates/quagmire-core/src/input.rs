@@ -457,6 +457,16 @@ impl Game {
             }
             if self.level.platforms[p as usize].flags[k] != 1 {
                 self.sound(408, 11);
+                // its part of the platform erased, in the offscreen and the
+                // window, with a black line at each end (seg2:0x36fe)
+                use crate::game::{Stamp, Surface};
+                let y = plat.y;
+                for to in [Surface::Offscreen, Surface::Window] {
+                    self.stamps.push(Stamp::Erase { to, rect: Rect::set(x - 6, y, x + 24, y + 8) });
+                    for h in [x - 6, x + 24] {
+                        self.stamps.push(Stamp::Line { to, from: (h, y), end: (h, y + 8), pen: (1, 1), color: 33 });
+                    }
+                }
                 self.level.platforms[p as usize].flags[k] = 1;
             }
             opened = true;

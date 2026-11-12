@@ -36,6 +36,14 @@ class Input:
         return bytes(b)
 
 
+# Called as DRAW(m, name, args) for every drawing trap when set (the frame
+# runner records what is drawn into the level's offscreen).
+DRAW = None
+
+DRAWING = ("CopyMask", "CopyBits", "SetPort", "EraseRect", "PaintRect", "FrameRect", "FillRect", "MoveTo",
+           "LineTo", "PenSize", "PenMode", "PenNormal", "ForeColor", "RGBForeColor")
+
+
 def _sites(name):
     out = []
     for seg in range(1, 6):
@@ -298,6 +306,9 @@ def install(m, inp):
         "WaitNextEvent": ("hIiI", 2, lambda mask, e, sleep, rgn: False),
         "MenuKey": ("h", 4, lambda c: 0),
     }
+    for name in DRAWING:
+        args, result, fn = table[name]
+        table[name] = (args, result, lambda *a, n=name, f=fn: (DRAW(m, n, a) if DRAW else None, f(*a))[1])
     for name, (args, result, fn) in table.items():
         for seg, off in _sites(name):
             _stub(m, seg, off, lambda mm, a=args, r=result, f=fn: pascal(mm, a, r, f))

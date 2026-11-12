@@ -152,9 +152,21 @@ impl Game {
                 p.p_rect = Rect::set(q.left + 2, q.top + 1, q.right - 1, q.bottom - 1);
             }
             1004 => {
-                // gone; its last picture is erased unless over the status bar
+                // gone; its last picture is erased from the window through
+                // its mask unless it meets the status bar (seg3:0x12a0)
                 p.throwing = false;
                 self.scratch = Rect::set(0, 302, 512, 334);
+                let (old, src) = (p.p_old, p.p_source);
+                if !crate::input::sect(self.scratch, old) {
+                    self.stamps.push(crate::game::Stamp::Mask {
+                        from: crate::game::Source::Offscreen,
+                        mask: crate::game::Source::SmallMask,
+                        to: crate::game::Surface::Window,
+                        src: old,
+                        mask_rect: src,
+                        dst: old,
+                    });
+                }
             }
             _ => {}
         }
@@ -190,7 +202,7 @@ impl Game {
         if self.robot.throwing {
             // seg3:0x8b0: its picture into the sprite queue
             let r = &self.robot;
-            self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Projectile, source: r.p_source, dest: r.p_rect });
+            self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Projectile, source: r.p_source, dest: r.p_rect, old: r.p_old });
             let p = &mut self.robot;
             p.p_old = p.p_rect;
             p.p_time += 1;

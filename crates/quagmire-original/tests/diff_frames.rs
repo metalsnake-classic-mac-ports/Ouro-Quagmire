@@ -114,6 +114,35 @@ fn recorded_robot(line: &str) -> (String, Vec<(i16, i16)>) {
     (robot, sounds)
 }
 
+/// The frame's stamps as the frame runner records the drawing calls.
+fn stamps(game: &Game) -> Vec<String> {
+    use quagmire_core::game::{Source, Stamp, Surface};
+    let rr = |x: quagmire_core::rect::Rect| format!("{},{},{},{}", x.top, x.left, x.bottom, x.right);
+    let to = |s: Surface| if s == Surface::Offscreen { "O" } else { "W" };
+    let from = |s: Source| match s {
+        Source::Offscreen => "O".to_string(),
+        Source::Window => "W".to_string(),
+        Source::Small => "P".to_string(),
+        Source::SmallMask => "PM".to_string(),
+        Source::Enemy(k) => format!("E{k}"),
+        Source::EnemyMask(k) => format!("EM{k}"),
+    };
+    game.stamps
+        .iter()
+        .filter_map(|s| match *s {
+            Stamp::Copy { from: f, to: t, src, dst } => Some(format!("C{}>{}/{}/{}/0", from(f), to(t), rr(src), rr(dst))),
+            Stamp::Mask { from: f, mask, to: t, src, mask_rect, dst } => {
+                Some(format!("K{}:{}>{}/{}/{}/{}", from(f), from(mask), to(t), rr(src), rr(mask_rect), rr(dst)))
+            }
+            Stamp::Erase { to: t, rect } => Some(format!("Erase{}/{}", to(t), rr(rect))),
+            Stamp::Line { to: t, from: (h1, v1), end: (h2, v2), pen: (w, h), color } => {
+                Some(format!("L{}/{h1},{v1},{h2},{v2}/{w},{h}/{color}", to(t)))
+            }
+            Stamp::Level => None,
+        })
+        .collect()
+}
+
 /// Run a scenario; `allowed`: unported parts it may touch. Returns the
 /// frames compared.
 fn run(name: &str, allowed: &[&str]) -> Option<usize> {
@@ -163,7 +192,9 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
     }
     let mut frames = 0;
     for (f, raw) in text.lines().skip(1).take(limit).enumerate() {
-        // the sprite queue: " Q sheet/source/dest;..." at the end
+        // the drawing: " S op;..." at the end, before it the sprite queue:
+        // " Q sheet/source/dest;..."
+        let (raw, drawn) = raw.split_once(" S ").map(|(a, b)| (a, b)).unwrap_or((raw.trim_end_matches(" S"), ""));
         let (line, queue) = raw.split_once(" Q ").unwrap_or((raw, ""));
         if let Some(s) = script.get(&f) {
             apply(s, &mut input, &mut game);
@@ -249,11 +280,15 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
                         Sheet::Projectile => "P".to_string(),
                         Sheet::Enemy(k) => format!("E{k}"),
                     };
-                    format!("{sheet}/{}/{}", rr(s.source), rr(s.dest))
+                    format!("{sheet}/{}/{}/{}", rr(s.source), rr(s.dest), rr(s.old))
                 })
                 .collect();
             let theirs: Vec<String> = queue.trim().split(';').filter(|q| !q.is_empty()).map(String::from).collect();
             assert_eq!(mine, theirs, "{name} frame {f}: sprite queue");
+        }
+        if !others {
+            let theirs: Vec<String> = drawn.trim().split(';').filter(|q| !q.is_empty()).map(String::from).collect();
+            assert_eq!(stamps(&game), theirs, "{name} frame {f}: drawing");
         }
         let mut mine: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
         let sounds: Vec<(i16, i16)> = if allowed.contains(&"enemies") && others {

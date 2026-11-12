@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, anyhow};
 use quagmire_core::draw::{Blit, ENEMY_SHEETS};
-use quagmire_core::game::{Game, Sheet, Sprite, Stamp};
+use quagmire_core::game::{Game, Sheet, Source, Sprite, Stamp, Surface};
 use quagmire_core::level::Level;
 use quagmire_core::rect::Rect;
 use quagmire_data::pack::{Image, decode_png};
@@ -100,6 +100,50 @@ impl Canvas {
         }
     }
 
+    pub fn get(&self, x: i16, y: i16) -> Option<[u8; 3]> {
+        (x >= 0 && y >= 0 && (x as usize) < self.width && (y as usize) < self.height).then(|| self.rgb[y as usize * self.width + x as usize])
+    }
+
+    /// Pixels (row by row, `dst`'s size) into `dst` where `keep(x, y)`
+    /// (offsets in the rect) and the pixel exists.
+    pub fn put(&mut self, dst: Rect, pixels: &[Option<[u8; 3]>], keep: impl Fn(i32, i32) -> bool) {
+        let w = (dst.right - dst.left).max(0) as usize;
+        for (k, p) in pixels.iter().enumerate() {
+            let Some(p) = p else { continue };
+            let (x, y) = ((k % w.max(1)) as i32, (k / w.max(1)) as i32);
+            let (dx, dy) = (dst.left as i32 + x, dst.top as i32 + y);
+            if w == 0 || dy >= dst.bottom as i32 || dx < 0 || dy < 0 || dx as usize >= self.width || dy as usize >= self.height || !keep(x, y) {
+                continue;
+            }
+            self.rgb[dy as usize * self.width + dx as usize] = *p;
+        }
+    }
+
+    /// QuickDraw's `LineTo` with a pen of (w, h): the pen's rect at every
+    /// point of the line.
+    pub fn line(&mut self, from: (i16, i16), to: (i16, i16), pen: (i16, i16), c: [u8; 3]) {
+        let (mut x, mut y) = (from.0 as i32, from.1 as i32);
+        let (x1, y1) = (to.0 as i32, to.1 as i32);
+        let (dx, dy) = ((x1 - x).abs(), -(y1 - y).abs());
+        let (sx, sy) = (if x < x1 { 1 } else { -1 }, if y < y1 { 1 } else { -1 });
+        let mut err = dx + dy;
+        loop {
+            self.fill(Rect::set(x as i16, y as i16, x as i16 + pen.0, y as i16 + pen.1), c);
+            if x == x1 && y == y1 {
+                break;
+            }
+            let e2 = 2 * err;
+            if e2 >= dy {
+                err += dy;
+                x += sx;
+            }
+            if e2 <= dx {
+                err += dx;
+                y += sy;
+            }
+        }
+    }
+
     /// A rect filled with one colour, clipped.
     pub fn fill(&mut self, r: Rect, c: [u8; 3]) {
         for y in r.top.max(0)..r.bottom.min(self.height as i16) {
@@ -173,32 +217,207 @@ pub fn picture_of(level: &Level, parts: &[Blit], assets: &Assets) -> Result<Canv
     Ok(c)
 }
 
-/// Apply a frame's stamps to the level picture.
-pub fn stamp(level: &mut Canvas, game: &Game, assets: &Assets) {
-    for s in &game.stamps {
-        match *s {
-            Stamp::Erase(r) => {
-                let Some(p) = assets.patterns.get(&game.level.world.pattern) else { continue };
-                for y in r.top.max(0)..r.bottom.min(level.height as i16) {
-                    for x in r.left.max(0)..r.right.min(level.width as i16) {
+/// The original's two pictures: the level's offscreen (`-0xd94`) and the
+/// window (`-0xd34`). The game routines draw into either ([`Stamp`]); the
+/// sprite pass (seg3:0x6b8) restores the sprites' places in the window from
+/// the offscreen and draws them there, so what is drawn only into the
+/// window stays until a sprite passes or the game restores it.
+pub struct Screen {
+    pub offscreen: Canvas,
+    pub window: Canvas,
+    serial: Option<u32>,
+}
+
+impl Default for Screen {
+    fn default() -> Screen {
+        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None }
+    }
+}
+
+impl Screen {
+    /// After a frame of the core: its stamps, then the sprite pass and the
+    /// status bar.
+    pub fn update(&mut self, game: &Game, assets: &Assets) -> Result<()> {
+        // a level entered outside a frame (New Game): no `Stamp::Level` then
+        let entered = self.serial != Some(game.picture_serial);
+        if entered && !game.stamps.contains(&Stamp::Level) {
+            self.enter(game, assets)?;
+        }
+        for st in &game.stamps {
+            self.stamp(st, game, assets)?;
+        }
+        self.serial = Some(game.picture_serial);
+        self.sprite_pass(game, assets);
+        status_bar(&mut self.window, game, assets);
+        Ok(())
+    }
+
+    fn enter(&mut self, game: &Game, assets: &Assets) -> Result<()> {
+        self.offscreen = picture_of(&game.level, &game.picture, assets)?;
+        self.window = self.offscreen.clone();
+        Ok(())
+    }
+
+    fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets) -> Result<()> {
+        match *st {
+            Stamp::Level => self.enter(game, assets)?,
+            Stamp::Erase { to, rect } => {
+                let Some(p) = assets.patterns.get(&game.level.world.pattern) else { return Ok(()) };
+                let c = self.surface(to);
+                for y in rect.top.max(0)..rect.bottom.min(c.height as i16) {
+                    for x in rect.left.max(0)..rect.right.min(c.width as i16) {
                         let (x, y) = (x as usize, y as usize);
                         let o = ((y % p.height) * p.width + x % p.width) * 4;
-                        level.rgb[y * level.width + x] = [p.rgba[o], p.rgba[o + 1], p.rgba[o + 2]];
+                        c.rgb[y * c.width + x] = [p.rgba[o], p.rgba[o + 1], p.rgba[o + 2]];
                     }
+                }
+            }
+            Stamp::Copy { from, to, src, dst } => {
+                let pixels = self.read(from, src, assets);
+                self.surface(to).put(dst, &pixels, |_, _| true);
+            }
+            Stamp::Mask { from, mask, to, src, mask_rect, dst } => {
+                let pixels = self.read(from, src, assets);
+                let m = mask_image(mask, assets);
+                self.surface(to).put(dst, &pixels, |x, y| {
+                    let (mx, my) = (mask_rect.left as i32 + x, mask_rect.top as i32 + y);
+                    m.is_some_and(|m| mx >= 0 && my >= 0 && (mx as usize) < m.width && (my as usize) < m.height && m.rgba[(my as usize * m.width + mx as usize) * 4 + 3] != 0)
+                });
+            }
+            Stamp::Line { to, from, end, pen, color } => self.surface(to).line(from, end, pen, quickdraw_color(color)),
+        }
+        Ok(())
+    }
+
+    fn surface(&mut self, s: Surface) -> &mut Canvas {
+        match s {
+            Surface::Offscreen => &mut self.offscreen,
+            Surface::Window => &mut self.window,
+        }
+    }
+
+    /// The pixels of `r` in a source (None outside it).
+    fn read(&self, from: Source, r: Rect, assets: &Assets) -> Vec<Option<[u8; 3]>> {
+        let mut out = Vec::new();
+        for y in r.top..r.bottom {
+            for x in r.left..r.right {
+                out.push(match from {
+                    Source::Offscreen => self.offscreen.get(x, y),
+                    Source::Window => self.window.get(x, y),
+                    // a mask read as a picture: black where set, else white
+                    Source::SmallMask | Source::EnemyMask(_) => mask_image(from, assets)
+                        .and_then(|m| pixel(m, x, y))
+                        .map(|p| if p[3] != 0 { [0, 0, 0] } else { [255, 255, 255] }),
+                    Source::Small | Source::Enemy(_) => mask_image(from, assets).and_then(|m| pixel(m, x, y)).map(|p| [p[0], p[1], p[2]]),
+                });
+            }
+        }
+        out
+    }
+
+    /// seg3:0x6b8: every queued sprite's old and new place, merged with
+    /// every other such place it meets (again and again), cut at the
+    /// status bar band; there the offscreen is copied, the group's sprites
+    /// drawn over it in queue order, and the result shown in the window.
+    fn sprite_pass(&mut self, game: &Game, assets: &Assets) {
+        let q = &game.sprites;
+        let union = |a: Rect, b: Rect| -> Rect {
+            match (empty(a), empty(b)) {
+                (true, true) => Rect::default(),
+                (true, false) => b,
+                (false, true) => a,
+                _ => Rect::new(a.top.min(b.top), a.left.min(b.left), a.bottom.max(b.bottom), a.right.max(b.right)),
+            }
+        };
+        let places: Vec<Rect> = q.iter().map(|s| union(s.old, s.dest)).collect();
+        let mut used = vec![true; q.len()];
+        for i in 0..q.len() {
+            if !used[i] {
+                continue;
+            }
+            let mut group = vec![false; q.len()];
+            let mut r = places[i];
+            loop {
+                let mut grew = false;
+                for j in 0..q.len() {
+                    if used[j] && meets(r, places[j]) {
+                        used[j] = false;
+                        group[j] = true;
+                        r = union(r, places[j]);
+                        grew = true;
+                    }
+                }
+                if !grew {
+                    break;
+                }
+            }
+            group[i] = true;
+            let band = Rect::new(BAR_TOP as i16, 0, BAR_BOTTOM as i16, WIDTH as i16);
+            if meets(r, band) {
+                if r.top < BAR_TOP as i16 {
+                    r.bottom = BAR_TOP as i16;
+                } else if r.bottom > BAR_TOP as i16 {
+                    r.top = BAR_BOTTOM as i16;
+                } else {
+                    continue;
+                }
+            }
+            if empty(r) {
+                continue;
+            }
+            let mut buffer = self.offscreen.clone();
+            for (j, s) in q.iter().enumerate().skip(i) {
+                if group[j] {
+                    draw_sprite(&mut buffer, s, game.level.world.set, assets);
+                }
+            }
+            for y in r.top.max(0)..r.bottom.min(HEIGHT as i16) {
+                for x in r.left.max(0)..r.right.min(WIDTH as i16) {
+                    let o = y as usize * WIDTH + x as usize;
+                    self.window.rgb[o] = buffer.rgb[o];
                 }
             }
         }
     }
 }
 
-/// One frame on screen: the level picture, the sprite queue in its order
-/// (never into the status bar band, seg3:0x6b8), the status bar.
-pub fn frame(out: &mut Canvas, level: &Canvas, game: &Game, assets: &Assets) {
-    out.rgb.copy_from_slice(&level.rgb);
-    for s in &game.sprites {
-        draw_sprite(out, s, game.level.world.set, assets);
+fn empty(r: Rect) -> bool {
+    r.top >= r.bottom || r.left >= r.right
+}
+
+/// QuickDraw `SectRect` as a test.
+fn meets(a: Rect, b: Rect) -> bool {
+    a.top.max(b.top) < a.bottom.min(b.bottom) && a.left.max(b.left) < a.right.min(b.right)
+}
+
+/// The sheet behind a source that is a sheet or a mask (the mask is the
+/// sheet's alpha).
+fn mask_image(s: Source, assets: &Assets) -> Option<&Image> {
+    match s {
+        Source::Small | Source::SmallMask => assets.sheets.get(&PROJECTILE),
+        Source::Enemy(k) | Source::EnemyMask(k) => ENEMY_SHEETS.get(k as usize).and_then(|id| assets.sheets.get(id)),
+        _ => None,
     }
-    status_bar(out, game, assets);
+}
+
+fn pixel(img: &Image, x: i16, y: i16) -> Option<[u8; 4]> {
+    if x < 0 || y < 0 || x as usize >= img.width || y as usize >= img.height {
+        return None;
+    }
+    let o = (y as usize * img.width + x as usize) * 4;
+    Some([img.rgba[o], img.rgba[o + 1], img.rgba[o + 2], img.rgba[o + 3]])
+}
+
+/// The old QuickDraw colours (`ForeColor`) on the 8-bit screen.
+fn quickdraw_color(c: i32) -> [u8; 3] {
+    match c {
+        30 => [255, 255, 255],
+        69 => [255, 255, 0],
+        205 => [221, 0, 0],
+        341 => GREEN,
+        409 => [0, 0, 204],
+        _ => BLACK,
+    }
 }
 
 /// `greenColor` on the 8-bit screen (seen: the energy bar)

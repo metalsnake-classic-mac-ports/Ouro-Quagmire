@@ -42,14 +42,51 @@ pub struct Sprite {
     pub sheet: Sheet,
     pub source: Rect,
     pub dest: Rect,
+    /// Where it was drawn last frame (the slot's +2): seg3:0x6b8 restores
+    /// this and the destination from the offscreen
+    pub old: Rect,
 }
 
-/// A change the original makes to the level's offscreen picture (`-0xd94`)
-/// for good: the frontend applies them, in order, to its level picture.
+/// Where the original draws: the level's offscreen (`-0xd94`, the picture
+/// the sprites are drawn over) or the window (`-0xd34`; what is drawn only
+/// there stays until something is drawn over it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    Offscreen,
+    Window,
+}
+
+/// What a copy reads from: a surface, or a sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Offscreen,
+    Window,
+    /// PICT 132 (`-0xd90`): the projectile, domes, the dome lights, cards
+    Small,
+    /// PICT 131 (`-0xd8c`): its mask
+    SmallMask,
+    /// An enemy kind's sheet (`-0x628 + 4 k`) and mask (`-0x5f0 + 4 k`)
+    Enemy(i16),
+    EnemyMask(i16),
+}
+
+/// A drawing call of the game routines (not the sprite pass, the status
+/// bar or a level's own drawing), in the original's order: the frontend
+/// carries them out on its offscreen and window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stamp {
+    /// `CopyBits`, srcCopy
+    Copy { from: Source, to: Surface, src: Rect, dst: Rect },
+    /// `CopyMask`
+    Mask { from: Source, mask: Source, to: Surface, src: Rect, mask_rect: Rect, dst: Rect },
     /// `EraseRect`: the level's background pattern (tiled from (0, 0))
-    Erase(Rect),
+    Erase { to: Surface, rect: Rect },
+    /// `MoveTo` + `LineTo` with a pen of (width, height) in a QuickDraw
+    /// colour (`ForeColor` number: 33 black, 69 yellow, ...)
+    Line { to: Surface, from: (i16, i16), end: (i16, i16), pen: (i16, i16), color: i32 },
+    /// A level was entered (seg2:0x1222): its picture replaces both
+    /// surfaces before the stamps after this one
+    Level,
 }
 
 /// What the Mac reports in a frame.
@@ -376,6 +413,7 @@ impl Game {
         self.build(dest);
         self.picture = crate::draw::still_parts(&mut self.level);
         self.picture_serial = self.picture_serial.wrapping_add(1);
+        self.stamps.push(Stamp::Level);
         self.level.prepare_movers();
         self.place(arrive, arrive_platform);
         self.arrival = arrive;
@@ -439,7 +477,7 @@ impl Game {
             for k in 1..=5 {
                 let m = self.level.movers[k];
                 if m.active {
-                    self.sprites.push(Sprite { sheet: Sheet::Mover, source: m.source, dest: m.rect2 });
+                    self.sprites.push(Sprite { sheet: Sheet::Mover, source: m.source, dest: m.rect2, old: m.rect });
                     self.level.movers[k].rect = m.rect2;
                 }
             }
@@ -500,6 +538,10 @@ impl Game {
             // waits until the sound channels are quiet, plays 416, fades,
             // shows the title: the frontend's part
             self.sound(416, 13);
+            // seg1:0x552e: the window copied into the offscreen (before the
+            // fade and the title)
+            let all = Rect::new(0, 0, 364, 512);
+            self.stamps.push(Stamp::Copy { from: Source::Window, to: Surface::Offscreen, src: all, dst: all });
             self.playing = false;
             self.robot.state = 0;
             self.game_over = true;
@@ -581,7 +623,9 @@ impl Game {
         }
     }
 
-    /// seg3:0x96c(sub): the arrival dome's lights while the robot appears.
+    /// seg3:0x96c(sub): the arrival dome's lights while the robot appears:
+    /// per used teleporter a scan line and two blinking lights into the
+    /// window, at 43 the dome stamped again (window and offscreen).
     pub(crate) fn dome_lights(&mut self, sub: i16) {
         let mut d7 = sub;
         for i in 1..=3 {
@@ -595,8 +639,36 @@ impl Game {
             if d7 == 43 {
                 self.level.teleporters[i].used = false;
             }
-            // the rest draws the lights; d7 is left as (d7 mod 11) mod 3
-            d7 = (d7 % 11) % 3;
+            let t = self.level.teleporters[i].rect;
+            d7 %= 11;
+            let src = Rect::set(0, d7 + 33, 25, d7 + 34);
+            let dst = Rect::set(t.left + 1, t.top + 16, t.left + 26, t.top + 17);
+            self.stamps.push(Stamp::Copy { from: Source::Small, to: Surface::Window, src, dst });
+            d7 %= 3;
+            let light = Rect::set([34, 30, 26][d7 as usize], 40, [37, 33, 29][d7 as usize], 45);
+            for dx in [0, 12] {
+                let dst = Rect::set(t.left + 6 + dx, t.top + 8, t.left + 9 + dx, t.top + 13);
+                self.mask_small(Surface::Window, light, dst);
+            }
+            if !self.level.teleporters[i].used {
+                let dome = Rect::set(0, 46, 27, 64);
+                self.mask_small(Surface::Window, dome, t);
+                self.mask_small(Surface::Offscreen, dome, t);
+            }
+        }
+    }
+
+    /// CopyMask from PICT 132 through its mask, the same rect for both.
+    pub(crate) fn mask_small(&mut self, to: Surface, src: Rect, dst: Rect) {
+        self.stamps.push(Stamp::Mask { from: Source::Small, mask: Source::SmallMask, to, src, mask_rect: src, dst });
+    }
+
+    /// seg1:0x6efe(i, src, dst): enemy i's picture stamped into the window
+    /// and the offscreen through its mask.
+    pub(crate) fn stamp_enemy(&mut self, i: usize, src: Rect, dst: Rect) {
+        let k = self.level.enemies[i].kind;
+        for to in [Surface::Window, Surface::Offscreen] {
+            self.stamps.push(Stamp::Mask { from: Source::Enemy(k), mask: Source::EnemyMask(k), to, src, mask_rect: src, dst });
         }
     }
 
@@ -658,7 +730,7 @@ impl Game {
             r.source.right = r.source.left + w;
         }
         let sheet = if r.facing_right { Sheet::RobotRight } else { Sheet::RobotLeft };
-        let sprite = Sprite { sheet, source: r.source, dest: r.rect };
+        let sprite = Sprite { sheet, source: r.source, dest: r.rect, old: r.old_rect };
         r.old_rect = r.rect;
         self.sprites.push(sprite);
     }

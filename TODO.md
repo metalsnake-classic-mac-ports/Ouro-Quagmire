@@ -24,8 +24,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       0xd38, 0x40ba, 0xbbe, 0xcdc, 0xc28, 0xede, 0x106c, 0x6b8; seg5:0x5e7a)
 - [ ] Level fields still open: platform +8..+12 and types other than 0/1; wall type;
       moving platform speed (+0x22); teleporter field b; the `-0x8a2` objects
-- [ ] Draw the moving parts too (teleporters, enemies, moving platforms, robot):
-      record the per-frame drawing like `emu_draw.py` and compare with screenshots
 - [ ] When the level is built again (death, password) and what `-0x856` means
       then (items are not placed when level = `-0x856`)
 - [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
@@ -51,11 +49,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       above and below it (the 17 aim bands use 480 / 17); in a window just the
       size of the picture the lowest aims need the pointer below the picture -
       map the window's height to the screen's? (to try in play)
-- [ ] Frontend: what the enemies stamp into the picture for good (seg1:0x6efe:
-      the barrier's posts and lights) and draw with lines (its beam), from the
-      core's state; the piston's rod pieces stamped into / erased from the
-      offscreen; the bomb launcher and its fuse; the slicer's base, the red
-      robot's picture while its shot flies, the crawlers' holes
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -
       not reached by a scenario yet
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its

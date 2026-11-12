@@ -26,7 +26,7 @@ impl Game {
                 // (UnionRect into `-0xd1e`)
                 let a = self.robot.old_rect;
                 let b = self.level.items[v].rect;
-                self.stamps.push(crate::game::Stamp::Erase(b));
+                self.stamps.push(crate::game::Stamp::Erase { to: crate::game::Surface::Offscreen, rect: b });
                 self.robot.old_rect = Rect::new(a.top.min(b.top), a.left.min(b.left), a.bottom.max(b.bottom), a.right.max(b.right));
                 let kind = self.level.items[v].kind;
                 self.item_effect(kind);
@@ -123,6 +123,9 @@ impl Game {
                 // the place it was is redrawn (UnionRect into the scratch rect)
                 let (a, b) = (self.robot.old_rect, self.robot.rect);
                 self.scratch = Rect::new(a.top.min(b.top), a.left.min(b.left), a.bottom.max(b.bottom), a.right.max(b.right));
+                // and redrawn in the window from the offscreen (seg2:0x5898)
+                let r = self.scratch;
+                self.stamps.push(crate::game::Stamp::Copy { from: crate::game::Source::Offscreen, to: crate::game::Surface::Window, src: r, dst: r });
                 self.life_lost();
                 // seg2:0x310: the menu bar (drawing)
             }

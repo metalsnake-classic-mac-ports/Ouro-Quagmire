@@ -6,6 +6,7 @@
 //! +6 / +10 / +12 parameters, +8 sub-state, +14 rect, +22 last frame's
 //! rect, +30 source rect in the kind's sheet, +38 a second rect.
 
+use crate::game::{Source, Stamp, Surface};
 use crate::game::Game;
 use crate::input::sect;
 use crate::rect::Rect;
@@ -314,9 +315,22 @@ impl Game {
                     e.rect.top += 2;
                     e.rect.bottom += 2;
                 }
-                // the posts are stamped (seg1:0x6efe): the right one at
-                // +6, the left one where the rect is (drawing)
+                // the posts are stamped (seg3:0x2980 ff.): the left one
+                // where the rect is, the right one +6 further; a +10 other
+                // than 1..3 would stamp stale rects (never in a level)
                 let r = e.rect;
+                let posts = match e.p10 {
+                    1 => Some((Rect::set(47, 0, 58, 44), Rect::set(13, 0, 24, 44))),
+                    2 => Some((Rect::set(36, 2, 47, 46), Rect::set(24, 2, 35, 46))),
+                    3 => Some((Rect::set(58, 0, 69, 46), Rect::set(2, 0, 13, 46))),
+                    _ => None,
+                };
+                let p6 = e.p6;
+                if let Some((left, right)) = posts {
+                    self.stamp_enemy(i, left, r);
+                    self.stamp_enemy(i, right, Rect::set(r.left + p6, r.top, r.right + p6, r.bottom));
+                }
+                let e = &mut self.level.enemies[i];
                 e.zone = Rect::set(r.left + e.p6 + 2, r.top, r.left + e.p6 + 4, r.bottom);
                 e.rect = Rect::set(r.left + 7, r.top, r.left + 9, r.bottom);
                 self.scratch = e.rect;
@@ -341,18 +355,25 @@ impl Game {
                 if e.p10 == 3 {
                     self.level.enemies[i].flag = (self.rng.rand(2) == 1) as u8;
                 }
-                // the lights go on (drawing): the right post's rect follows
+                // the lights go on (seg3:0x2506): stamped where the rect
+                // is for a moment moved to; the right post's rect follows
                 let e = &mut self.level.enemies[i];
                 let (t, b) = lit(e);
                 e.zone.top = t;
                 e.zone.bottom = b;
                 e.sub = if e.flag == 1 { 1001 } else { 1007 };
+                let (r, z) = (Rect::set(e.rect.left, t, e.rect.right, b), e.zone);
+                self.stamp_enemy(i, Rect::set(0, 0, 2, 9), r);
+                self.stamp_enemy(i, Rect::set(0, 10, 2, 19), z);
                 self.scratch = Rect::set(0, 0, 2, 9);
             }
             1020 => {
                 self.sound(406, 4);
                 let e = self.level.enemies[i];
                 let (l, t, p6) = (e.rect.left, e.rect.top, e.p6);
+                // the beam: a yellow line, 3 px pen, into the window
+                let y = if e.flag != 0 { t + 5 } else { t + 39 };
+                self.stamps.push(Stamp::Line { to: Surface::Window, from: (l + 2, y), end: (l + p6 - 9, y), pen: (3, 3), color: 69 });
                 let beam = if e.flag != 0 {
                     Rect::set(l + 2, t + 4, l + p6 - 9, t + 6)
                 } else {
@@ -379,14 +400,19 @@ impl Game {
                 self.level.enemies[i].sub = 1021;
             }
             1022 => {
-                // the beam erased, the lights off (drawing)
+                // the beam erased in the window from the offscreen, the
+                // lights off (seg3:0x27e2)
                 let e = self.level.enemies[i];
                 let l = e.rect.left;
-                let _beam = if e.flag != 0 {
+                let beam = if e.flag != 0 {
                     Rect::set(l + 2, e.rect.top + 5, l + e.p6, e.rect.top + 8)
                 } else {
                     Rect::set(l + 2, e.rect.top + 39, l + e.p6, e.rect.top + 42)
                 };
+                self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: beam, dst: beam });
+                let (t, b) = lit(&e);
+                self.stamp_enemy(i, Rect::set(0, 20, 2, 29), Rect::set(e.rect.left, t, e.rect.right, b));
+                self.stamp_enemy(i, Rect::set(0, 30, 2, 39), e.zone);
                 self.scratch = Rect::set(0, 20, 2, 29);
                 self.level.enemies[i].sub = 2;
             }
@@ -421,8 +447,14 @@ impl Game {
                 self.level.enemies[i].p12 += 1;
             }
             10 => {
-                // a piece of the rod stamped into the offscreen (drawing)
+                // a piece of the rod stamped into the offscreen only
+                // (seg1:0x6d48): the window shows it when the sprite pass
+                // redraws there
                 self.scratch = Rect::set(0, 0, 11, 3);
+                let (r, k) = (self.level.enemies[i].rect, self.level.enemies[i].kind);
+                let src = Rect::set(0, 0, 11, 3);
+                let dst = Rect::set(r.left + 3, r.top, r.right - 3, r.top + 3);
+                self.stamps.push(Stamp::Mask { from: Source::Enemy(k), mask: Source::EnemyMask(k), to: Surface::Offscreen, src, mask_rect: src, dst });
                 let e = &mut self.level.enemies[i];
                 e.rect.top += 3;
                 e.rect.bottom += 3;
@@ -433,9 +465,10 @@ impl Game {
             }
             15..=19 => self.level.enemies[i].sub += 1,
             20 => {
-                // the rod's lowest piece erased in the offscreen (drawing)
+                // the rod's lowest piece erased in the offscreen (seg1:0x6e00)
                 let e = &mut self.level.enemies[i];
                 self.scratch = Rect::set(e.rect.left + 3, e.rect.top - 3, e.rect.right - 3, e.rect.top);
+                self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect: self.scratch });
                 e.zone.left -= 1;
                 e.rect.top -= 3;
                 e.rect.bottom -= 3;
@@ -456,18 +489,21 @@ impl Game {
     fn bomb(&mut self, i: usize) {
         match self.level.enemies[i].sub {
             1 => {
-                // the launcher and its fuse pieces are stamped (drawing);
-                // the scratch rect is left at the last piece
+                // the launcher and its fuse pieces are stamped (seg1:0x693c):
+                // +6 pieces to the right, +10 to the left; the scratch rect
+                // is left at the last piece
                 let e = self.level.enemies[i];
                 let z = e.zone;
                 let mut last = Rect::set(0, 0, 24, 32);
-                if e.p6 >= 1 {
-                    let k = e.p6;
+                self.stamp_enemy(i, last, z);
+                let fuse = Rect::set(24, 0, 31, 7);
+                for k in 1..=e.p6 {
                     last = Rect::set(z.right + 7 * k, z.bottom - 7, z.right + 7 + 7 * k, z.bottom);
+                    self.stamp_enemy(i, fuse, last);
                 }
-                if e.p10 >= 1 {
-                    let k = e.p10;
+                for k in 1..=e.p10 {
                     last = Rect::set(z.left - 7 - 7 * k, z.bottom - 7, z.left - 7 * k, z.bottom);
+                    self.stamp_enemy(i, fuse, last);
                 }
                 self.scratch = last;
                 self.level.enemies[i].sub = 2;
@@ -510,7 +546,11 @@ impl Game {
             500 => {
                 self.sound(423, 2);
                 self.robot.score += 900;
-                // the bomb erased (drawing), a fuse piece burnt
+                // the bomb erased in the window (seg1:0x687e), a fuse
+                // piece burnt: erased in both (seg1:0x6812) while a side
+                // has pieces left
+                let r = self.level.enemies[i].rect;
+                self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: r, dst: r });
                 let e = &mut self.level.enemies[i];
                 let z = e.zone;
                 let piece = if e.p6 > e.p10 {
@@ -524,6 +564,10 @@ impl Game {
                 };
                 self.scratch = piece;
                 e.sub = 2;
+                if e.p6 >= 0 || e.p10 >= 0 {
+                    self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect: piece });
+                    self.stamps.push(Stamp::Erase { to: Surface::Window, rect: piece });
+                }
             }
             _ => {}
         }
@@ -726,7 +770,9 @@ impl Game {
             20 | 30 => {
                 let left = self.level.enemies[i].sub == 20;
                 self.sound(421, 14);
-                // its picture stamped where it stands (seg1:0x6efe, drawing)
+                // its picture stamped where it stands (seg1:0x6582)
+                let e = self.level.enemies[i];
+                self.stamp_enemy(i, e.source, e.rect);
                 let e = &mut self.level.enemies[i];
                 e.zone = e.rect;
                 if left {
@@ -745,9 +791,11 @@ impl Game {
                 let e = &mut self.level.enemies[i];
                 if e.rect.right < 0 {
                     // back where it fired; that place erased in the offscreen
+                    // (seg1:0x6646)
                     e.rect = e.zone;
                     e.source = Rect::set(57, 0, 75, 32);
                     e.sub = 2;
+                    self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect: e.rect });
                 }
             }
             31 => {
@@ -755,9 +803,11 @@ impl Game {
                 self.enemy_anim(i, 31, [76, 6, 92, 11], [5, v, 5, v]);
                 let e = &mut self.level.enemies[i];
                 if e.rect.left > 512 {
+                    // seg1:0x6744
                     e.rect = e.zone;
                     e.source = Rect::set(57, 0, 75, 32);
                     e.sub = 6;
+                    self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect: e.rect });
                 }
             }
             s => self.enemy_anim(i, s + 1, STUNNED, [0; 4]),
@@ -957,8 +1007,10 @@ impl Game {
             e.rect = Rect::default();
             e.old_rect = e.rect;
             e.sub = 10;
+            let z = e.zone;
+            self.stamp_enemy(i, h, z);
         }
-        if e.sub == 10 && self.rng.rand(50) == 5 {
+        if self.level.enemies[i].sub == 10 && self.rng.rand(50) == 5 {
             let right = self.rng.rand(2) == 1;
             let e = &mut self.level.enemies[i];
             e.flag = right as u8;
@@ -1042,7 +1094,9 @@ impl Game {
                 self.sound(400, 29);
                 self.robot.score += 1000;
             }
-            // its picture erased (drawing)
+            // its picture erased in the window (seg1:0x5de4)
+            let r = self.level.enemies[i].rect;
+            self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: r, dst: r });
             let e = &mut self.level.enemies[i];
             e.sub = 1;
             e.p12 = 2;
@@ -1050,8 +1104,10 @@ impl Game {
         }
         match self.level.enemies[i].p12 {
             1 => {
-                // the base stamped (drawing)
+                // the base stamped (seg1:0x5e10)
                 self.scratch = Rect::set(0, 0, 42, 12);
+                let z = self.level.enemies[i].zone;
+                self.stamp_enemy(i, self.scratch, z);
                 let e = &mut self.level.enemies[i];
                 e.p12 = 2;
                 e.rect = e.zone;
@@ -1332,7 +1388,9 @@ impl Game {
             }
             501..=508 => self.level.enemies[i].sub += 1,
             509 => {
-                // erased (drawing)
+                // erased from the window (seg3:0x39d6)
+                let r = self.level.enemies[i].rect;
+                self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: r, dst: r });
                 self.level.enemies[i].active = false;
             }
             _ => {}
@@ -1404,7 +1462,7 @@ impl Game {
             if (e.kind == 2 && e.sub <= 100) || (e.kind == 11 && e.sub != 5) || (e.kind == 13 && e.p12 < 5) {
                 continue;
             }
-            self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Enemy(e.kind), source: e.source, dest: e.rect });
+            self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Enemy(e.kind), source: e.source, dest: e.rect, old: e.old_rect });
             e.old_rect = e.rect;
         }
     }
@@ -1446,7 +1504,9 @@ impl Game {
                     self.level.enemies[i].sub = 500;
                 }
                 self.robot.throwing = false;
-                // seg1:0x4c1c: the projectile's picture erased (drawing)
+                // the projectile's picture erased from the window (seg3:0x1046)
+                let p = self.robot.p_rect;
+                self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: p, dst: p });
             }
         }
     }

@@ -681,6 +681,86 @@ destination), which draws the whole frame. The frame runner records
 the queue before seg3:0x6b8 frees it (" Q" in the dump; the sheet
 pointers get stand-in values there to tell them apart).
 
+### Drawing by the game routines (stamps)
+
+Besides the sprite pass the frame's routines draw for themselves, into
+the level's offscreen `-0xd94` (for good: the sprite pass restores from
+it), into the window `-0xd34` (stays until a sprite's place or a restore
+covers it), or both. The frame runner records every such call (" S" in
+the dump; seg2:0x1222's own drawing of a new level left out); the port
+lists them as `Game::stamps` (`Stamp`: Copy = CopyBits srcCopy, Mask =
+CopyMask, Erase = EraseRect with the level pattern, Line = MoveTo/LineTo
+with pen and colour, Level = a level entered) and the frontend carries
+them out. seg1:0x6efe(i, src, dst) stamps enemy i's picture through its
+mask into the window and the offscreen. Per routine:
+
+- Dome lights (seg3:0x96c, robot state 1): per used teleporter a 1-px
+  row of PICT 132 (0, 33 + s mod 11)-(25, +1) copied to the window at
+  (dome left + 1, top + 16), two lights ((s mod 11) mod 3 → PICT 132
+  x 34 / 30 / 26, y 40, 3 x 5) masked at (left + 6, top + 8) and 12 px to
+  the right, into the window only; at 43 the dome (0, 46)-(27, 64)
+  masked into both.
+- Item taken (seg2:0x51ca): its rect erased in the offscreen; the robot's
+  dirty rect covers it in the window.
+- Life lost (seg2:0x588a): old ∪ new robot rect copied offscreen → window.
+- Trap door opening (seg2:0x36fe): (x - 6, y)-(x + 24, y + 8) erased and
+  two black 1-px lines at x - 6 and x + 24, y .. y + 8, in the offscreen,
+  then the same in the window.
+- Projectile: hitting an enemy (seg3:0x1046) its rect copied offscreen →
+  window; at its end (1004, seg3:0x12a0) its old rect masked offscreen →
+  window through PICT 131 at its source rect, unless the old rect meets
+  (0, 302)-(512, 334).
+- Barrier (seg3:0x245e): posts at sub-state 1 (+10 = 1: PICT 146 (47, 0,
+  58, 44) and (13, 0, 24, 44); 2: (36, 2, 47, 46) / (24, 2, 35, 46); 3: (58,
+  0, 69, 46) / (2, 0, 13, 46)) at the rect and +6 to the right; lights on
+  (1000): (0, 0, 2, 9) at the left light's rect (top + 2 .. + 11 with the
+  flag, else + 33 .. + 42, + 35 .. + 44 for +10 = 3), (0, 10, 2, 19) at +38;
+  the beam (1020): a yellow (69) line with a 3 x 3 pen from (left + 2,
+  top + 5 / + 39) to (left + +6 - 9, same), window only; off (1022): the
+  beam's rect (left + 2, top + 5 / + 39, left + +6, + 3) copied offscreen →
+  window, the lights (0, 20, 2, 29) and (0, 30, 2, 39).
+- Piston (seg1:0x6d48): pushing down, a rod piece PICT 162 (0, 0, 11, 3)
+  masked into the offscreen only at (left + 3, top, right - 3, top + 3);
+  going up (seg1:0x6e00) (left + 3, top - 3, right - 3, top) erased there.
+- Bomb launcher (seg1:0x693c): at sub-state 1 the launcher PICT 166 (0, 0,
+  24, 32) at +38 and a fuse piece (24, 0, 31, 7) per +6 to the right and +10
+  to the left; shot (500): the bomb's rect copied offscreen → window, the
+  burnt piece erased in both (seg1:0x6812) while a side has pieces.
+- Red robot (seg1:0x6582): firing, its picture stamped where it stands;
+  back (seg1:0x6646, 0x6744) that place erased in the offscreen.
+- Slicer (seg1:0x5de4, 0x5e10): shot, its rect copied offscreen → window;
+  the base (0, 0, 42, 12) stamped at +38.
+- Crawler (seg3:0x35c6): the hole stamped at +38.
+- Eyeball gone (seg3:0x39d6): its rect copied offscreen → window.
+- Game over (seg2:0x141e → seg1:0x552e): the whole window copied into
+  the offscreen (watch_k13_l46 frame 462).
+- Not reached by a scenario: the other callers of seg1:0x4c1c in seg1
+  (0x7b50 ff.) and seg5:0x6b0a, the end of the game (seg2:0x1222 with no
+  destination).
+
+Compared in all 155 scenarios (9363 frames with drawing): every call
+equal. Planted bugs caught: the beam's pen, a dome light's offset, a
+trap door line, the piston rod, a barrier light and post, the
+projectile's end mask, a bomb fuse piece and its window erase, the red
+robot's stamp and both erases, the slicer's base and erase, the
+eyeball's erase, the crawler's hole, the death redraw, the game over
+copy, the item erase.
+
+### The sprite pass (seg3:0x6b8)
+
+Per used slot the union of its old rect (+2) and destination (+0xa);
+from each slot not yet drawn, every place meeting the growing rect is
+merged in (repeatedly; QuickDraw's UnionRect, empty rects ignored);
+the rect is cut at the status bar band (292..344: reaching into it from
+above it ends at 292, else it starts at 344); the offscreen copied into
+the buffer `-0xd88` there, the group's sprites CopyMasked into the
+buffer in queue order, the buffer copied to the window. The frontend
+(`render::Screen`) does the same with its offscreen and window. The queue's
+old rects are compared too (" Q" in the dump: sheet/source/dest/old);
+the frontend's pass itself is not compared with the original (only read
+from the code), nor are its pixels with screenshots beyond level 1's
+start.
+
 ### Rules inside the status bar drawing (seg2:0x14f0)
 
 The status bar is drawn every frame (`seg2:0x14f0(true)`, first in the
