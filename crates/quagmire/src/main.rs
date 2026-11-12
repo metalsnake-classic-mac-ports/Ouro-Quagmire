@@ -276,7 +276,7 @@ fn main() -> Result<()> {
         let mut action = None;
         for e in events.poll_iter() {
             match e {
-                Event::Quit { .. } => return quit(&game, &screen),
+                Event::Quit { .. } => return quit(&game, &screen, &mut timeline),
                 Event::KeyDown { scancode: Some(sc), .. } if in_timeline => match timeline.key(sc) {
                     Some(timeline::Choice::Play(k)) => match timeline.restore(k, &all_scripts) {
                         Ok((g, s)) => {
@@ -355,13 +355,13 @@ fn main() -> Result<()> {
                 settings.keys = keys;
                 settings.save();
             }
-            Some(menu::Action::Quit) => return quit(&game, &screen),
+            Some(menu::Action::Quit) => return quit(&game, &screen, &mut timeline),
             Some(menu::Action::Continue) => match save::load(&all_scripts) {
-                Ok((g, s)) => {
+                Ok((g, s, t)) => {
                     game = g;
                     screen = s;
                     in_menu = false;
-                    timeline.clear();
+                    timeline = t;
                     fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
                 }
                 Err(e) => eprintln!("continue: {e:#}"),
@@ -442,12 +442,12 @@ fn main() -> Result<()> {
             }
             if game.menu != menu_before {
                 match game.menu {
-                    Some(MenuCommand::Quit) => return quit(&game, &screen),
+                    Some(MenuCommand::Quit) => return quit(&game, &screen, &mut timeline),
                     Some(MenuCommand::Pause) => game.paused = true,
                     Some(MenuCommand::Sound) => audio.on = !audio.on,
                     Some(MenuCommand::Abort) => {
                         // leaving the game keeps it for Continue
-                        keep(&game, &screen);
+                        keep(&game, &screen, &mut timeline);
                         game.playing = false;
                         in_menu = true;
                         menu.open(false, save::exists());
@@ -523,17 +523,17 @@ fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets)
 }
 
 /// Keep a game under way for Continue.
-fn keep(game: &Game, screen: &render::Screen) {
+fn keep(game: &Game, screen: &render::Screen, timeline: &mut timeline::Timeline) {
     if game.playing && !game.game_over && !game.finished {
-        if let Err(e) = save::save(game, screen) {
+        if let Err(e) = save::save(game, screen, timeline) {
             eprintln!("saving the game: {e:#}");
         }
     }
 }
 
 /// Quit the program, keeping a game under way.
-fn quit(game: &Game, screen: &render::Screen) -> Result<()> {
-    keep(game, screen);
+fn quit(game: &Game, screen: &render::Screen, timeline: &mut timeline::Timeline) -> Result<()> {
+    keep(game, screen, timeline);
     Ok(())
 }
 

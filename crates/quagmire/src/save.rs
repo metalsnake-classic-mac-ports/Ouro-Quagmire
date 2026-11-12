@@ -3,7 +3,8 @@
 //! (`game.json`, without the level scripts, which come from the pack) and
 //! the two pictures the original keeps, the level's offscreen and the
 //! window, as PNG (they depend on what was drawn into them, so they cannot
-//! be made again from the state).
+//! be made again from the state). The rewind timeline goes with it
+//! (`continue/timeline/`, see timeline.rs).
 
 use std::path::PathBuf;
 
@@ -13,6 +14,7 @@ use quagmire_core::level::Script;
 use quagmire_data::pack::{Image, decode_png, encode_png};
 
 use crate::render::{Canvas, HEIGHT, Screen, WIDTH};
+use crate::timeline::Timeline;
 
 const FOLDER: &str = "Ouro Quagmire";
 
@@ -42,11 +44,15 @@ fn canvas(data: &[u8]) -> Result<Canvas> {
     Ok(c)
 }
 
-/// Save the game and its pictures. The JSON is written last, so a save
-/// cut short leaves the one before it (or none).
-pub fn save(game: &Game, screen: &Screen) -> Result<()> {
+/// Save the game, its pictures and the timeline. The game's JSON is
+/// written last, so a save cut short leaves the one before it (or none).
+pub fn save(game: &Game, screen: &Screen, timeline: &mut Timeline) -> Result<()> {
     let d = dir().ok_or_else(|| anyhow!("no pref folder"))?;
     std::fs::create_dir_all(&d).with_context(|| d.display().to_string())?;
+    // a timeline that cannot be saved does not stop the game being kept
+    if let Err(e) = timeline.save(&d.join("timeline")) {
+        eprintln!("saving the timeline: {e:#}");
+    }
     std::fs::write(d.join("offscreen.png"), png(&screen.offscreen))?;
     std::fs::write(d.join("window.png"), png(&screen.window))?;
     let json = serde_json::to_vec(game)?;
@@ -56,15 +62,20 @@ pub fn save(game: &Game, screen: &Screen) -> Result<()> {
     Ok(())
 }
 
-/// The saved game (with the level scripts of the pack) and its screen.
-pub fn load(scripts: &[Script]) -> Result<(Game, Screen)> {
+/// The saved game (with the level scripts of the pack), its screen and its
+/// timeline (empty if it cannot be read).
+pub fn load(scripts: &[Script]) -> Result<(Game, Screen, Timeline)> {
     let d = dir().ok_or_else(|| anyhow!("no pref folder"))?;
     let mut game: Game = serde_json::from_slice(&std::fs::read(d.join("game.json"))?)?;
     game.scripts = scripts.to_vec();
     let offscreen = canvas(&std::fs::read(d.join("offscreen.png"))?)?;
     let window = canvas(&std::fs::read(d.join("window.png"))?)?;
     let screen = Screen::restored(offscreen, window, game.picture_serial);
-    Ok((game, screen))
+    let timeline = Timeline::load(&d.join("timeline")).unwrap_or_else(|e| {
+        eprintln!("loading the timeline: {e:#}");
+        Timeline::default()
+    });
+    Ok((game, screen, timeline))
 }
 
 /// Forget the saved game (the game was won).

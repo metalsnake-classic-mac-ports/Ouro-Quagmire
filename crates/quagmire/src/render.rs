@@ -344,8 +344,10 @@ impl Screen {
     /// frame to the next (the Ouro ports' rule: the picture at the
     /// display's rate): the sprites drawn over the bare window between
     /// where they were the frame before and where they are now. A sprite
-    /// new in this frame, or one that jumped (more than 32 px), is drawn
-    /// where it is. At 1 this is the window as the original shows it.
+    /// new in this frame, one that jumped (more than 32 px) or one whose
+    /// size changed (spikes coming up: the top moves, the bottom stays - moved
+    /// as a whole they would rise off the floor) is drawn where it is. At 1
+    /// this is the window as the original shows it.
     pub fn between(&self, alpha: f32, game: &Game, assets: &Assets) -> Canvas {
         if alpha >= 1.0 || self.before.is_empty() {
             return self.window.clone();
@@ -355,7 +357,8 @@ impl Screen {
             let mut s = *s;
             if let Some(&(_, b)) = self.before.iter().find(|(id, _)| *id == s.id) {
                 let (dx, dy) = (s.dest.left - b.left, s.dest.top - b.top);
-                if dx.abs() <= 32 && dy.abs() <= 32 {
+                let same_size = s.dest.right - s.dest.left == b.right - b.left && s.dest.bottom - s.dest.top == b.bottom - b.top;
+                if same_size && dx.abs() <= 32 && dy.abs() <= 32 {
                     let back = |d: i16| ((1.0 - alpha) * d as f32).round() as i16;
                     let (bx, by) = (back(dx), back(dy));
                     s.dest = Rect::new(s.dest.top - by, s.dest.left - bx, s.dest.bottom - by, s.dest.right - bx);
@@ -629,5 +632,37 @@ mod tests {
         }
         assert!(at0.rgb == want.rgb);
         assert!(at0.rgb != s.window.rgb);
+    }
+
+    /// Level 1's spikes coming up (the top 2 px higher a frame, the bottom
+    /// on the floor) are drawn as they are, not moved up between frames.
+    #[test]
+    fn growing_spikes_stay_on_the_floor() {
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let mut g = Game::new(scripts, 1);
+        g.start_level(1, &Input::default());
+        let mut s = Screen::new();
+        let mut input = Input { ticks: 1000, ..Input::default() };
+        let mut seen = 0;
+        for _ in 0..200 {
+            g.frame(&input);
+            input.ticks += 2;
+            s.update(&g, &assets).unwrap();
+            for p in &g.sprites {
+                let Some(&(_, b)) = s.before.iter().find(|(id, _)| *id == p.id) else { continue };
+                if p.dest.bottom == b.bottom && p.dest.top < b.top {
+                    seen += 1;
+                    let at = s.between(0.3, &g, &assets);
+                    for y in p.dest.top..p.dest.bottom {
+                        for x in p.dest.left..p.dest.right {
+                            assert_eq!(at.get(x, y), s.window.get(x, y), "({x}, {y})");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 0, "no spikes came up");
     }
 }

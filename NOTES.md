@@ -1660,8 +1660,10 @@ Rust workspace (see README). What is ported and tested:
   game frames the sprites are drawn between where they were and where
   they are (`Sprite::id`: robot 0, mover 10 + k, enemy 20 + i,
   projectile 30), over the window without this frame's sprites
-  (`Screen::between`); a sprite new in the frame or jumping more than
-  32 px is drawn where it is. This shows the picture up to one game
+  (`Screen::between`); a sprite new in the frame, jumping more than
+  32 px or changing its size is drawn where it is (spikes grow upwards
+  from the floor: moved as a whole between frames they rose off it;
+  test `growing_spikes_stay_on_the_floor`). This shows the picture up to one game
   frame late (33 ms at 100%). With the original's pictures the gain is
   small; fan datasets with more animation steps will show it. Checked in
   the running window: 300 pictures and 153 game frames in about 5 s.
@@ -1723,9 +1725,13 @@ Rust workspace (see README). What is ported and tested:
   first follower goes on in its lane), 8 px per snapshot, the chosen one
   framed, the one the game goes on from white. ← → along the time, ↑ ↓
   to the branch above / below at about the same time, Return plays on
-  from there, Escape / Backspace back. Snapshots are kept for the
-  session only; New Game, a level from the selection and Continue start
-  a new tree. Tested: forks, lanes, the keys and an exact restore
+  from there, Escape / Backspace back. The tree is saved with
+  Continue's state (`continue/timeline/`: per snapshot `n<k>.json`
+  with its parent, time, offscreen number and game, `w<k>.png`, an
+  `o<id>.png` per offscreen, then `index.json`; snapshots never change,
+  so each save writes only the new ones) and loaded with it; New Game
+  and a level from the selection start a new tree (the next save
+  replaces the old one). Tested: forks, lanes, the keys, an exact restore, saving and loading
   (`forks_and_restores`); checked in the running window (OURO_KEYS /
   OURO_SHOT, a test aid in `main.rs`).
 - **Continue** (`save.rs`): quitting the program (window closed, Quit,

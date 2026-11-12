@@ -339,7 +339,6 @@ impl Menu {
                     let x = (r.left + r.right) as f32 / 2.0 - w / 2.0;
                     lines.push(Line { x, baseline: (top + 13) as f32, size: 12.0, face: Face::Chicago, color: if chosen { BLACK } else { YELLOW }, text });
                 }
-                lines.push(hint(fonts, "↑ ↓ choose   Return: take"));
             }
             Page::Levels { first } => {
                 panel(c, LIST);

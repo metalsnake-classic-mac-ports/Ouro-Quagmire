@@ -8,9 +8,18 @@
 //! Memory: the pictures are kept as PNG; the window as its difference to
 //! the offscreen (mostly zeros), and an offscreen that did not change since
 //! the last snapshot is shared.
+//!
+//! On disk (with Continue's state, in `continue/timeline/`): a snapshot
+//! never changes once taken, so saving writes only the snapshots new since
+//! the last save - `n<k>.json` (its parent, time, offscreen and game),
+//! `w<k>.png`, `o<id>.png` for each offscreen (`id` = the first snapshot
+//! that had it) - and then `index.json` (how many, the current one, the
+//! next snapshot's frame, the ones dropped).
 
+use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
 use quagmire_core::game::Game;
@@ -36,6 +45,8 @@ struct Node {
     /// The game, without its level scripts
     game: Game,
     offscreen: Rc<Vec<u8>>,
+    /// The offscreen's number on disk: the first snapshot that had it
+    off_id: usize,
     /// The window XOR the offscreen, as PNG
     window: Vec<u8>,
     taken: SystemTime,
@@ -43,14 +54,19 @@ struct Node {
     gone: bool,
 }
 
+/// An offscreen as pixels, as PNG and its number on disk.
+type LastOffscreen = (Vec<[u8; 3]>, Rc<Vec<u8>>, usize);
+
 #[derive(Default)]
 pub struct Timeline {
     nodes: Vec<Node>,
     /// The snapshot the game now goes on from
     current: Option<usize>,
     /// The last offscreen kept, to share it while it does not change
-    last: Option<(Vec<[u8; 3]>, Rc<Vec<u8>>)>,
+    last: Option<LastOffscreen>,
     next_at: u64,
+    /// Snapshots already on disk (0: the folder holds an older timeline)
+    written: usize,
     /// The chosen snapshot while the timeline is shown
     pub chosen: Option<usize>,
     /// Its picture, made when chosen
@@ -84,19 +100,20 @@ impl Timeline {
 
     /// Keep the state now, after the current snapshot.
     pub fn snapshot(&mut self, game: &Game, screen: &Screen) {
-        let off = match &self.last {
-            Some((raw, data)) if *raw == screen.offscreen.rgb => data.clone(),
+        let (off, off_id) = match &self.last {
+            Some((raw, data, id)) if *raw == screen.offscreen.rgb => (data.clone(), *id),
             _ => {
                 let data = Rc::new(png(&screen.offscreen.rgb));
-                self.last = Some((screen.offscreen.rgb.clone(), data.clone()));
-                data
+                let id = self.nodes.len();
+                self.last = Some((screen.offscreen.rgb.clone(), data.clone(), id));
+                (data, id)
             }
         };
         let diff: Vec<[u8; 3]> =
             screen.window.rgb.iter().zip(&screen.offscreen.rgb).map(|(w, o)| [w[0] ^ o[0], w[1] ^ o[1], w[2] ^ o[2]]).collect();
         let mut g = game.clone();
         g.scripts = Vec::new();
-        self.nodes.push(Node { parent: self.current, game: g, offscreen: off, window: png(&diff), taken: SystemTime::now(), gone: false });
+        self.nodes.push(Node { parent: self.current, game: g, offscreen: off, off_id, window: png(&diff), taken: SystemTime::now(), gone: false });
         self.current = Some(self.nodes.len() - 1);
         self.trim();
     }
@@ -295,6 +312,86 @@ impl Timeline {
     }
 }
 
+/// A snapshot on disk, without its pictures.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedNode {
+    parent: Option<usize>,
+    /// Milliseconds since 1970
+    taken: u64,
+    offscreen: usize,
+    game: Game,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Index {
+    count: usize,
+    current: Option<usize>,
+    next_at: u64,
+    gone: Vec<usize>,
+}
+
+impl Timeline {
+    /// Write the snapshots new since the last save into `dir`.
+    pub fn save(&mut self, dir: &Path) -> Result<()> {
+        if self.written == 0 && dir.exists() {
+            std::fs::remove_dir_all(dir)?;
+        }
+        std::fs::create_dir_all(dir)?;
+        for k in self.written..self.nodes.len() {
+            let n = &self.nodes[k];
+            if !n.gone {
+                let off = dir.join(format!("o{}.png", n.off_id));
+                if !off.exists() {
+                    std::fs::write(off, &*n.offscreen)?;
+                }
+                std::fs::write(dir.join(format!("w{k}.png")), &n.window)?;
+            }
+            let taken = n.taken.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+            let saved = SavedNode { parent: n.parent, taken, offscreen: n.off_id, game: n.game.clone() };
+            std::fs::write(dir.join(format!("n{k}.json")), serde_json::to_vec(&saved)?)?;
+        }
+        // pictures of snapshots dropped since (an offscreen may still be
+        // shared by a later one: those stay)
+        let gone: Vec<usize> = (0..self.nodes.len()).filter(|&k| self.nodes[k].gone).collect();
+        for &k in &gone {
+            let _ = std::fs::remove_file(dir.join(format!("w{k}.png")));
+        }
+        let index = Index { count: self.nodes.len(), current: self.current, next_at: self.next_at, gone };
+        let tmp = dir.join("index.json.new");
+        std::fs::write(&tmp, serde_json::to_vec(&index)?)?;
+        std::fs::rename(&tmp, dir.join("index.json"))?;
+        self.written = self.nodes.len();
+        Ok(())
+    }
+
+    /// The timeline saved in `dir`.
+    pub fn load(dir: &Path) -> Result<Timeline> {
+        let index: Index = serde_json::from_slice(&std::fs::read(dir.join("index.json"))?)?;
+        let mut offscreens: HashMap<usize, Rc<Vec<u8>>> = HashMap::new();
+        let mut nodes = Vec::with_capacity(index.count);
+        for k in 0..index.count {
+            let n: SavedNode = serde_json::from_slice(&std::fs::read(dir.join(format!("n{k}.json")))?)?;
+            let gone = index.gone.contains(&k);
+            let (offscreen, window) = if gone {
+                (Rc::new(Vec::new()), Vec::new())
+            } else {
+                let off = match offscreens.get(&n.offscreen) {
+                    Some(o) => o.clone(),
+                    None => {
+                        let o = Rc::new(std::fs::read(dir.join(format!("o{}.png", n.offscreen)))?);
+                        offscreens.insert(n.offscreen, o.clone());
+                        o
+                    }
+                };
+                (off, std::fs::read(dir.join(format!("w{k}.png")))?)
+            };
+            let taken = SystemTime::UNIX_EPOCH + Duration::from_millis(n.taken);
+            nodes.push(Node { parent: n.parent, game: n.game, offscreen, off_id: n.offscreen, window, taken, gone });
+        }
+        Ok(Timeline { nodes, current: index.current, last: None, next_at: index.next_at, written: index.count, chosen: None, preview: None })
+    }
+}
+
 /// What the player chose in the timeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
@@ -375,5 +472,34 @@ mod tests {
         assert_eq!(t.chosen, Some(1));
         t.key(Scancode::Right);
         assert_eq!(t.chosen, Some(2));
+
+        // saved and loaded: the same tree, states and pictures; a later
+        // save writes only what is new
+        let dir = std::env::temp_dir().join(format!("ouro-quagmire-timeline-{}", std::process::id()));
+        t.save(&dir).unwrap();
+        let mut u = Timeline::load(&dir).unwrap();
+        assert_eq!(u.nodes.len(), 6);
+        assert_eq!(u.current, t.current);
+        assert_eq!(u.lanes(), t.lanes());
+        for k in 0..6 {
+            assert_eq!(u.nodes[k].parent, t.nodes[k].parent);
+            assert_eq!(serde_json::to_string(&u.nodes[k].game).unwrap(), serde_json::to_string(&t.nodes[k].game).unwrap());
+            assert!(pictures(&u.nodes[k]).unwrap().1.rgb == pictures(&t.nodes[k]).unwrap().1.rgb);
+        }
+        let (g3, s3) = u.restore(1, &scripts).unwrap();
+        assert_eq!(format!("{:?}{:?}{:?}", g3.robot, g3.level, g3.rng), kept[1].0);
+        assert!(s3.window.rgb == kept[1].1);
+        u.snapshot(&g3, &s3);
+        u.save(&dir).unwrap();
+        let v = Timeline::load(&dir).unwrap();
+        assert_eq!(v.nodes.len(), 7);
+        assert_eq!(v.nodes[6].parent, Some(1));
+        // a new game's timeline replaces the old one
+        let mut w = Timeline::default();
+        w.snapshot(&g3, &s3);
+        w.save(&dir).unwrap();
+        assert_eq!(Timeline::load(&dir).unwrap().nodes.len(), 1);
+        assert!(!dir.join("n6.json").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
