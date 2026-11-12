@@ -11,6 +11,7 @@
 
 mod audio;
 mod keys;
+mod menu;
 mod render;
 mod speed;
 mod text;
@@ -24,7 +25,7 @@ use quagmire_core::random::Random;
 use quagmire_core::game::{Game, Input};
 use quagmire_core::input::MenuCommand;
 use sdl3::event::{Event, WindowEvent};
-use sdl3::keyboard::Keycode;
+use sdl3::keyboard::{Keycode, Scancode};
 use sdl3::pixels::PixelFormat;
 use sdl3::render::ScaleMode;
 use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
@@ -92,11 +93,16 @@ fn main() -> Result<()> {
     let mut number: Option<i16> = None;
     let mut screenshot = None;
     let mut frames: Option<u32> = None;
+    let mut menu_page: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--level" => {
                 number = Some(args.get(i + 1).and_then(|s| s.parse().ok()).ok_or_else(|| anyhow!("--level N"))?);
+                i += 1;
+            }
+            "--menu" => {
+                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels"))?);
                 i += 1;
             }
             "--frames" => {
@@ -117,24 +123,39 @@ fn main() -> Result<()> {
     let count = scripts.len() as i16;
     let number = number.map(|n| n.clamp(1, count));
 
-    let start = |game: &mut Game| {
+    let start = |game: &mut Game, level: Option<i16>| {
         let input = Input::default();
         // the menu's New Game clears "cheated" (seg1:0x6fb2)
         game.cheated = false;
+        game.paused = false;
         // the Ouro ports' rules: deaths counted instead of lives
         game.count_deaths = true;
-        match number {
+        match level {
             Some(n) => game.start_level(n, &input),
             None => game.new_game(&input),
         }
     };
+    if let (Some(out), Some(page)) = (&screenshot, &menu_page) {
+        let fonts = text::Fonts::load();
+        let mut m = menu::Menu::new(scripts.iter().map(|s| s.name.clone()).collect());
+        if page == "levels" {
+            m.key(Scancode::Down);
+            m.key(Scancode::Return);
+            for _ in 0..16 {
+                m.key(Scancode::Down);
+            }
+        }
+        let mut c = Canvas::new(WIDTH, HEIGHT);
+        let lines = m.draw(&mut c, &assets, &fonts, None, true);
+        return write_bmp(out, &with_text(&c, &fonts, &lines));
+    }
     if let Some(out) = screenshot {
         let Some(n) = frames else {
             let mut level = build(&scripts, number.unwrap_or(1));
             return write_bmp(&out, &render::level_picture(&mut level, &assets)?);
         };
         let mut game = Game::new(scripts, 1);
-        start(&mut game);
+        start(&mut game, number);
         let fonts = text::Fonts::load();
         let mut screen = render::Screen::new();
         for k in 0..n {
@@ -144,20 +165,8 @@ fn main() -> Result<()> {
         if n == 0 {
             screen.update(&game, &assets)?;
         }
-        // with the texts, at twice the size
         let lines = screen.lines(&game, &fonts);
-        let rgba = fonts.draw(&lines, 2);
-        let w = &screen.window;
-        let mut big = Canvas::new(WIDTH * 2, HEIGHT * 2);
-        for y in 0..HEIGHT * 2 {
-            for x in 0..WIDTH * 2 {
-                let p = w.rgb[(y / 2) * WIDTH + x / 2];
-                let t = &rgba[(y * WIDTH * 2 + x) * 4..][..4];
-                let a = t[3] as u32;
-                big.rgb[y * WIDTH * 2 + x] = std::array::from_fn(|i| ((t[i] as u32 * a + p[i] as u32 * (255 - a)) / 255) as u8);
-            }
-        }
-        return write_bmp(&out, &big);
+        return write_bmp(&out, &with_text(&screen.window, &fonts, &lines));
     }
 
     let sdl = sdl3::init()?;
@@ -175,8 +184,15 @@ fn main() -> Result<()> {
     // `TickCount`: 60ths of a second; any start will do
     let ticks = || 1000 + (clock.elapsed().as_micros() * 60 / 1_000_000) as i32;
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs() as u32) | 1;
+    let names: Vec<String> = scripts.iter().map(|s| s.name.clone()).collect();
     let mut game = Game::new(scripts, seed);
-    start(&mut game);
+    // straight into a level with --level, else the menu over the title
+    let mut menu = menu::Menu::new(names);
+    let mut in_menu = number.is_none();
+    if let Some(n) = number {
+        start(&mut game, Some(n));
+    }
+    let mut menu_canvas = Canvas::new(WIDTH, HEIGHT);
 
     let mut speed = speed::Speed::default();
     let mut title_serial = None;
@@ -189,9 +205,28 @@ fn main() -> Result<()> {
     let mut focus_lost = false;
     let mut next = Instant::now();
     loop {
+        let mut action = None;
         for e in events.poll_iter() {
             match e {
-                Event::Quit { .. } | Event::KeyDown { keycode: Some(Keycode::Escape), .. } => return Ok(()),
+                Event::Quit { .. } => return Ok(()),
+                Event::KeyDown { scancode: Some(sc), repeat: false, .. } if in_menu => action = action.or(menu.key(sc)),
+                Event::KeyDown { scancode: Some(sc), .. } if in_menu && matches!(sc, Scancode::Up | Scancode::Down | Scancode::PageUp | Scancode::PageDown) => {
+                    action = action.or(menu.key(sc));
+                }
+                Event::MouseMotion { x, y, .. } if in_menu => {
+                    let (h, v) = play_mouse(&canvas, x, y);
+                    action = action.or(menu.mouse(h, v, false));
+                }
+                Event::MouseButtonDown { x, y, .. } if in_menu => {
+                    let (h, v) = play_mouse(&canvas, x, y);
+                    action = action.or(menu.mouse(h, v, true));
+                }
+                Event::MouseWheel { y, .. } if in_menu => menu.wheel(y),
+                // Escape opens the menu (the game waits behind it)
+                Event::KeyDown { keycode: Some(Keycode::Escape), repeat: false, .. } => {
+                    in_menu = true;
+                    menu.open(true);
+                }
                 // Command-P again ends the pause (the core reads no keys
                 // while paused)
                 Event::KeyDown { keycode: Some(Keycode::P), keymod, repeat: false, .. }
@@ -211,7 +246,35 @@ fn main() -> Result<()> {
                 _ => {}
             }
         }
+        match action {
+            Some(menu::Action::Resume) => in_menu = false,
+            Some(menu::Action::NewGame) => {
+                start(&mut game, None);
+                in_menu = false;
+            }
+            Some(menu::Action::Level(n)) => {
+                start(&mut game, Some(n));
+                in_menu = false;
+            }
+            Some(menu::Action::Sound) => audio.on = !audio.on,
+            Some(menu::Action::Quit) => return Ok(()),
+            None => {}
+        }
         let now = Instant::now();
+        if in_menu {
+            let lines = {
+                let behind = menu.game.then_some(&screen.window);
+                let pic = menu_canvas.clone();
+                let mut c = pic;
+                let l = menu.draw(&mut c, &assets, &fonts, behind, audio.on);
+                menu_canvas = c;
+                l
+            };
+            present(&mut canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
+            std::thread::sleep(Duration::from_millis(8));
+            next = Instant::now();
+            continue;
+        }
         if focus_lost || now < next {
             std::thread::sleep((next.saturating_duration_since(now)).min(Duration::from_millis(5)).max(Duration::from_millis(1)));
             if !focus_lost {
@@ -238,7 +301,10 @@ fn main() -> Result<()> {
                     Some(MenuCommand::Quit) => return Ok(()),
                     Some(MenuCommand::Pause) => game.paused = true,
                     Some(MenuCommand::Sound) => audio.on = !audio.on,
-                    Some(MenuCommand::Abort) => start(&mut game),
+                    Some(MenuCommand::Abort) => {
+                        in_menu = true;
+                        menu.open(false);
+                    }
                     None => {}
                 }
             }
@@ -249,7 +315,8 @@ fn main() -> Result<()> {
             if game.finished || (game.game_over && audio.status() == [-1, -1]) {
                 game.finished = false;
                 game.game_over = false;
-                start(&mut game);
+                in_menu = true;
+                menu.open(false);
             }
             next = (next + speed.period(game.ticks_per_frame)).max(now);
         }
@@ -258,34 +325,8 @@ fn main() -> Result<()> {
             canvas.window_mut().set_title(&format!("Quagmire - Level {} {}", game.level.number, game.level.name))?;
             title_serial = Some(game.picture_serial);
         }
-        texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
-            for (y, line) in screen.window.rgb.chunks_exact(WIDTH).enumerate() {
-                for (x, p) in line.iter().enumerate() {
-                    buf[y * pitch + x * 3..y * pitch + x * 3 + 3].copy_from_slice(p);
-                }
-            }
-        })?;
-        canvas.set_draw_color(sdl3::pixels::Color::RGB(0, 0, 0));
-        canvas.clear();
-        canvas.copy(&texture, None, None)?;
-        let (ow, oh) = canvas.output_size()?;
-        let k = ((ow as usize / WIDTH).min(oh as usize / HEIGHT)).max(1);
         let lines = screen.lines(&game, &fonts);
-        if text_shown.as_ref() != Some(&(lines.clone(), k)) {
-            if text_texture.as_ref().is_none_or(|t| t.1 != k) {
-                let mut t = creator.create_texture_streaming(PixelFormat::ABGR8888, (WIDTH * k) as u32, (HEIGHT * k) as u32)?;
-                t.set_blend_mode(sdl3::render::BlendMode::Blend);
-                text_texture = Some((t, k));
-            }
-            let rgba = fonts.draw(&lines, k);
-            if let Some((t, _)) = &mut text_texture {
-                t.update(None, &rgba, WIDTH * k * 4)?;
-            }
-            text_shown = Some((lines, k));
-        }
-        if let Some((t, _)) = &text_texture {
-            canvas.copy(t, None, None)?;
-        }
+        present(&mut canvas, &mut texture, &creator, &screen.window, &fonts, lines, &mut text_texture, &mut text_shown)?;
         if let Some(text) = speed.overlay(now) {
             overlay(&mut canvas, &text)?;
         }
@@ -294,6 +335,66 @@ fn main() -> Result<()> {
         }
         canvas.present();
     }
+}
+
+/// A picture with its texts, at twice the size (for screenshots).
+fn with_text(w: &Canvas, fonts: &text::Fonts, lines: &[text::Line]) -> Canvas {
+    let rgba = fonts.draw(lines, 2);
+    let mut big = Canvas::new(WIDTH * 2, HEIGHT * 2);
+    for y in 0..HEIGHT * 2 {
+        for x in 0..WIDTH * 2 {
+            let p = w.rgb[(y / 2) * WIDTH + x / 2];
+            let t = &rgba[(y * WIDTH * 2 + x) * 4..][..4];
+            let a = t[3] as u32;
+            big.rgb[y * WIDTH * 2 + x] = std::array::from_fn(|i| ((t[i] as u32 * a + p[i] as u32 * (255 - a)) / 255) as u8);
+        }
+    }
+    big
+}
+
+/// The picture and its texts into the window (not yet shown: overlays may
+/// follow, then `canvas.present()`). The texts are drawn at the window's
+/// resolution: k window pixels per picture pixel; their texture is made
+/// again only when they change.
+#[allow(clippy::too_many_arguments)]
+fn present<'a>(
+    canvas: &mut sdl3::render::WindowCanvas,
+    texture: &mut sdl3::render::Texture,
+    creator: &'a sdl3::render::TextureCreator<sdl3::video::WindowContext>,
+    picture: &Canvas,
+    fonts: &text::Fonts,
+    lines: Vec<text::Line>,
+    text_texture: &mut Option<(sdl3::render::Texture<'a>, usize)>,
+    text_shown: &mut Option<(Vec<text::Line>, usize)>,
+) -> Result<()> {
+    texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
+        for (y, line) in picture.rgb.chunks_exact(WIDTH).enumerate() {
+            for (x, p) in line.iter().enumerate() {
+                buf[y * pitch + x * 3..y * pitch + x * 3 + 3].copy_from_slice(p);
+            }
+        }
+    })?;
+    canvas.set_draw_color(sdl3::pixels::Color::RGB(0, 0, 0));
+    canvas.clear();
+    canvas.copy(texture, None, None)?;
+    let (ow, oh) = canvas.output_size()?;
+    let k = ((ow as usize / WIDTH).min(oh as usize / HEIGHT)).max(1);
+    if text_shown.as_ref() != Some(&(lines.clone(), k)) {
+        if text_texture.as_ref().is_none_or(|t| t.1 != k) {
+            let mut t = creator.create_texture_streaming(PixelFormat::ABGR8888, (WIDTH * k) as u32, (HEIGHT * k) as u32)?;
+            t.set_blend_mode(sdl3::render::BlendMode::Blend);
+            *text_texture = Some((t, k));
+        }
+        let rgba = fonts.draw(&lines, k);
+        if let Some((t, _)) = text_texture {
+            t.update(None, &rgba, WIDTH * k * 4)?;
+        }
+        *text_shown = Some((lines, k));
+    }
+    if let Some((t, _)) = text_texture {
+        canvas.copy(t, None, None)?;
+    }
+    Ok(())
 }
 
 /// A line of text in a dark box at the top of the play window (SDL's

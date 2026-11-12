@@ -146,6 +146,16 @@ impl Canvas {
         }
     }
 
+    /// An opaque picture at (0, 0), clipped.
+    pub fn picture(&mut self, img: &Image) {
+        for y in 0..img.height.min(self.height) {
+            for x in 0..img.width.min(self.width) {
+                let o = (y * img.width + x) * 4;
+                self.rgb[y * self.width + x] = [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]];
+            }
+        }
+    }
+
     /// A rect filled with one colour, clipped.
     pub fn fill(&mut self, r: Rect, c: [u8; 3]) {
         for y in r.top.max(0)..r.bottom.min(self.height as i16) {

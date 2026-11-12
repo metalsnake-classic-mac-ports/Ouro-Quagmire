@@ -1602,6 +1602,16 @@ Rust workspace (see README). What is ported and tested:
   not fit 64 px -, and its time (`Game::level_frames` / 30, m:ss; from
   entering the level, deaths do not reset it). The passwords are not
   made or kept; Password Continue will be the level selection.
+- **Main menu** (`menu.rs`) instead of the Mac menu bar: over the title
+  picture (PICT 128) a box in the status bar's style (black, yellow
+  frame, Chicago yellow, the chosen line inverted): Resume (while a game
+  waits behind it; Escape in play opens the menu), New Game, Levels (a
+  list of the 50 levels by number and name; Return or a click starts
+  one - in place of Password Continue), Help (PICT 180, 151, 181, a key
+  or click for the next page), Sound, Quit. Keys and mouse; Command-Q /
+  -S / -A as in the original (Abort Game goes to the menu). Left out:
+  Print Registration Form. Not yet: Set Controls, Review Movies, the
+  title's moving credits sign, the level selection's marks and counters.
 - **No name box**: the original's "Level n  name" box at the top left
   (seg2:0x428, see "The name box") is left out (decided by the user
   2026-11-12) - the status bar names the level.

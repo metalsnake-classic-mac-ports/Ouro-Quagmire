@@ -1,0 +1,301 @@
+//! The main menu over the title picture (PICT 128), in the style of the
+//! status bar: black boxes with a yellow frame, yellow Chicago text, the
+//! chosen line inverted. It replaces the original's menu bar (File: New
+//! Game, Abort Game, Password Continue, Review Movies, Print Registration
+//! Form, Quit; Game: Pause, Sound, Set Controls, Help) by the Ouro ports'
+//! rules: Resume / Continue first, a level selection instead of Password
+//! Continue, no registration form.
+
+use quagmire_core::rect::Rect;
+use sdl3::keyboard::Scancode;
+
+use crate::render::{Assets, Canvas, HEIGHT, WIDTH};
+use crate::text::{Face, Fonts, Line};
+
+const TITLE: i16 = 128;
+/// The help pages in the original's order (seg2: 180, then 151, then 181).
+pub const HELP: [i16; 3] = [180, 151, 181];
+
+const YELLOW: [u8; 3] = [255, 255, 0];
+const BLACK: [u8; 3] = [0, 0, 0];
+const DIM: [u8; 3] = [136, 136, 0];
+
+/// What the player chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Resume,
+    NewGame,
+    Level(i16),
+    Sound,
+    Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Item {
+    Resume,
+    NewGame,
+    Levels,
+    Help,
+    Sound,
+    Quit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Page {
+    Main,
+    /// The level selection: the chosen level (0-based) and the first shown
+    Levels { first: usize },
+    /// A help page (index into `HELP`)
+    Help(usize),
+}
+
+pub struct Menu {
+    pub page: Page,
+    selected: usize,
+    /// A game is under way (Resume is offered, Escape resumes)
+    pub game: bool,
+    /// The levels' names
+    names: Vec<String>,
+}
+
+/// The main box: centred, under the title's sign.
+fn main_rect(rows: usize) -> Rect {
+    Rect::set(176, 200, 336, 200 + rows as i16 * ROW + 16)
+}
+const ROW: i16 = 18;
+/// The level list: 14 rows.
+const LIST: Rect = Rect::set(96, 40, 416, 40 + LIST_ROWS as i16 * 16 + 32);
+const LIST_ROWS: usize = 14;
+
+impl Menu {
+    pub fn new(names: Vec<String>) -> Menu {
+        Menu { page: Page::Main, selected: 0, game: false, names }
+    }
+
+    pub fn open(&mut self, game: bool) {
+        self.page = Page::Main;
+        self.game = game;
+        self.selected = 0;
+    }
+
+    fn items(&self) -> Vec<Item> {
+        let mut v = Vec::new();
+        if self.game {
+            v.push(Item::Resume);
+        }
+        v.extend([Item::NewGame, Item::Levels, Item::Help, Item::Sound, Item::Quit]);
+        v
+    }
+
+    fn label(item: Item, sound: bool) -> String {
+        match item {
+            Item::Resume => "Resume".into(),
+            Item::NewGame => "New Game".into(),
+            Item::Levels => "Levels".into(),
+            Item::Help => "Help".into(),
+            Item::Sound => format!("Sound: {}", if sound { "On" } else { "Off" }),
+            Item::Quit => "Quit".into(),
+        }
+    }
+
+    /// A key pressed in the menu.
+    pub fn key(&mut self, code: Scancode) -> Option<Action> {
+        match self.page.clone() {
+            Page::Main => {
+                let items = self.items();
+                match code {
+                    Scancode::Up => self.selected = (self.selected + items.len() - 1) % items.len(),
+                    Scancode::Down => self.selected = (self.selected + 1) % items.len(),
+                    Scancode::Return | Scancode::KpEnter | Scancode::Space => return self.choose(items[self.selected]),
+                    Scancode::Escape if self.game => return Some(Action::Resume),
+                    _ => {}
+                }
+            }
+            Page::Levels { first } => {
+                let n = self.names.len();
+                let mut sel = self.selected;
+                match code {
+                    Scancode::Up => sel = (sel + n - 1) % n,
+                    Scancode::Down => sel = (sel + 1) % n,
+                    Scancode::PageUp => sel = sel.saturating_sub(LIST_ROWS),
+                    Scancode::PageDown => sel = (sel + LIST_ROWS).min(n - 1),
+                    Scancode::Home => sel = 0,
+                    Scancode::End => sel = n - 1,
+                    Scancode::Return | Scancode::KpEnter | Scancode::Space => return Some(Action::Level(sel as i16 + 1)),
+                    Scancode::Escape => {
+                        self.back(Item::Levels);
+                        return None;
+                    }
+                    _ => {}
+                }
+                self.selected = sel;
+                let first = if sel < first { sel } else if sel >= first + LIST_ROWS { sel + 1 - LIST_ROWS } else { first };
+                self.page = Page::Levels { first };
+            }
+            Page::Help(k) => match code {
+                Scancode::Escape => self.back(Item::Help),
+                Scancode::Left | Scancode::Up if k > 0 => self.page = Page::Help(k - 1),
+                _ if k + 1 < HELP.len() => self.page = Page::Help(k + 1),
+                _ => self.back(Item::Help),
+            },
+        }
+        None
+    }
+
+    /// The mouse moved to (x, y) in picture pixels: the line under it is
+    /// chosen; a click there takes it.
+    pub fn mouse(&mut self, x: i16, y: i16, click: bool) -> Option<Action> {
+        match self.page.clone() {
+            Page::Main => {
+                let items = self.items();
+                if let Some(k) = row_at(main_rect(items.len()), x, y, items.len()) {
+                    self.selected = k;
+                    if click {
+                        return self.choose(items[k]);
+                    }
+                }
+            }
+            Page::Levels { first } => {
+                if let Some(k) = row_at(Rect::set(LIST.left, LIST.top + 8, LIST.right, LIST.bottom), x, y, LIST_ROWS) {
+                    let sel = first + k;
+                    if sel < self.names.len() {
+                        self.selected = sel;
+                        if click {
+                            return Some(Action::Level(sel as i16 + 1));
+                        }
+                    }
+                }
+            }
+            Page::Help(_) if click => return self.key(Scancode::Space),
+            Page::Help(_) => {}
+        }
+        None
+    }
+
+    /// The mouse wheel in the level list.
+    pub fn wheel(&mut self, dy: f32) {
+        if let Page::Levels { first } = self.page {
+            let max = self.names.len().saturating_sub(LIST_ROWS);
+            let first = (first as i32 - dy.round() as i32).clamp(0, max as i32) as usize;
+            self.page = Page::Levels { first };
+        }
+    }
+
+    fn choose(&mut self, item: Item) -> Option<Action> {
+        match item {
+            Item::Resume => Some(Action::Resume),
+            Item::NewGame => Some(Action::NewGame),
+            Item::Levels => {
+                self.selected = 0;
+                self.page = Page::Levels { first: 0 };
+                None
+            }
+            Item::Help => {
+                self.page = Page::Help(0);
+                None
+            }
+            Item::Sound => Some(Action::Sound),
+            Item::Quit => Some(Action::Quit),
+        }
+    }
+
+    fn back(&mut self, to: Item) {
+        self.page = Page::Main;
+        self.selected = self.items().iter().position(|&i| i == to).unwrap_or(0);
+    }
+
+    /// Draw the menu into `c` (the picture behind it is drawn first:
+    /// the title, a help page, or the game when `game_picture` is given) and
+    /// return its texts.
+    pub fn draw(&self, c: &mut Canvas, assets: &Assets, fonts: &Fonts, game_picture: Option<&Canvas>, sound: bool) -> Vec<Line> {
+        let mut lines = Vec::new();
+        if let Page::Help(k) = self.page {
+            if let Some(p) = assets.pictures.get(&HELP[k]) {
+                c.picture(p);
+            }
+            lines.push(hint(fonts, "Any key: next page   Esc: back"));
+            return lines;
+        }
+        match (game_picture, assets.pictures.get(&TITLE)) {
+            (Some(g), _) => c.rgb.copy_from_slice(&g.rgb),
+            (None, Some(t)) => c.picture(t),
+            _ => c.fill(Rect::set(0, 0, WIDTH as i16, HEIGHT as i16), BLACK),
+        }
+        match self.page {
+            Page::Main => {
+                let items = self.items();
+                let r = main_rect(items.len());
+                panel(c, r);
+                for (k, &item) in items.iter().enumerate() {
+                    let top = r.top + 8 + k as i16 * ROW;
+                    let chosen = k == self.selected;
+                    if chosen {
+                        c.fill(Rect::set(r.left + 4, top, r.right - 4, top + ROW), YELLOW);
+                    }
+                    let text = Self::label(item, sound);
+                    let w = fonts.width(Face::Chicago, 12.0, &text);
+                    let x = (r.left + r.right) as f32 / 2.0 - w / 2.0;
+                    lines.push(Line { x, baseline: (top + 13) as f32, size: 12.0, face: Face::Chicago, color: if chosen { BLACK } else { YELLOW }, text });
+                }
+                lines.push(hint(fonts, "↑ ↓ choose   Return: take"));
+            }
+            Page::Levels { first } => {
+                panel(c, LIST);
+                for k in 0..LIST_ROWS {
+                    let n = first + k;
+                    if n >= self.names.len() {
+                        break;
+                    }
+                    let top = LIST.top + 16 + k as i16 * 16;
+                    let chosen = n == self.selected;
+                    if chosen {
+                        c.fill(Rect::set(LIST.left + 4, top - 2, LIST.right - 4, top + 14), YELLOW);
+                    }
+                    let color = if chosen { BLACK } else { YELLOW };
+                    let base = (top + 10) as f32;
+                    lines.push(Line { x: (LIST.left + 30) as f32 - fonts.width(Face::Chicago, 10.0, &(n + 1).to_string()), baseline: base, size: 10.0, face: Face::Chicago, color, text: (n + 1).to_string() });
+                    lines.push(Line { x: (LIST.left + 40) as f32, baseline: base, size: 10.0, face: Face::Chicago, color, text: self.names[n].clone() });
+                }
+                // more above / below: small triangles at the right
+                if first > 0 {
+                    triangle(c, LIST.right - 16, LIST.top + 6, false);
+                }
+                if first + LIST_ROWS < self.names.len() {
+                    triangle(c, LIST.right - 16, LIST.bottom - 12, true);
+                }
+                lines.push(hint(fonts, "↑ ↓ choose   Return: play   Esc: back"));
+            }
+            Page::Help(_) => {}
+        }
+        lines
+    }
+}
+
+/// A box like the status bar's: black, a yellow frame.
+fn panel(c: &mut Canvas, r: Rect) {
+    c.fill(r, YELLOW);
+    c.fill(Rect::set(r.left + 2, r.top + 2, r.right - 2, r.bottom - 2), BLACK);
+}
+
+/// A triangle 9 px wide, 5 high, pointing down or up, at (x, y).
+fn triangle(c: &mut Canvas, x: i16, y: i16, down: bool) {
+    for k in 0..5 {
+        let row = if down { y + k } else { y + 4 - k };
+        c.fill(Rect::set(x + k, row, x + 9 - k, row + 1), DIM);
+    }
+}
+
+fn row_at(r: Rect, x: i16, y: i16, rows: usize) -> Option<usize> {
+    if x < r.left || x >= r.right || y < r.top + 8 {
+        return None;
+    }
+    let h = (r.bottom - r.top - 16) / rows.max(1) as i16;
+    let k = ((y - r.top - 8) / h.max(1)) as usize;
+    (k < rows).then_some(k)
+}
+
+/// A hint at the bottom of the picture.
+fn hint(fonts: &Fonts, text: &str) -> Line {
+    let w = fonts.width(Face::Chicago, 9.0, text);
+    Line { x: WIDTH as f32 / 2.0 - w / 2.0, baseline: HEIGHT as f32 - 6.0, size: 9.0, face: Face::Chicago, color: YELLOW, text: text.into() }
+}
