@@ -26,6 +26,7 @@ const DIM: [u8; 3] = [136, 136, 0];
 pub enum Action {
     Resume,
     Continue,
+    Timeline,
     NewGame,
     Level(i16),
     Sound,
@@ -36,6 +37,7 @@ pub enum Action {
 enum Item {
     Resume,
     Continue,
+    Timeline,
     NewGame,
     Levels,
     Help,
@@ -92,6 +94,7 @@ impl Menu {
         let mut v = Vec::new();
         if self.game {
             v.push(Item::Resume);
+            v.push(Item::Timeline);
         } else if self.saved {
             v.push(Item::Continue);
         }
@@ -103,6 +106,7 @@ impl Menu {
         match item {
             Item::Resume => "Resume".into(),
             Item::Continue => "Continue".into(),
+            Item::Timeline => "Timeline".into(),
             Item::NewGame => "New Game".into(),
             Item::Levels => "Levels".into(),
             Item::Help => "Help".into(),
@@ -198,6 +202,7 @@ impl Menu {
         match item {
             Item::Resume => Some(Action::Resume),
             Item::Continue => Some(Action::Continue),
+            Item::Timeline => Some(Action::Timeline),
             Item::NewGame => Some(Action::NewGame),
             Item::Levels => {
                 self.selected = 0;

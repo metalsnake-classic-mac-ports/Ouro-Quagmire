@@ -1625,6 +1625,23 @@ Rust workspace (see README). What is ported and tested:
   with a tick and shows for the chosen one its start view at half size
   (the window after the level's first frame, seed 1) and the three
   times.
+- **Rewind** (`timeline.rs`): every 150 frames of play (5 seconds at
+  the original's speed, `Game::frames`) a snapshot: the `Game` (without
+  the scripts) and the two pictures as PNG - the window as its XOR with
+  the offscreen, an unchanged offscreen shared; at most 720 (an hour),
+  the oldest give up their data first. Each snapshot knows the one it
+  follows; playing on from an earlier one makes a fork. Backspace in play
+  (or Timeline in the menu while a game waits) shows the timeline: the
+  chosen snapshot's picture at half size with level, play time, clock
+  time and deaths; under it the tree, a lane per branch (a snapshot's
+  first follower goes on in its lane), 8 px per snapshot, the chosen one
+  framed, the one the game goes on from white. ← → along the time, ↑ ↓
+  to the branch above / below at about the same time, Return plays on
+  from there, Escape / Backspace back. Snapshots are kept for the
+  session only; New Game, a level from the selection and Continue start
+  a new tree. Tested: forks, lanes, the keys and an exact restore
+  (`forks_and_restores`); checked in the running window (OURO_KEYS /
+  OURO_SHOT, a test aid in `main.rs`).
 - **Continue** (`save.rs`): quitting the program (window closed, Quit,
   Command-Q) or leaving the game (Abort Game) saves the exact state in
   SDL's pref folder (`Ouro Quagmire/continue/`): the core's `Game` as

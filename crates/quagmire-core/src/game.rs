@@ -289,6 +289,8 @@ pub struct Game {
     pub level_deaths: u32,
     /// The level left through a teleporter this frame.
     pub run: Option<Run>,
+    /// Frames played since New Game (the rewind's timeline).
+    pub frames: u64,
 }
 
 pub(crate) const ENERGY_FULL: i16 = 114;
@@ -337,6 +339,7 @@ impl Game {
             level_frames: 0,
             level_deaths: 0,
             run: None,
+            frames: 0,
         }
     }
 
@@ -367,6 +370,7 @@ impl Game {
 
     fn new_game_to(&mut self, level: i16, input: &Input) {
         self.deaths = 0;
+        self.frames = 0;
         self.ticks_per_frame = 2;
         self.gravity = 0.2;
         self.level.number = 5;
@@ -503,6 +507,7 @@ impl Game {
             return;
         }
         self.level_frames = self.level_frames.saturating_add(1);
+        self.frames += 1;
         self.status_bar(true);
         // seg3:0x948: the sprite queue is cleared
         self.sprites.clear();

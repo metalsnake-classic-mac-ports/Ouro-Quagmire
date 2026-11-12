@@ -38,7 +38,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       replaces them
 - [ ] Level selection: the same layout in every Ouro port (S.C.Out and Harry to follow
       Quagmire's: list left with ticks, start view and first / best / latest time right)
-- [ ] Rewind: a snapshot every few seconds, forks as a tree, a timeline with screenshots
 - [ ] Game speed separate from the frame rate: the core keeps its 30 / 15 / fast frames a
       second (Option+S), the picture runs at the display's rate with the sprites drawn
       between their last two positions; replaces the 60 / 120 fps "fast" display steps

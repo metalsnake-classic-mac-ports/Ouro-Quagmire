@@ -16,6 +16,7 @@ mod records;
 mod render;
 mod save;
 mod speed;
+mod timeline;
 mod text;
 
 use std::path::PathBuf;
@@ -200,6 +201,21 @@ fn main() -> Result<()> {
         start(&mut game, Some(n));
     }
     let mut menu_canvas = Canvas::new(WIDTH, HEIGHT);
+    let mut timeline = timeline::Timeline::default();
+    // a test aid: OURO_KEYS="120:Down 130:Return" presses keys at those
+    // passes of the main loop; OURO_SHOT=file.bmp OURO_SHOT_AT=n saves the
+    // window as shown after pass n and quits
+    let mut script: Vec<(u64, Scancode)> = std::env::var("OURO_KEYS")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|t| t.split_once(':').and_then(|(n, k)| Some((n.parse().ok()?, Scancode::from_name(k)?))))
+        .collect();
+    script.reverse();
+    let shot = std::env::var("OURO_SHOT").ok();
+    let shot_at: u64 = std::env::var("OURO_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
+    let sender = sdl.event()?;
+    let mut pass: u64 = 0;
+    let mut in_timeline = false;
 
     let mut speed = speed::Speed::default();
     let mut title_serial = None;
@@ -212,10 +228,48 @@ fn main() -> Result<()> {
     let mut focus_lost = false;
     let mut next = Instant::now();
     loop {
+        pass += 1;
+        while script.last().is_some_and(|(n, _)| *n <= pass) {
+            let (_, sc) = script.pop().unwrap();
+            let e = Event::KeyDown {
+                timestamp: 0,
+                window_id: canvas.window().id(),
+                keycode: Keycode::from_scancode(sc, sdl3::sys::keycode::SDL_KMOD_NONE, false),
+                scancode: Some(sc),
+                keymod: sdl3::keyboard::Mod::NOMOD,
+                repeat: false,
+                which: 0,
+                raw: 0,
+            };
+            let _ = sender.push_event(e);
+        }
+        if let Some(path) = &shot
+            && pass == shot_at
+        {
+            canvas.read_pixels(None)?.save_bmp(path)?;
+            return Ok(());
+        }
         let mut action = None;
         for e in events.poll_iter() {
             match e {
                 Event::Quit { .. } => return quit(&game, &screen),
+                Event::KeyDown { scancode: Some(sc), .. } if in_timeline => match timeline.key(sc) {
+                    Some(timeline::Choice::Play(k)) => match timeline.restore(k, &all_scripts) {
+                        Ok((g, s)) => {
+                            game = g;
+                            screen = s;
+                            in_timeline = false;
+                        }
+                        Err(e) => eprintln!("rewind: {e:#}"),
+                    },
+                    Some(timeline::Choice::Back) => in_timeline = false,
+                    None => {}
+                },
+                // Backspace (the Mac's Delete) in play: the timeline
+                Event::KeyDown { scancode: Some(Scancode::Backspace), repeat: false, .. } if !in_menu => {
+                    timeline.open();
+                    in_timeline = true;
+                }
                 Event::KeyDown { scancode: Some(sc), repeat: false, .. } if in_menu => action = action.or(menu.key(sc)),
                 Event::KeyDown { scancode: Some(sc), .. } if in_menu && matches!(sc, Scancode::Up | Scancode::Down | Scancode::PageUp | Scancode::PageDown) => {
                     action = action.or(menu.key(sc));
@@ -255,11 +309,18 @@ fn main() -> Result<()> {
         }
         match action {
             Some(menu::Action::Resume) => in_menu = false,
+            Some(menu::Action::Timeline) => {
+                timeline.open();
+                in_timeline = true;
+                in_menu = false;
+            }
             Some(menu::Action::NewGame) => {
+                timeline.clear();
                 start(&mut game, None);
                 in_menu = false;
             }
             Some(menu::Action::Level(n)) => {
+                timeline.clear();
                 start(&mut game, Some(n));
                 in_menu = false;
             }
@@ -270,12 +331,23 @@ fn main() -> Result<()> {
                     game = g;
                     screen = s;
                     in_menu = false;
+                    timeline.clear();
                 }
                 Err(e) => eprintln!("continue: {e:#}"),
             },
             None => {}
         }
         let now = Instant::now();
+        if in_timeline {
+            let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
+            let lines = timeline.draw(&mut c, &fonts);
+            menu_canvas = c;
+            present(&mut canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
+            canvas.present();
+            std::thread::sleep(Duration::from_millis(8));
+            next = Instant::now();
+            continue;
+        }
         if in_menu {
             let lines = {
                 let behind = menu.game.then_some(&screen.window);
@@ -295,6 +367,7 @@ fn main() -> Result<()> {
                 l
             };
             present(&mut canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
+            canvas.present();
             std::thread::sleep(Duration::from_millis(8));
             next = Instant::now();
             continue;
@@ -316,6 +389,7 @@ fn main() -> Result<()> {
             let before = game.ticks_per_frame;
             game.frame(&input);
             screen.update(&game, &assets)?;
+            timeline.tick(&game, &screen);
             if let Some(run) = game.run
                 && !game.cheated
             {
