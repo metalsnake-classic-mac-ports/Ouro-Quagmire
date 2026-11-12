@@ -98,4 +98,38 @@ mod tests {
         assert!(!r.record(&Run { level: 5, to: 4, frames: 10, deaths: 0 }));
         assert_eq!(clock(1830), "1:01");
     }
+
+    /// Through level 1's exit (as the scenario teleport_l1: the robot put
+    /// under teleporter 2, the special key): the core reports the run.
+    #[test]
+    fn leaving_a_level_reports_a_done_run() {
+        use quagmire_core::game::{Game, Input};
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let mut g = Game::new(scripts, 1);
+        g.count_deaths = true;
+        g.start_level(1, &Input::default());
+        let mut input = Input { ticks: 1000, ..Input::default() };
+        for _ in 0..45 {
+            g.frame(&input);
+            input.ticks += 2;
+        }
+        let r = g.robot.rect;
+        g.robot.rect = quagmire_core::rect::Rect::new(225 - (r.bottom - r.top), 476, 225, 476 + (r.right - r.left));
+        g.robot.platform = 2;
+        let mut run = None;
+        for f in 0..200 {
+            input.keymap = [0; 16];
+            if (5..8).contains(&f) {
+                input.keymap[1] |= 1 << 4; // q (0x0c)
+            }
+            g.frame(&input);
+            input.ticks += 2;
+            run = run.or(g.run);
+        }
+        let run = run.expect("no run reported");
+        assert_eq!((run.level, run.to, run.deaths, run.done()), (1, 2, 0, true));
+        assert!(run.frames > 45);
+        assert_eq!(g.level.number, 2);
+    }
 }
