@@ -24,6 +24,7 @@ const DIM: [u8; 3] = [136, 136, 0];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Resume,
+    Continue,
     NewGame,
     Level(i16),
     Sound,
@@ -33,6 +34,7 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Item {
     Resume,
+    Continue,
     NewGame,
     Levels,
     Help,
@@ -54,6 +56,8 @@ pub struct Menu {
     selected: usize,
     /// A game is under way (Resume is offered, Escape resumes)
     pub game: bool,
+    /// A saved game is there (Continue is offered when no game is under way)
+    pub saved: bool,
     /// The levels' names
     names: Vec<String>,
 }
@@ -69,12 +73,13 @@ const LIST_ROWS: usize = 14;
 
 impl Menu {
     pub fn new(names: Vec<String>) -> Menu {
-        Menu { page: Page::Main, selected: 0, game: false, names }
+        Menu { page: Page::Main, selected: 0, game: false, saved: false, names }
     }
 
-    pub fn open(&mut self, game: bool) {
+    pub fn open(&mut self, game: bool, saved: bool) {
         self.page = Page::Main;
         self.game = game;
+        self.saved = saved;
         self.selected = 0;
     }
 
@@ -82,6 +87,8 @@ impl Menu {
         let mut v = Vec::new();
         if self.game {
             v.push(Item::Resume);
+        } else if self.saved {
+            v.push(Item::Continue);
         }
         v.extend([Item::NewGame, Item::Levels, Item::Help, Item::Sound, Item::Quit]);
         v
@@ -90,6 +97,7 @@ impl Menu {
     fn label(item: Item, sound: bool) -> String {
         match item {
             Item::Resume => "Resume".into(),
+            Item::Continue => "Continue".into(),
             Item::NewGame => "New Game".into(),
             Item::Levels => "Levels".into(),
             Item::Help => "Help".into(),
@@ -184,6 +192,7 @@ impl Menu {
     fn choose(&mut self, item: Item) -> Option<Action> {
         match item {
             Item::Resume => Some(Action::Resume),
+            Item::Continue => Some(Action::Continue),
             Item::NewGame => Some(Action::NewGame),
             Item::Levels => {
                 self.selected = 0;

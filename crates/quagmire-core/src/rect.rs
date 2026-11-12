@@ -1,7 +1,7 @@
 //! QuickDraw rectangles, in QuickDraw's field order.
 
 /// A QuickDraw `Rect`: top, left, bottom, right.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Rect {
     pub top: i16,
     pub left: i16,

@@ -15,5 +15,7 @@ quagmire-core.workspace = true
 quagmire-data.workspace = true
 anyhow.workspace = true
 sdl3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 fontdb = "0.24.0"
 ab_glyph = "0.2.32"

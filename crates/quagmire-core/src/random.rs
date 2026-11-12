@@ -3,7 +3,7 @@
 //! `rand(n)` (seg1:0x530e).
 
 /// QuickDraw's random generator.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Random {
     pub seed: u32,
 }

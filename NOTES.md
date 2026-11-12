@@ -1612,6 +1612,16 @@ Rust workspace (see README). What is ported and tested:
   -S / -A as in the original (Abort Game goes to the menu). Left out:
   Print Registration Form. Not yet: Set Controls, Review Movies, the
   title's moving credits sign, the level selection's marks and counters.
+- **Continue** (`save.rs`): quitting the program (window closed, Quit,
+  Command-Q) or leaving the game (Abort Game) saves the exact state in
+  SDL's pref folder (`Ouro Quagmire/continue/`): the core's `Game` as
+  JSON (serde; the level scripts are left out and taken from the pack)
+  and the offscreen and window pictures as PNG. The main menu then shows
+  "Continue" first (when no game waits behind it); winning the game
+  removes the save. Tested: a state through JSON plays on frame for
+  frame the same as the one it was saved from (600 frames of level 34,
+  random numbers included; a lost RNG is caught). Not kept: the
+  frontend's choice between the 60 and 120 fps fast steps.
 - **No name box**: the original's "Level n  name" box at the top left
   (seg2:0x428, see "The name box") is left out (decided by the user
   2026-11-12) - the status bar names the level.

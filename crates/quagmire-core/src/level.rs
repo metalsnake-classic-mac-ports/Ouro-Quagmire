@@ -12,7 +12,7 @@ use crate::random::Random;
 use crate::rect::Rect;
 
 /// The builder routines of seg5, in the order of their addresses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Builder {
     /// seg5:0x496e: i, x1, x2, y, type (byte), +8, +10, +12
     Platform,
@@ -88,14 +88,14 @@ impl Builder {
 }
 
 /// One builder call; byte arguments (Pascal `BOOLEAN`/`CHAR`) hold their value.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Call {
     pub builder: Builder,
     pub args: Vec<i16>,
 }
 
 /// A step of a level script.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Step {
     Call(Call),
     /// `if rand(n) = value then … else …` (level 48).
@@ -103,7 +103,7 @@ pub enum Step {
 }
 
 /// What the first switch of seg5:0 sets per world.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct World {
     /// `-0xc7a`: the background `ppat`.
     pub pattern: i16,
@@ -114,7 +114,7 @@ pub struct World {
 }
 
 /// A level as the original's code describes it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Script {
     pub number: i16,
     pub name: String,
@@ -122,7 +122,7 @@ pub struct Script {
     pub steps: Vec<Step>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Platform {
     /// +0
     pub active: bool,
@@ -140,7 +140,7 @@ pub struct Platform {
     pub flags: [u8; 3],
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Teleporter {
     /// +0: set when the robot comes out of it
     pub used: bool,
@@ -157,7 +157,7 @@ pub struct Teleporter {
     pub rect: Rect,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Enemy {
     /// +0
     pub active: bool,
@@ -189,7 +189,7 @@ pub struct Enemy {
     pub vy: i16,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Item {
     /// +0
     pub active: bool,
@@ -199,7 +199,7 @@ pub struct Item {
     pub rect: Rect,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Wall {
     pub active: bool,
     /// +1
@@ -210,7 +210,7 @@ pub struct Wall {
     pub x: i16,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Ladder {
     pub active: bool,
     /// +2, +4, +6
@@ -219,7 +219,7 @@ pub struct Ladder {
     pub x: i16,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Mover {
     pub active: bool,
     /// +1
@@ -242,7 +242,7 @@ pub struct Mover {
 }
 
 /// The level tables and the globals the builder sets.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Level {
     /// `-0xc7c`
     pub number: i16,

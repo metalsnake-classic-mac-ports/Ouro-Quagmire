@@ -16,14 +16,14 @@ use crate::random::Random;
 use crate::rect::Rect;
 
 /// A sound the original starts with seg1:0x4a90(id, priority).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Sound {
     pub id: i16,
     pub priority: i16,
 }
 
 /// The sheet a sprite is cut from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Sheet {
     /// The robot facing right; facing left its mirrored sheet (the source
     /// rect is already mirrored, seg3:0xb88)
@@ -37,7 +37,7 @@ pub enum Sheet {
 
 /// One entry of the sprite queue (seg3:0x8b0): drawn in this order over
 /// the level picture, but not over the status bar (y 292..344).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Sprite {
     pub sheet: Sheet,
     pub source: Rect,
@@ -50,14 +50,14 @@ pub struct Sprite {
 /// Where the original draws: the level's offscreen (`-0xd94`, the picture
 /// the sprites are drawn over) or the window (`-0xd34`; what is drawn only
 /// there stays until something is drawn over it).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Surface {
     Offscreen,
     Window,
 }
 
 /// What a copy reads from: a surface, or a sheet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Source {
     Offscreen,
     Window,
@@ -73,7 +73,7 @@ pub enum Source {
 /// A drawing call of the game routines (not the sprite pass, the status
 /// bar or a level's own drawing), in the original's order: the frontend
 /// carries them out on its offscreen and window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Stamp {
     /// `CopyBits`, srcCopy
     Copy { from: Source, to: Surface, src: Rect, dst: Rect },
@@ -90,7 +90,7 @@ pub enum Stamp {
 }
 
 /// What the Mac reports in a frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Input {
     /// `GetKeys`: key code k is bit k mod 8 of byte k / 8.
     pub keymap: [u8; 16],
@@ -111,7 +111,7 @@ impl Default for Input {
 }
 
 /// The robot's record at `-0xd30` (offsets in comments).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Robot {
     /// +0..+4: set from `mode` by seg1:0x57a0
     pub mode_flags: [bool; 5],
@@ -179,8 +179,10 @@ pub struct Robot {
 }
 
 /// The game state the original keeps in its globals.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Game {
+    /// The level scripts (from the data pack; not part of a saved state)
+    #[serde(skip)]
     pub scripts: Vec<Script>,
     pub level: Level,
     pub robot: Robot,

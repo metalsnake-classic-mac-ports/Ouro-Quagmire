@@ -1,0 +1,111 @@
+//! Continue: the exact state when the game or the program is left, in SDL's
+//! pref folder (`Ouro Quagmire/continue/`): the core's state as JSON
+//! (`game.json`, without the level scripts, which come from the pack) and
+//! the two pictures the original keeps, the level's offscreen and the
+//! window, as PNG (they depend on what was drawn into them, so they cannot
+//! be made again from the state).
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, anyhow};
+use quagmire_core::game::Game;
+use quagmire_core::level::Script;
+use quagmire_data::pack::{Image, decode_png, encode_png};
+
+use crate::render::{Canvas, HEIGHT, Screen, WIDTH};
+
+const FOLDER: &str = "Ouro Quagmire";
+
+fn dir() -> Option<PathBuf> {
+    sdl3::filesystem::get_pref_path("", FOLDER).ok().map(|d| d.join("continue"))
+}
+
+/// A saved state is there.
+pub fn exists() -> bool {
+    dir().is_some_and(|d| d.join("game.json").exists())
+}
+
+fn png(c: &Canvas) -> Vec<u8> {
+    let rgba = c.rgb.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+    encode_png(&Image { width: c.width, height: c.height, rgba }, false)
+}
+
+fn canvas(data: &[u8]) -> Result<Canvas> {
+    let img = decode_png(data)?;
+    if (img.width, img.height) != (WIDTH, HEIGHT) {
+        return Err(anyhow!("picture of {} x {}", img.width, img.height));
+    }
+    let mut c = Canvas::new(WIDTH, HEIGHT);
+    for (k, p) in img.rgba.chunks_exact(4).enumerate() {
+        c.rgb[k] = [p[0], p[1], p[2]];
+    }
+    Ok(c)
+}
+
+/// Save the game and its pictures. The JSON is written last, so a save
+/// cut short leaves the one before it (or none).
+pub fn save(game: &Game, screen: &Screen) -> Result<()> {
+    let d = dir().ok_or_else(|| anyhow!("no pref folder"))?;
+    std::fs::create_dir_all(&d).with_context(|| d.display().to_string())?;
+    std::fs::write(d.join("offscreen.png"), png(&screen.offscreen))?;
+    std::fs::write(d.join("window.png"), png(&screen.window))?;
+    let json = serde_json::to_vec(game)?;
+    let tmp = d.join("game.json.new");
+    std::fs::write(&tmp, json)?;
+    std::fs::rename(&tmp, d.join("game.json"))?;
+    Ok(())
+}
+
+/// The saved game (with the level scripts of the pack) and its screen.
+pub fn load(scripts: &[Script]) -> Result<(Game, Screen)> {
+    let d = dir().ok_or_else(|| anyhow!("no pref folder"))?;
+    let mut game: Game = serde_json::from_slice(&std::fs::read(d.join("game.json"))?)?;
+    game.scripts = scripts.to_vec();
+    let offscreen = canvas(&std::fs::read(d.join("offscreen.png"))?)?;
+    let window = canvas(&std::fs::read(d.join("window.png"))?)?;
+    let screen = Screen::restored(offscreen, window, game.picture_serial);
+    Ok((game, screen))
+}
+
+/// Forget the saved game (the game was won).
+pub fn remove() {
+    if let Some(d) = dir() {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use quagmire_core::game::{Game, Input};
+
+    /// A state through JSON plays on exactly as the one it was saved from
+    /// (random numbers included).
+    #[test]
+    fn a_saved_state_plays_on_the_same() {
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let mut a = Game::new(scripts.clone(), 7);
+        a.count_deaths = true;
+        a.start_level(34, &Input::default());
+        let mut input = Input { ticks: 1000, ..Input::default() };
+        for _ in 0..200 {
+            a.frame(&input);
+            input.ticks += 2;
+        }
+        let mut b: Game = serde_json::from_slice(&serde_json::to_vec(&a).unwrap()).unwrap();
+        b.scripts = scripts;
+        // walk right and jump now and then, so the robot meets the bats
+        for f in 0..600 {
+            input.keymap = [0; 16];
+            input.keymap[0] |= 1 << 2; // d
+            if f % 50 < 5 {
+                input.keymap[6] |= 1 << 1; // space (0x31)
+            }
+            a.frame(&input);
+            b.frame(&input);
+            input.ticks += 2;
+            assert_eq!(format!("{:?}{:?}{:?}", a.robot, a.level, a.rng), format!("{:?}{:?}{:?}", b.robot, b.level, b.rng), "frame {f}");
+            assert_eq!(a.stamps, b.stamps);
+        }
+    }
+}

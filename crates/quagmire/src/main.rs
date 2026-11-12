@@ -13,6 +13,7 @@ mod audio;
 mod keys;
 mod menu;
 mod render;
+mod save;
 mod speed;
 mod text;
 
@@ -33,7 +34,7 @@ use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
 use render::{Assets, Canvas, HEIGHT, WIDTH};
 
 /// The data pack built into the program.
-const BUNDLED: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ouro-quagmire-data.zip"));
+pub(crate) const BUNDLED: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ouro-quagmire-data.zip"));
 const PACK: &str = "ouro-quagmire-data.zip";
 
 /// The pack's bytes: from the command line (must exist), `QUAGMIRE_DATA`,
@@ -187,7 +188,9 @@ fn main() -> Result<()> {
     let names: Vec<String> = scripts.iter().map(|s| s.name.clone()).collect();
     let mut game = Game::new(scripts, seed);
     // straight into a level with --level, else the menu over the title
+    let all_scripts = game.scripts.clone();
     let mut menu = menu::Menu::new(names);
+    menu.saved = save::exists();
     let mut in_menu = number.is_none();
     if let Some(n) = number {
         start(&mut game, Some(n));
@@ -208,7 +211,7 @@ fn main() -> Result<()> {
         let mut action = None;
         for e in events.poll_iter() {
             match e {
-                Event::Quit { .. } => return Ok(()),
+                Event::Quit { .. } => return quit(&game, &screen),
                 Event::KeyDown { scancode: Some(sc), repeat: false, .. } if in_menu => action = action.or(menu.key(sc)),
                 Event::KeyDown { scancode: Some(sc), .. } if in_menu && matches!(sc, Scancode::Up | Scancode::Down | Scancode::PageUp | Scancode::PageDown) => {
                     action = action.or(menu.key(sc));
@@ -225,7 +228,7 @@ fn main() -> Result<()> {
                 // Escape opens the menu (the game waits behind it)
                 Event::KeyDown { keycode: Some(Keycode::Escape), repeat: false, .. } => {
                     in_menu = true;
-                    menu.open(true);
+                    menu.open(true, false);
                 }
                 // Command-P again ends the pause (the core reads no keys
                 // while paused)
@@ -257,7 +260,15 @@ fn main() -> Result<()> {
                 in_menu = false;
             }
             Some(menu::Action::Sound) => audio.on = !audio.on,
-            Some(menu::Action::Quit) => return Ok(()),
+            Some(menu::Action::Quit) => return quit(&game, &screen),
+            Some(menu::Action::Continue) => match save::load(&all_scripts) {
+                Ok((g, s)) => {
+                    game = g;
+                    screen = s;
+                    in_menu = false;
+                }
+                Err(e) => eprintln!("continue: {e:#}"),
+            },
             None => {}
         }
         let now = Instant::now();
@@ -298,12 +309,15 @@ fn main() -> Result<()> {
             }
             if game.menu != menu_before {
                 match game.menu {
-                    Some(MenuCommand::Quit) => return Ok(()),
+                    Some(MenuCommand::Quit) => return quit(&game, &screen),
                     Some(MenuCommand::Pause) => game.paused = true,
                     Some(MenuCommand::Sound) => audio.on = !audio.on,
                     Some(MenuCommand::Abort) => {
+                        // leaving the game keeps it for Continue
+                        keep(&game, &screen);
+                        game.playing = false;
                         in_menu = true;
-                        menu.open(false);
+                        menu.open(false, save::exists());
                     }
                     None => {}
                 }
@@ -313,10 +327,11 @@ fn main() -> Result<()> {
                 eprintln!("not ported yet: {what}");
             }
             if game.finished || (game.game_over && audio.status() == [-1, -1]) {
+                save::remove();
                 game.finished = false;
                 game.game_over = false;
                 in_menu = true;
-                menu.open(false);
+                menu.open(false, save::exists());
             }
             next = (next + speed.period(game.ticks_per_frame)).max(now);
         }
@@ -335,6 +350,21 @@ fn main() -> Result<()> {
         }
         canvas.present();
     }
+}
+
+/// Keep a game under way for Continue.
+fn keep(game: &Game, screen: &render::Screen) {
+    if game.playing && !game.game_over && !game.finished {
+        if let Err(e) = save::save(game, screen) {
+            eprintln!("saving the game: {e:#}");
+        }
+    }
+}
+
+/// Quit the program, keeping a game under way.
+fn quit(game: &Game, screen: &render::Screen) -> Result<()> {
+    keep(game, screen);
+    Ok(())
 }
 
 /// A picture with its texts, at twice the size (for screenshots).

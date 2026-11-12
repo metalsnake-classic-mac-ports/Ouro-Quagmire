@@ -17,7 +17,7 @@ pub const ENEMY_SHEETS: [i16; 15] = [0, 135, 139, 144, 146, 148, 152, 154, 158, 
 
 /// One CopyMask: from `sheet` (a PICT id; its mask is the sheet's alpha),
 /// the `src` rect (also the mask rect) to `dst` in the level picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Blit {
     pub sheet: i16,
     pub src: Rect,

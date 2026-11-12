@@ -245,6 +245,11 @@ impl Screen {
         Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None }
     }
 
+    /// A screen as saved: its pictures of the level `serial`.
+    pub fn restored(offscreen: Canvas, window: Canvas, serial: u32) -> Screen {
+        Screen { offscreen, window, serial: Some(serial) }
+    }
+
     /// The status bar's texts by the ports' rules: where the original shows
     /// the password (seg2:0xfea) the level's number, its name and its time;
     /// the deaths after one robot card; the score (seg2:0x17c8). The name

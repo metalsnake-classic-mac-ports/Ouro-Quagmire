@@ -39,10 +39,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Level selection in the main menu: 50 levels with name ("Level n name" from the
       scripts) and a thumbnail of the start view, done mark, best / first / latest time,
       deaths; decide what a run's time is (teleporters lead between levels, some back)
-- [ ] Continue: save the exact state on quitting (program or game), "Continue" first in
-      the main menu - needs `Game` serialisable (serde), including the RNG and the
-      frontend's offscreen/window pictures (or rebuild them: they depend on the drawing
-      history, so save them)
 - [ ] Rewind: a snapshot every few seconds, forks as a tree, a timeline with screenshots
 - [ ] Game speed separate from the frame rate: the core keeps its 30 / 15 / fast frames a
       second (Option+S), the picture runs at the display's rate with the sprites drawn

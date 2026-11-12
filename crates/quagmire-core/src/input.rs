@@ -37,7 +37,7 @@ pub(crate) fn down(map: &[u8; 16], code: usize) -> bool {
 
 /// A menu command chosen with a Command key while playing (seg5:0x67d6):
 /// the frontend carries it out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MenuCommand {
     Abort,
     Pause,
