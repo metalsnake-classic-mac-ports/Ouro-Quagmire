@@ -795,10 +795,8 @@ black; the box (4, 4)-(StringWidth("Level " + n + "  " + name) + 13, 21)
 filled white (`-0x3e`, QuickDraw's `white`), framed black, a frame one
 pixel further out in the world's colour `-0x650` (205 red, 273 cyan, 69
 yellow, 341 green); the text at (9, 17). Level 1's screenshot: the box
-to x 157, the outer frame (221, 0, 0). The port draws the box into its
-offscreen and the text at the window's resolution over it, shown only
-on pixels where the window and the offscreen still show the box as
-drawn - a sprite passing covers it as in the original.
+to x 157, the outer frame (221, 0, 0). The port leaves it out ("Port
+improvements").
 
 **The drawing** (window port; QuickDraw colours: 33 black, 69 yellow,
 205 red, 341 green, 409 blue; `-0x46(a5)` is the `black` pattern):
