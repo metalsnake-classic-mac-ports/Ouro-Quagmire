@@ -1773,7 +1773,7 @@ Rust workspace (see README). What is ported and tested:
   one - in place of Password Continue), Set Controls (below), Help (PICT 180, 151, 181, a key
   or click for the next page), Sound, Quit. Keys and mouse; Command-Q /
   -S / -A as in the original (Abort Game goes to the menu). Left out:
-  Print Registration Form. Not yet: Review Movies, the
+  Print Registration Form. Not yet: the
   title's moving credits sign, the level selection's marks and counters.
 - **Level selection and records** (decided by the user 2026-11-12): a
   level is done when the robot leaves it through a teleporter to a
@@ -1857,6 +1857,25 @@ Rust workspace (see README). What is ported and tested:
   The port maps the picture's height onto the screen's (v = y · 480 /
   364 - 68), so every aim is inside the window; the bands keep their
   order and relative size.
+- **Story sequences** (`movie.rs`; NOTES.md "Story sequences"): played
+  after New Game (the intro, then the game fades in from black), after
+  levels 10/11, 20, 30, 40 (`Game::movie`; then the teleport's fade into
+  the next level) and 50 (the ending, then the menu), not after a cheat
+  (as the original); the main menu's Review Movies plays the intro and the
+  four others in a row (seg1:0x748c). The engine's events are carried out
+  on three pictures (offscreen, buffer, window) as QuickDraw would; the
+  captions are texts over the window in their fonts (Helvetica, Times,
+  New York, Geneva; look-alikes where missing) and colours, gone when
+  drawn again in black or drawn over; the fades as brightness, a step a
+  60th of a second; the waits by the clock (60 ticks a second, not the
+  game's speed). Skipping: the original takes the mouse button; the port
+  also any key and any pad button. A skip goes to the movie's last fade
+  out (seg4:0x5c80): after a skip the original draws nothing more. Checked
+  in the running window: Review Movies (the intro's scene, actors and
+  captions), New Game with the intro skipped by a key (level 1 follows).
+  Not seen in the window: a movie after a level (the test aid cannot play
+  to level 10); the trigger is the core's `Game::movie`.
+- **Main menu**: Review Movies after Levels.
 - **Platform edges** (option, BUGS.md "A white line on the right end
   of red platforms"; decided 2026-11-10): the extract tool writes sheet
   133 twice, as the original draws it (its region leaves out row 9,

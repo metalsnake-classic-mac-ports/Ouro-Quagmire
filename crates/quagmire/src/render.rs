@@ -88,7 +88,7 @@ impl Assets {
     }
 }
 
-fn mirrored(img: &Image) -> Image {
+pub(crate) fn mirrored(img: &Image) -> Image {
     let mut rgba = Vec::with_capacity(img.rgba.len());
     for y in 0..img.height {
         for x in (0..img.width).rev() {

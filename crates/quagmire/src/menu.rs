@@ -33,6 +33,8 @@ pub enum Action {
     Timeline,
     NewGame,
     Level(i16),
+    /// Review Movies: the story sequences
+    Review,
     Sound,
     /// The platform-edge option toggled
     Edge,
@@ -48,6 +50,7 @@ enum Item {
     Timeline,
     NewGame,
     Levels,
+    Review,
     Controls,
     Help,
     Sound,
@@ -140,7 +143,7 @@ impl Menu {
         } else if self.saved {
             v.push(Item::Continue);
         }
-        v.extend([Item::NewGame, Item::Levels, Item::Controls, Item::Help, Item::Sound, Item::Edge, Item::Quit]);
+        v.extend([Item::NewGame, Item::Levels, Item::Review, Item::Controls, Item::Help, Item::Sound, Item::Edge, Item::Quit]);
         v
     }
 
@@ -151,6 +154,7 @@ impl Menu {
             Item::Timeline => "Timeline".into(),
             Item::NewGame => "New Game".into(),
             Item::Levels => "Levels".into(),
+            Item::Review => "Review Movies".into(),
             Item::Controls => "Set Controls".into(),
             Item::Help => "Help".into(),
             Item::Sound => format!("Sound: {}", if sound { "On" } else { "Off" }),
@@ -316,6 +320,7 @@ impl Menu {
                 None
             }
             Item::Sound => Some(Action::Sound),
+            Item::Review => Some(Action::Review),
             Item::Edge => Some(Action::Edge),
             Item::Quit => Some(Action::Quit),
         }

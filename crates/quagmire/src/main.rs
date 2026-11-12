@@ -13,6 +13,7 @@ mod audio;
 mod fade;
 mod keys;
 mod menu;
+mod movie;
 mod pad;
 mod records;
 mod render;
@@ -126,6 +127,7 @@ fn main() -> Result<()> {
     let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let mut assets = Assets::load(&files)?;
+    let movies = movie::load(&files);
     let count = scripts.len() as i16;
     let number = number.map(|n| n.clamp(1, count));
 
@@ -254,6 +256,9 @@ fn main() -> Result<()> {
     let mut fading: Option<fade::Fade> = None;
     let mut last_view = Canvas::new(WIDTH, HEIGHT);
     let mut last_lines: Vec<text::Line> = Vec::new();
+    // a story sequence playing (movie.rs), and what follows it
+    let mut player: Option<movie::Player> = None;
+    let mut after_movie = AfterMovie::Menu;
     loop {
         pass += 1;
         while script.last().is_some_and(|(n, _)| *n <= pass) {
@@ -283,6 +288,25 @@ fn main() -> Result<()> {
             // in the menus and the timeline the arrows, Return and Escape,
             // in play Start and Back as Escape and Backspace
             pad.device(&e);
+            // a story sequence: the mouse button (as the original), a key
+            // or a pad button skips it
+            if let Some(p) = &mut player {
+                match e {
+                    Event::Quit { .. } => return quit(&game, &screen, &mut timeline),
+                    Event::MouseButtonDown { .. } | Event::KeyDown { repeat: false, .. } | Event::GamepadButtonDown { .. } => p.skip(Instant::now()),
+                    Event::Window { win_event: WindowEvent::FocusLost, .. } => {
+                        focus_lost = true;
+                        audio.pause();
+                    }
+                    Event::Window { win_event: WindowEvent::FocusGained, .. } => {
+                        focus_lost = false;
+                        audio.resume();
+                        p.resume(Instant::now());
+                    }
+                    _ => {}
+                }
+                continue;
+            }
             let pressed = pad.pressed(&e);
             if in_menu && menu.waiting() {
                 if let Some(p) = pressed {
@@ -366,9 +390,19 @@ fn main() -> Result<()> {
             }
             Some(menu::Action::NewGame) => {
                 timeline.clear();
-                start(&mut game, None);
                 in_menu = false;
-                fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
+                // the intro first (seg1:0x6fb6), then the game
+                player = movie::Player::new(&["intro"], &movies, &last_view, &last_lines, Instant::now());
+                if player.is_some() {
+                    after_movie = AfterMovie::NewGame;
+                } else {
+                    start(&mut game, None);
+                    fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
+                }
+            }
+            Some(menu::Action::Review) => {
+                player = movie::Player::new(&movie::REVIEW, &movies, &last_view, &last_lines, Instant::now());
+                after_movie = AfterMovie::Menu;
             }
             Some(menu::Action::Level(n)) => {
                 timeline.clear();
@@ -405,6 +439,35 @@ fn main() -> Result<()> {
             None => {}
         }
         let now = Instant::now();
+        if let Some(p) = &mut player {
+            let done = !focus_lost && p.update(now, &assets, &mut audio)?;
+            let (c, l) = p.view();
+            present(&mut canvas, &mut texture, &creator, &c, &fonts, l.clone(), &mut text_texture, &mut text_shown)?;
+            if focus_lost {
+                overlay(&mut canvas, "PAUSED")?;
+            }
+            canvas.present();
+            if !vsync || focus_lost {
+                std::thread::sleep(Duration::from_millis(if focus_lost { 10 } else { 2 }));
+            }
+            if done {
+                player = None;
+                last_view = c;
+                last_lines = l;
+                // the movie ended faded out: what follows fades in from black
+                let black = Canvas::new(WIDTH, HEIGHT);
+                match after_movie {
+                    AfterMovie::NewGame => {
+                        start(&mut game, None);
+                        fading = Some(fade::Fade::new(black, Vec::new(), fade::START_OUT, Instant::now()));
+                    }
+                    AfterMovie::Teleport => fading = Some(fade::Fade::new(black, Vec::new(), fade::TELEPORT_OUT, Instant::now())),
+                    AfterMovie::Menu => {}
+                }
+            }
+            next = Instant::now();
+            continue;
+        }
         if in_timeline {
             let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
             let lines = timeline.draw(&mut c, &fonts);
@@ -448,7 +511,7 @@ fn main() -> Result<()> {
             next = Instant::now();
         }
         let mut steps = 0;
-        while !focus_lost && !in_menu && !in_timeline && fading.is_none() && Instant::now() >= next && steps < 8 {
+        while !focus_lost && !in_menu && !in_timeline && fading.is_none() && player.is_none() && Instant::now() >= next && steps < 8 {
             steps += 1;
             let mouse = events.mouse_state();
             let (pad_held, pad_throw) = pad.actions(&settings.pad);
@@ -462,9 +525,15 @@ fn main() -> Result<()> {
             };
             let before = game.ticks_per_frame;
             game.frame(&input);
+            // a story sequence after the level left (seg2:0x49c8), then the
+            // teleport's fade (or, after level 50, the menu)
+            if let Some(level) = game.movie.take() {
+                player = movie::Player::new(&[movie::after_level(level)], &movies, &last_view, &last_lines, Instant::now());
+                after_movie = if game.finished { AfterMovie::Menu } else { AfterMovie::Teleport };
+            }
             // teleported (seg2:0x1222): fade out from the picture shown,
             // the game waits until the fade in is over
-            if game.stamps.contains(&quagmire_core::game::Stamp::Level) {
+            if player.is_none() && game.stamps.contains(&quagmire_core::game::Stamp::Level) {
                 fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::TELEPORT_OUT, Instant::now()));
             }
             screen.update(&game, &assets)?;
@@ -546,6 +615,16 @@ fn main() -> Result<()> {
             std::thread::sleep(Duration::from_millis(if focus_lost { 10 } else { 2 }));
         }
     }
+}
+
+/// What follows a story sequence.
+enum AfterMovie {
+    /// The intro: the game starts
+    NewGame,
+    /// After a level: the teleport's fade into the next
+    Teleport,
+    /// Review Movies, the ending: the menu
+    Menu,
 }
 
 /// A level's start view for the level selection: the window after the
