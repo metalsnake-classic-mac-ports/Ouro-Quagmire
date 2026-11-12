@@ -5,8 +5,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Watch the original
 - [ ] Sound: record a run with `SS_SOUND_FILE` (check it plays, and what
       "LevelClear" 417 does)
-- [ ] Password Continue, Review Movies, Pause, Abort Game, the registration
-      form (⌘P twice in the menus?); a level end and the password shown
+- [ ] Review Movies, Pause, Abort Game, the registration form (⌘P twice in the
+      menus?); a level end
 - [ ] Measure a frame in the emulator (a memory read of `-0x5b4` and the
       frame rate) - needs a peek command or a debug build
 - [ ] Help: why only page 180 showed (151 and 181 are help pages too); the
@@ -28,7 +28,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       then (items are not placed when level = `-0x856`)
 - [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
       kind; the dump to cover all state the port keeps (enemy fields, items, score)
-- [ ] Password check and display (seg1:0x6fba ff., seg2:0xfea)
 - [ ] Story sequences (seg4) and when they play
 - [ ] The `LSP ` 2000 resource; who reads it
 - [ ] Confirm THINK Pascal (runtime routine shapes) and note its calling convention
@@ -60,7 +59,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option
-- [ ] Frontend: the title screen and menus (New Game, Password, Pause,
+- [ ] Frontend: the title screen and menus (New Game, Pause,
       Help pages, keys dialog), the story sequences (`Game::movie`)
 - [ ] Frontend: the teleport's presentation (fades, seg2:0x1222), the game over sequence (sound 416, fade, title)
 - [ ] Aiming: the original's window sits on a 480-line screen, so `GetMouse` reaches
