@@ -28,3 +28,13 @@ pub fn scripts() -> Option<Vec<quagmire_core::level::Script>> {
     let code5 = res.get(b"CODE", 5).unwrap();
     Some(quagmire_original::levels::extract(&code5[4..]).unwrap())
 }
+
+/// The story sequences read from the original's CODE 4 (and CODE 0).
+#[allow(dead_code)]
+pub fn movies() -> Option<Vec<quagmire_core::movie::Script>> {
+    let app = work_file("orig/Quagmire.rsrc")?;
+    let file = std::fs::read(app).unwrap();
+    let res = quagmire_original::resfork::Resources::parse(&quagmire_original::resfork::fork_of(&file)).unwrap();
+    let code4 = res.get(b"CODE", 4).unwrap();
+    Some(quagmire_original::movies::extract(&code4[4..], res.get(b"CODE", 0).unwrap()).unwrap())
+}

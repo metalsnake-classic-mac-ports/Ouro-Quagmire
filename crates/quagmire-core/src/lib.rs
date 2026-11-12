@@ -9,6 +9,7 @@ pub mod enemies;
 pub mod game;
 pub mod input;
 mod items;
+pub mod movie;
 pub mod level;
 mod ladder;
 mod projectile;

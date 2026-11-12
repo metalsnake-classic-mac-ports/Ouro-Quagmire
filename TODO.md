@@ -47,11 +47,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
-- [ ] Story sequences (NOTES.md "Story sequences"): the scripts from CODE 4 into the
-      pack (movies.txt; the intro's and the ending's loops and inline calls as
-      commands of their own), the helpers ported (scenes 1-6, the costume table
-      0x598, the nested helpers, 0x5c80), played from `Game::movie` and Review
-      Movies; differential test against re/work/diff/movies/*.txt
+- [ ] Story sequences: play them in the frontend (the engine's events on the
+      offscreen, buffer and window; captions in their fonts; the fades; skip by
+      click, key or pad), after New Game, after levels 10/11, 20, 30, 40 and 50
+      (`Game::movie`), and Review Movies in the menu
 - [ ] Frontend: the title's moving credits sign (PICT 130 on its cart, seg3:0x228?)
 - [ ] Gamepad: try it with a real pad (aim speed, dead zone, the menus); maybe later
       shared by all ports in a common Ouro framework

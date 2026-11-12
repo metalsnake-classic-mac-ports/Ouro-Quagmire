@@ -5,6 +5,7 @@
 
 pub mod bytes;
 pub mod levels;
+pub mod movies;
 pub mod pack;
 pub mod pict;
 pub mod ppat;

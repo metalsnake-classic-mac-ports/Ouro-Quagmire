@@ -991,14 +991,35 @@ rect, -0x20e + 8 k its old rect, -0x226 + 8 k a rect it jumps to, frame
 tables at -0x1ee + 0x18 k (sources) and -0x1ae + 0x18 k (changes), -0x148
 + 2 k the frame shown.
 
+**The port** (2026-11-12). The extract tool runs each movie routine in a
+small 68k interpreter (`quagmire_original::movies`, only the instruction
+forms these routines use; anything else is an error naming its address)
+with the constants it has: the scene's set-up, the costume table, the
+nested helpers and the loops are run through, and what is left is the
+list of the engine's primitives (`quagmire_core::movie::Op`: the seg4
+helpers 0x0, 0x44, 0x8c, 0x282, 0x4a6, 0x4d0, 0x40da; CopyBits
+seg1:0x4c1c, PlaySound 0x4a90, the fades seg2:0x280 / 0x2cc, the domes'
+lights seg3:0x96c; SetPort, ForeColor, FillRect, FrameRect), written to
+`movies.txt` in the pack. The globals the engine keeps (actors and
+captions -0x326 .. -0x139, teleporters -0x8dc .. -0x8a1) are not known
+there: reading one gives a reference (`g-0x1de.2-102`, read when the
+command runs), writing one a `set` command; a run-time value copied into
+a local becomes a snapshot in an engine slot from -0x1000 on (the ending
+saves actor 2's rect at 0x4c54 and puts it back at 0x4fa6, after it
+moved). The core's engine (`quagmire_core::movie::events`) runs a script
+against those globals and gives the QuickDraw calls, waits, fades and
+sounds in order (`Event`), with the sprite queue and pass (seg3:0x948,
+0x8b0, 0x6b8 as QuickDraw calls) and the mirroring (0xb88) ported.
+
 `re/tools/emu_movie.py NAME` runs a movie in Unicorn (TickCount one tick
-a call, the button never down) and records every drawing call with its
-tick (`re/work/diff/movies/*.txt`: intro 3076 calls to tick 7800, l10
-1337 / 6197, l20 2606 / 10051, l30 3080 / 6927, l40 1861 / 7751, end
-8071 / 19108). `re/tools/movie_scripts.py` reads the scripts out of the
-code (a prototype for the extract tool): l10, l20, l30, l40 completely;
-the intro stops at an inline SetRect (0x34c2: actor 1 placed), the
-ending at its first loop (0x48fa: a picture copied in 55 steps).
+a call, the button never down) and records every event in the engine's
+format (`re/work/diff/movies/*.txt`); `tests/diff_movies.rs` compares:
+**all six equal, line for line** (intro 3336 lines, l10 1409, l20 3096,
+l30 3741, l40 2241, end 10042). Planted bugs caught: the mirrored moves,
+the domes' last step, the pending rect, the mirroring's width. Not
+reached: the sprite pass's status bar band (the movies' sprites stay in
+the strip, y 106-260). `re/tools/movie_scripts.py` was the parser's
+first sketch (straight call chains only).
 
 ### Pictures
 

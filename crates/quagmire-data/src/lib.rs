@@ -2,6 +2,7 @@
 //! files, written by `ouro-quagmire-extract` from the original.
 
 pub mod levels;
+pub mod movies;
 pub mod pack;
 
 #[derive(Debug, thiserror::Error)]

@@ -7,7 +7,7 @@ use quagmire_data::pack::{FORMAT, Image, encode_png, encode_wav};
 
 use crate::bytes::be16;
 use crate::resfork::Resources;
-use crate::{levels, pict, ppat, snd};
+use crate::{levels, movies, pict, ppat, snd};
 
 /// Sprite sheets and their mask pictures (NOTES.md, "Pictures": sprite N
 /// has its mask in N + 1, except 132/131 and 130/150).
@@ -30,6 +30,8 @@ pub enum Error {
     Ppat(#[from] ppat::Error),
     #[error(transparent)]
     Levels(#[from] levels::Error),
+    #[error(transparent)]
+    Movies(#[from] movies::Error),
     #[error("{0}")]
     Other(String),
 }
@@ -71,6 +73,9 @@ pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let code5 = res.get(b"CODE", 5)?;
     let scripts = levels::extract(&code5[4..])?;
     files.insert("levels.txt".to_string(), quagmire_data::levels::write(&scripts).into_bytes());
+    let code4 = res.get(b"CODE", 4)?;
+    let movies = movies::extract(&code4[4..], res.get(b"CODE", 0)?)?;
+    files.insert("movies.txt".to_string(), quagmire_data::movies::write(&movies).into_bytes());
     let pal = screen_palette(res)?;
     for (sheet, mask) in SHEETS {
         let s = pict::render(res.get(b"PICT", sheet)?)?;
