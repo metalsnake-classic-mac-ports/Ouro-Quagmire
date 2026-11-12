@@ -9,6 +9,7 @@
 use quagmire_core::rect::Rect;
 use sdl3::keyboard::Scancode;
 
+use crate::records::{Records, clock};
 use crate::render::{Assets, Canvas, HEIGHT, WIDTH};
 use crate::text::{Face, Fonts, Line};
 
@@ -68,7 +69,11 @@ fn main_rect(rows: usize) -> Rect {
 }
 const ROW: i16 = 18;
 /// The level list: 14 rows.
-const LIST: Rect = Rect::set(96, 40, 416, 40 + LIST_ROWS as i16 * 16 + 32);
+const LIST: Rect = Rect::set(8, 20, 504, 20 + LIST_ROWS as i16 * 16 + 32);
+/// The list's column (the rest shows the chosen level)
+const COLUMN: i16 = 236;
+/// The chosen level's start picture at half size, and its records under it
+const PREVIEW: (i16, i16) = (LIST.left + COLUMN + 4, LIST.top + 12);
 const LIST_ROWS: usize = 14;
 
 impl Menu {
@@ -164,7 +169,7 @@ impl Menu {
                 }
             }
             Page::Levels { first } => {
-                if let Some(k) = row_at(Rect::set(LIST.left, LIST.top + 8, LIST.right, LIST.bottom), x, y, LIST_ROWS) {
+                if let Some(k) = row_at(Rect::set(LIST.left, LIST.top + 8, LIST.left + COLUMN, LIST.bottom), x, y, LIST_ROWS) {
                     let sel = first + k;
                     if sel < self.names.len() {
                         self.selected = sel;
@@ -216,7 +221,14 @@ impl Menu {
     /// Draw the menu into `c` (the picture behind it is drawn first:
     /// the title, a help page, or the game when `game_picture` is given) and
     /// return its texts.
-    pub fn draw(&self, c: &mut Canvas, assets: &Assets, fonts: &Fonts, game_picture: Option<&Canvas>, sound: bool) -> Vec<Line> {
+    /// The level chosen in the level selection (1-based).
+    pub fn chosen_level(&self) -> Option<i16> {
+        matches!(self.page, Page::Levels { .. }).then_some(self.selected as i16 + 1)
+    }
+
+    /// `preview`: the chosen level's start picture (level selection).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(&self, c: &mut Canvas, assets: &Assets, fonts: &Fonts, game_picture: Option<&Canvas>, sound: bool, records: &Records, preview: Option<&Canvas>) -> Vec<Line> {
         let mut lines = Vec::new();
         if let Page::Help(k) = self.page {
             if let Some(p) = assets.pictures.get(&HELP[k]) {
@@ -258,19 +270,49 @@ impl Menu {
                     let top = LIST.top + 16 + k as i16 * 16;
                     let chosen = n == self.selected;
                     if chosen {
-                        c.fill(Rect::set(LIST.left + 4, top - 2, LIST.right - 4, top + 14), YELLOW);
+                        c.fill(Rect::set(LIST.left + 4, top - 2, LIST.left + COLUMN, top + 14), YELLOW);
                     }
                     let color = if chosen { BLACK } else { YELLOW };
                     let base = (top + 10) as f32;
-                    lines.push(Line { x: (LIST.left + 30) as f32 - fonts.width(Face::Chicago, 10.0, &(n + 1).to_string()), baseline: base, size: 10.0, face: Face::Chicago, color, text: (n + 1).to_string() });
-                    lines.push(Line { x: (LIST.left + 40) as f32, baseline: base, size: 10.0, face: Face::Chicago, color, text: self.names[n].clone() });
+                    let num = (n + 1).to_string();
+                    lines.push(Line { x: (LIST.left + 30) as f32 - fonts.width(Face::Chicago, 10.0, &num), baseline: base, size: 10.0, face: Face::Chicago, color, text: num });
+                    // done: a tick before the name
+                    if records.levels.contains_key(&(n as i16 + 1)) {
+                        tick(c, LIST.left + 36, top + 1, if chosen { BLACK } else { YELLOW });
+                    }
+                    let name = &self.names[n];
+                    let room = (COLUMN - 56) as f32;
+                    let w = fonts.width(Face::Chicago, 10.0, name);
+                    let size = if w > room { 10.0 * room / w } else { 10.0 };
+                    lines.push(Line { x: (LIST.left + 50) as f32, baseline: base, size, face: Face::Chicago, color, text: name.clone() });
+                }
+                // the chosen level: its start picture and records
+                let (px, py) = PREVIEW;
+                c.fill(Rect::set(px - 1, py - 1, px + 257, py + 183), YELLOW);
+                if let Some(p) = preview {
+                    for y in 0..182 {
+                        for x in 0..256 {
+                            c.rgb[(py + y) as usize * WIDTH + (px + x) as usize] = p.rgb[(2 * y as usize) * WIDTH + 2 * x as usize];
+                        }
+                    }
+                }
+                let n = self.selected as i16 + 1;
+                let row = |k: i16, text: String| Line { x: px as f32, baseline: (py + 196 + 13 * k) as f32, size: 10.0, face: Face::Chicago, color: YELLOW, text };
+                match records.levels.get(&n) {
+                    Some(r) => {
+                        let t = |t: crate::records::Time| format!("{}  ({} {})", clock(t.frames), t.deaths, if t.deaths == 1 { "death" } else { "deaths" });
+                        lines.push(row(0, format!("Best:     {}", t(r.best))));
+                        lines.push(row(1, format!("First:    {}", t(r.first))));
+                        lines.push(row(2, format!("Latest:  {}", t(r.latest))));
+                    }
+                    None => lines.push(row(0, "Not done yet".into())),
                 }
                 // more above / below: small triangles at the right
                 if first > 0 {
-                    triangle(c, LIST.right - 16, LIST.top + 6, false);
+                    triangle(c, LIST.left + COLUMN - 14, LIST.top + 6, false);
                 }
                 if first + LIST_ROWS < self.names.len() {
-                    triangle(c, LIST.right - 16, LIST.bottom - 12, true);
+                    triangle(c, LIST.left + COLUMN - 14, LIST.bottom - 12, true);
                 }
                 lines.push(hint(fonts, "↑ ↓ choose   Return: play   Esc: back"));
             }
@@ -291,6 +333,16 @@ fn triangle(c: &mut Canvas, x: i16, y: i16, down: bool) {
     for k in 0..5 {
         let row = if down { y + k } else { y + 4 - k };
         c.fill(Rect::set(x + k, row, x + 9 - k, row + 1), DIM);
+    }
+}
+
+/// A tick mark, 9 x 8.
+fn tick(c: &mut Canvas, x: i16, y: i16, color: [u8; 3]) {
+    for k in 0..4 {
+        c.fill(Rect::set(x + k, y + 4 + k, x + k + 2, y + 6 + k), color);
+    }
+    for k in 0..5 {
+        c.fill(Rect::set(x + 4 + k, y + 6 - k, x + 6 + k, y + 8 - k), color);
     }
 }
 

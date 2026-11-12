@@ -89,6 +89,26 @@ pub enum Stamp {
     Level,
 }
 
+/// A level left through a teleporter (the Ouro ports' level records): one
+/// run from entering the level to leaving it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Run {
+    pub level: i16,
+    /// The level the teleporter leads to (51 after level 50: the end)
+    pub to: i16,
+    /// Frames played in the level (30 a second at the original's speed)
+    pub frames: u32,
+    /// Deaths in the level since entering it
+    pub deaths: u32,
+}
+
+impl Run {
+    /// The level is done: left forward, to a higher level.
+    pub fn done(&self) -> bool {
+        self.to > self.level
+    }
+}
+
 /// What the Mac reports in a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Input {
@@ -265,6 +285,10 @@ pub struct Game {
     /// Frames played in this level (since the robot came in through a
     /// teleporter; a death does not reset it).
     pub level_frames: u32,
+    /// Deaths in this level since the robot came in.
+    pub level_deaths: u32,
+    /// The level left through a teleporter this frame.
+    pub run: Option<Run>,
 }
 
 pub(crate) const ENERGY_FULL: i16 = 114;
@@ -311,6 +335,8 @@ impl Game {
             count_deaths: false,
             deaths: 0,
             level_frames: 0,
+            level_deaths: 0,
+            run: None,
         }
     }
 
@@ -430,6 +456,7 @@ impl Game {
         self.picture_serial = self.picture_serial.wrapping_add(1);
         self.stamps.push(Stamp::Level);
         self.level_frames = 0;
+        self.level_deaths = 0;
         self.level.prepare_movers();
         self.place(arrive, arrive_platform);
         self.arrival = arrive;
@@ -466,6 +493,7 @@ impl Game {
     pub fn frame(&mut self, input: &Input) {
         self.sounds.clear();
         self.stamps.clear();
+        self.run = None;
         self.menu = None;
         self.movie = None;
         self.frame_mouse = input.mouse;
@@ -553,6 +581,7 @@ impl Game {
         if self.count_deaths {
             // a death costs nothing: the lives stay as they are
             self.deaths = self.deaths.saturating_add(1);
+            self.level_deaths = self.level_deaths.saturating_add(1);
             self.robot.lives += 1;
         }
         self.robot.lives -= 1;

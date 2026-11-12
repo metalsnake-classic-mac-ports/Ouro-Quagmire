@@ -36,9 +36,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Port rules (CLAUDE.md, "How every port plays", 2026-11-12)
 - [ ] Password Continue and the password check (seg1:0x6fba ff.) go: the level selection
       replaces them
-- [ ] Level selection in the main menu: 50 levels with name ("Level n name" from the
-      scripts) and a thumbnail of the start view, done mark, best / first / latest time,
-      deaths; decide what a run's time is (teleporters lead between levels, some back)
+- [ ] Level selection: the same layout in every Ouro port (S.C.Out and Harry to follow
+      Quagmire's: list left with ticks, start view and first / best / latest time right)
 - [ ] Rewind: a snapshot every few seconds, forks as a tree, a timeline with screenshots
 - [ ] Game speed separate from the frame rate: the core keeps its 30 / 15 / fast frames a
       second (Option+S), the picture runs at the display's rate with the sprites drawn

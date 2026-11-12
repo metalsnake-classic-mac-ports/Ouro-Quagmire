@@ -1612,6 +1612,19 @@ Rust workspace (see README). What is ported and tested:
   -S / -A as in the original (Abort Game goes to the menu). Left out:
   Print Registration Form. Not yet: Set Controls, Review Movies, the
   title's moving credits sign, the level selection's marks and counters.
+- **Level selection and records** (decided by the user 2026-11-12): a
+  level is done when the robot leaves it through a teleporter to a
+  higher level (`Run::done`; level 50's exit leads to "51"); a run's time
+  is from entering the level to that (`Game::level_frames`, 30 a
+  second), deaths do not reset it and are counted per run
+  (`Game::level_deaths`); going back and coming in again starts a new
+  run. The core reports each level left (`Game::run`); the frontend
+  keeps per level the first, best (fewest frames, then deaths) and latest
+  done run with its deaths (`records.rs`, `Ouro Quagmire/records.json`);
+  runs with a cheat are not recorded. The level list marks done levels
+  with a tick and shows for the chosen one its start view at half size
+  (the window after the level's first frame, seed 1) and the three
+  times.
 - **Continue** (`save.rs`): quitting the program (window closed, Quit,
   Command-Q) or leaving the game (Abort Game) saves the exact state in
   SDL's pref folder (`Ouro Quagmire/continue/`): the core's `Game` as

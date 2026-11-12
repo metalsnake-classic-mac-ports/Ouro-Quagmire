@@ -12,6 +12,7 @@
 mod audio;
 mod keys;
 mod menu;
+mod records;
 mod render;
 mod save;
 mod speed;
@@ -147,7 +148,8 @@ fn main() -> Result<()> {
             }
         }
         let mut c = Canvas::new(WIDTH, HEIGHT);
-        let lines = m.draw(&mut c, &assets, &fonts, None, true);
+        let preview = m.chosen_level().map(|n| start_view(&scripts, n, &assets)).transpose()?;
+        let lines = m.draw(&mut c, &assets, &fonts, None, true, &records::Records::default(), preview.as_ref());
         return write_bmp(out, &with_text(&c, &fonts, &lines));
     }
     if let Some(out) = screenshot {
@@ -189,6 +191,8 @@ fn main() -> Result<()> {
     let mut game = Game::new(scripts, seed);
     // straight into a level with --level, else the menu over the title
     let all_scripts = game.scripts.clone();
+    let mut records = records::Records::load();
+    let mut previews: std::collections::BTreeMap<i16, Canvas> = std::collections::BTreeMap::new();
     let mut menu = menu::Menu::new(names);
     menu.saved = save::exists();
     let mut in_menu = number.is_none();
@@ -277,7 +281,16 @@ fn main() -> Result<()> {
                 let behind = menu.game.then_some(&screen.window);
                 let pic = menu_canvas.clone();
                 let mut c = pic;
-                let l = menu.draw(&mut c, &assets, &fonts, behind, audio.on);
+                let preview = match menu.chosen_level() {
+                    Some(n) => {
+                        if !previews.contains_key(&n) {
+                            previews.insert(n, start_view(&all_scripts, n, &assets)?);
+                        }
+                        previews.get(&n)
+                    }
+                    None => None,
+                };
+                let l = menu.draw(&mut c, &assets, &fonts, behind, audio.on, &records, preview);
                 menu_canvas = c;
                 l
             };
@@ -303,6 +316,11 @@ fn main() -> Result<()> {
             let before = game.ticks_per_frame;
             game.frame(&input);
             screen.update(&game, &assets)?;
+            if let Some(run) = game.run
+                && !game.cheated
+            {
+                records.add(&run);
+            }
             speed.after_frame(&mut game, before, now);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);
@@ -350,6 +368,18 @@ fn main() -> Result<()> {
         }
         canvas.present();
     }
+}
+
+/// A level's start view for the level selection: the window after the
+/// first frame of the level (seed 1: random placements as in the tests).
+fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets) -> Result<Canvas> {
+    let mut g = Game::new(scripts.to_vec(), 1);
+    g.count_deaths = true;
+    g.start_level(n, &Input::default());
+    g.frame(&Input { ticks: 1000, ..Input::default() });
+    let mut s = render::Screen::new();
+    s.update(&g, assets)?;
+    Ok(s.window)
 }
 
 /// Keep a game under way for Continue.

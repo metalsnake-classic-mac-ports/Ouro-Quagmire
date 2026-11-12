@@ -108,6 +108,8 @@ impl Game {
             r.rect = Rect::set(r.rect.left, r.rect.top, r.rect.left, r.rect.top);
         }
         if self.robot.sub == 50 {
+            let to = self.level.teleporters[v].dest;
+            self.run = Some(crate::game::Run { level: self.level.number, to, frames: self.level_frames, deaths: self.level_deaths });
             self.movie_check();
             if self.playing {
                 let mouse = self.frame_mouse;
