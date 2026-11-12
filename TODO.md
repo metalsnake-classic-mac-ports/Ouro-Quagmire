@@ -35,11 +35,12 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       for `machine.py`
 
 ## Port rules (CLAUDE.md, "How every port plays", 2026-11-12)
-- [ ] Deaths instead of lives: no game over; a death counter instead of the life cards
-      (where to show it in the status bar: to decide); extra lives at 10 000 / 20 000 and
-      Option+T's lives have nothing left to do
-- [ ] No passwords: drop the password line of the status bar and the passwords in the
-      settings (just added); Password Continue becomes the level selection
+- [ ] Deaths instead of lives: no game over; in the status bar one robot card, then "×"
+      and the deaths (decided 2026-11-12); extra lives at 10 000 / 20 000 and Option+T's
+      lives have nothing left to do
+- [ ] No passwords: the status bar shows the level's name and time instead of
+      "PASSWORD:" and the password (decided 2026-11-12); drop the passwords in the
+      settings; Password Continue becomes the level selection
 - [ ] Level selection in the main menu: 50 levels with name ("Level n name" from the
       scripts) and a thumbnail of the start view, done mark, best / first / latest time,
       deaths; decide what a run's time is (teleporters lead between levels, some back)
@@ -51,7 +52,13 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Game speed separate from the frame rate: the core keeps its 30 / 15 / fast frames a
       second (Option+S), the picture runs at the display's rate with the sprites drawn
       between their last two positions; replaces the 60 / 120 fps "fast" display steps
-      (the fast setting stays as game speeds 60 and 120)
+      (the fast setting stays as game speeds 60 and 120); with the original's pictures
+      this shows little - fan datasets with more animation steps make it visible
+- [ ] Fan datasets (CLAUDE.md rule 8): graphics in higher resolution and with more
+      animation steps, sounds, levels with higher limits (10 platforms, 7 enemies, 6 items,
+      5 movers, 3 teleporters, 50 levels...), a config file in the format shared by the
+      ports; loading from the pack library later. Until then keep the renderer free of
+      the 512 × 364 size and the sheets' frame rects where it can be
 
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
