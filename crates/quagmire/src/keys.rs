@@ -99,6 +99,18 @@ pub fn keymap(state: &KeyboardState) -> [u8; 16] {
     map
 }
 
+/// The character the original's keys dialog gets for a key pressed: a
+/// letter by the keyboard layout, any other key by its position (as in
+/// play, so a key chosen there works the same in play).
+pub fn character(sc: Scancode) -> Option<i16> {
+    let key = Keycode::from_scancode(sc, SDL_KMOD_NONE, false).map_or(0, |k| k as u32);
+    if let Some(c) = char::from_u32(key).filter(char::is_ascii_lowercase) {
+        return Some(c as i16);
+    }
+    let &(_, code) = KEYS.iter().find(|(s, _)| *s == sc)?;
+    quagmire_core::input::key_to_char(usize::from(code))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

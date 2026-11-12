@@ -526,7 +526,7 @@ fn pixel(img: &Image, x: i16, y: i16) -> Option<[u8; 4]> {
 /// The old QuickDraw colours (`ForeColor`) on the 8-bit screen: the
 /// nearest colour of the standard palette (seen for red, green, yellow;
 /// cyan, blue and magenta by the same rule).
-fn quickdraw_color(c: i32) -> [u8; 3] {
+pub(crate) fn quickdraw_color(c: i32) -> [u8; 3] {
     match c {
         30 => [255, 255, 255],
         69 => YELLOW,

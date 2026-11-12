@@ -4,6 +4,7 @@
 //! Addresses in comments are the original's (`segN:0xOFFSET`, A5 offsets
 //! of globals as `-0x…`); see NOTES.md.
 
+pub mod controls;
 pub mod draw;
 pub mod enemies;
 pub mod game;

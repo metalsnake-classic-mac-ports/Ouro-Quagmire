@@ -49,8 +49,9 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option
 - [ ] Frontend: the title's moving credits sign (PICT 130 on its cart, seg3:0x228?),
-      Set Controls (the keys dialog, PICT 141/142), Review Movies, the story sequences
-      (`Game::movie`)
+      Review Movies, the story sequences (`Game::movie`)
+- [ ] Keys beyond the original's (a modern extension, to propose): arrows,
+      the number row, a second key per action, a gamepad
 - [ ] Frontend: the teleport's presentation (fades, seg2:0x1222), the game over sequence (sound 416, fade, title)
 - [ ] Aiming: the original's window sits on a 480-line screen, so `GetMouse` reaches
       above and below it (the 17 aim bands use 480 / 17); in a window just the

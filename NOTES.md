@@ -215,6 +215,59 @@ copy of the game has its own passwords (the help page's "greendog" is
 only an example). The port keeps them the same way: made once,
 stored with the settings.
 
+### Set Controls (seg2:0x2f82)
+
+The keys dialog, from the Game menu (also while playing: seg2:0x31d2
+saves the play window first and the end restores it).
+- A window 512 x 257 (`NewWindow`, white) centred on the screen's width,
+  top (h - 257 + 20) / 2: (64, 121) on 640 x 480. PICT 141 at its frame,
+  a black strip (509, 0, 513, 210); PICT 142 / mask 143 loaded as a
+  sheet: the arrow (75, 24, 95, 37) and the pressed buttons.
+- The keys are worked on in a copy (`-0xea8`, actions 1..6 = left,
+  right, down, up, jump, special as in `-0xeb4`); the chosen action in
+  the dialog's frame (`-0x1c(a6)`), 1 at the start.
+- seg2:0x271c draws the six keys' frames, pen 2, in order 1..6, each in
+  its action's colour: red 205, yellow 69, cyan 273 (down), green 341
+  (up), blue 409, magenta 137 (the names on the picture in the same
+  colours). seg2:0x254e is a key's frame rect: rows of keys 16 apart -
+  `q`..`]` from (231, 33), `a`..`'` from (235, 50) (17 high, the others
+  18), `z`..`/` from (243, 67), the keypad's 7 8 9 / 4 5 6 / 1 2 3 from
+  (434, 33 / 50 / 67), keypad 0 (434, 83, 466, 102), space (275, 83,
+  379, 101).
+- seg2:0x1f5c maps a character to its key's index (q..] 1..12, a..' 21..31,
+  z../ 41..50, keypad 7 8 9 61..63, 4 5 6 71..73, 1 2 3 81..83, 0 → 0,
+  space → 100; anything else 500: not on the picture); seg2:0x21f8 back.
+  44 keys can be chosen; the digits are the keypad's (a typed digit of
+  the number row frames the keypad key, and only the keypad works in
+  play: seg5:0x619e knows only the keypad's digits).
+- seg2:0x2c4c, the event loop (`WaitNextEvent`, sleep 60): Return held
+  (`GetKeys`, 0x24) is OK. A keyDown's character (`message & 0xff`, as
+  typed: the keyboard layout's, Shift included - `A` is not on the
+  picture) goes through seg2:0x2884 (on the picture?) to seg2:0x280a:
+  only when **no action has that key yet** (the chosen one included), the
+  old frame is drawn over in black, the key set and all frames drawn
+  again. So a key taken by another action must first be given away.
+- A mouseDown (point in rect seg2:0x24a0: strictly inside) checks OK
+  (76, 224, 145, 243), Save Settings (356, 224, 478, 243), Cancel (181,
+  225, 255, 242); each draws its pressed picture (142: OK (0, 0, 69, 19),
+  Cancel (0, 20, 74, 37), Save (0, 38, 120, 55)) and ends the dialog; OK
+  and Save copy the keys back to `-0xeb4`, Save also writes the prefs
+  (seg1:0x4ea6). Then the names' rows (x 0..210; y 14..40 left, 44..60
+  right, 75..91 **up**, 108..135 **down**, 143..170 jump, 181..207
+  special) choose an action (seg2:0x2b9e: the old arrow drawn over in
+  black through its mask, the new one drawn - seg2:0x2acc: at (14, 14 /
+  44 / 108 / 75 / 143 / 181) for actions 1..6). Then a click on the
+  keyboard picture (seg2:0x28b0: each key's rect 16 x 17, keypad 0
+  (434, 84, 466, 101), space (275, 84, 378, 101)) gives that key as a
+  typed one would.
+
+Checked: `re/tools/emu_keys.py` runs 0x1f5c, 0x21f8, 0x254e and 0x28b0
+(every point of v 20..110, h 220..480) in Unicorn →
+`re/work/diff/keys.txt` → `tests/diff_keys.rs` (the core's
+`controls.rs`); six planted bugs caught. The buttons, rows and arrow
+places are read from the code, not run. The port's dialog compared with
+the emulator's screenshot: the same pixels but for the keys changed.
+
 ### The robot (record `-0xd30`, seg2:0x79a4 → 0x4d2a)
 
 State `-0xd26`, sub-state `-0xd24` (frame counter), rect `-0xd16`
@@ -1616,10 +1669,10 @@ Rust workspace (see README). What is ported and tested:
   frame, Chicago yellow, the chosen line inverted): Resume (while a game
   waits behind it; Escape in play opens the menu), New Game, Levels (a
   list of the 50 levels by number and name; Return or a click starts
-  one - in place of Password Continue), Help (PICT 180, 151, 181, a key
+  one - in place of Password Continue), Set Controls (below), Help (PICT 180, 151, 181, a key
   or click for the next page), Sound, Quit. Keys and mouse; Command-Q /
   -S / -A as in the original (Abort Game goes to the menu). Left out:
-  Print Registration Form. Not yet: Set Controls, Review Movies, the
+  Print Registration Form. Not yet: Review Movies, the
   title's moving credits sign, the level selection's marks and counters.
 - **Level selection and records** (decided by the user 2026-11-12): a
   level is done when the robot leaves it through a teleporter to a
@@ -1664,3 +1717,15 @@ Rust workspace (see README). What is ported and tested:
 - **No name box**: the original's "Level n  name" box at the top left
   (seg2:0x428, see "The name box") is left out (decided by the user
   2026-11-12) - the status bar names the level.
+- **Set Controls** in the main menu: the original's keys dialog over the
+  title (or the game), at the original's place (`menu.rs`, rules in the
+  core's `controls.rs`). Differences: a key pressed counts by the
+  keyboard rules (letters by the layout, other keys by position), so the
+  number row's digits are not taken (in the original they framed the
+  keypad's digit, which then alone worked in play); Escape is Cancel;
+  the pressed button shows for 150 ms (the original closes at once); the
+  picture is drawn anew instead of drawing the old frame and arrow over
+  in black (BUGS.md). OK keeps the keys for the session, Save Settings
+  also writes them to SDL's pref folder (`Ouro Quagmire/settings.json`),
+  as the original's prefs; the keys in use also replace a Continue
+  save's or a snapshot's.

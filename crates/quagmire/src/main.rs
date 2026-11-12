@@ -15,6 +15,7 @@ mod menu;
 mod records;
 mod render;
 mod save;
+mod settings;
 mod speed;
 mod timeline;
 mod text;
@@ -105,7 +106,7 @@ fn main() -> Result<()> {
                 i += 1;
             }
             "--menu" => {
-                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels"))?);
+                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels|controls"))?);
                 i += 1;
             }
             "--frames" => {
@@ -147,6 +148,15 @@ fn main() -> Result<()> {
             for _ in 0..16 {
                 m.key(Scancode::Down);
             }
+        }
+        if page == "controls" {
+            // Set Controls; the jump key changed to J
+            for _ in 0..2 {
+                m.key(Scancode::Down);
+            }
+            m.key(Scancode::Return);
+            m.mouse(100, 53 + 150, true);
+            m.key(Scancode::J);
         }
         let mut c = Canvas::new(WIDTH, HEIGHT);
         let preview = m.chosen_level().map(|n| start_view(&scripts, n, &assets)).transpose()?;
@@ -193,11 +203,14 @@ fn main() -> Result<()> {
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs() as u32) | 1;
     let names: Vec<String> = scripts.iter().map(|s| s.name.clone()).collect();
     let mut game = Game::new(scripts, seed);
+    let mut settings = settings::Settings::load();
+    game.keys = settings.keys;
     // straight into a level with --level, else the menu over the title
     let all_scripts = game.scripts.clone();
     let mut records = records::Records::load();
     let mut previews: std::collections::BTreeMap<i16, Canvas> = std::collections::BTreeMap::new();
     let mut menu = menu::Menu::new(names);
+    menu.keys = settings.keys;
     menu.saved = save::exists();
     let mut in_menu = number.is_none();
     if let Some(n) = number {
@@ -253,7 +266,7 @@ fn main() -> Result<()> {
             eprintln!("shot after {pass} passes, {:.2} s, {} game frames", clock.elapsed().as_secs_f32(), game.frames);
             return Ok(());
         }
-        let mut action = None;
+        let mut action = if in_menu { menu.poll(Instant::now()) } else { None };
         for e in events.poll_iter() {
             match e {
                 Event::Quit { .. } => return quit(&game, &screen),
@@ -261,6 +274,8 @@ fn main() -> Result<()> {
                     Some(timeline::Choice::Play(k)) => match timeline.restore(k, &all_scripts) {
                         Ok((g, s)) => {
                             game = g;
+                            // the keys in use, not the snapshot's
+                            game.keys = menu.keys;
                             screen = s;
                             in_timeline = false;
                         }
@@ -329,10 +344,18 @@ fn main() -> Result<()> {
                 in_menu = false;
             }
             Some(menu::Action::Sound) => audio.on = !audio.on,
+            Some(menu::Action::Keys { keys, save }) => {
+                game.keys = keys;
+                settings.keys = keys;
+                if save {
+                    settings.save();
+                }
+            }
             Some(menu::Action::Quit) => return quit(&game, &screen),
             Some(menu::Action::Continue) => match save::load(&all_scripts) {
                 Ok((g, s)) => {
                     game = g;
+                    game.keys = menu.keys;
                     screen = s;
                     in_menu = false;
                     timeline.clear();

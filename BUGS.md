@@ -123,3 +123,13 @@ port does (kept / fixed / option) and why.
   now) and fixed (yellow edge), to compare in play before deciding the
   default. The pack holds the sheet as drawn (with the region) and the
   fixed row.
+- **The keys dialog's arrow leaves black marks** (seg2:0x2b9e): moving to
+  another action, the old arrow is drawn over in black through its mask
+  instead of the picture being drawn again; at LEFT (7 pixels) and
+  SPECIAL (24) the arrow covers the picture's blue frame, which then
+  keeps black spots. Port: **fixed** (the dialog is drawn anew each time;
+  the keys' frames, erased the same way, sit on black only).
+- **A number-row digit chooses the keypad's** (seg2:0x1f5c works on the
+  typed character): the keypad key is framed, and only it works in play.
+  Port: **fixed** in the frontend (keys count by position; the number row
+  is not on the picture, so it is not taken).
