@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, anyhow};
 use quagmire_core::draw::{Blit, ENEMY_SHEETS};
-use quagmire_core::game::{Game, Sheet, Sprite};
+use quagmire_core::game::{Game, Sheet, Sprite, Stamp};
 use quagmire_core::level::Level;
 use quagmire_core::rect::Rect;
 use quagmire_data::pack::{Image, decode_png};
@@ -171,6 +171,24 @@ pub fn picture_of(level: &Level, parts: &[Blit], assets: &Assets) -> Result<Canv
         c.blit(sheet, b);
     }
     Ok(c)
+}
+
+/// Apply a frame's stamps to the level picture.
+pub fn stamp(level: &mut Canvas, game: &Game, assets: &Assets) {
+    for s in &game.stamps {
+        match *s {
+            Stamp::Erase(r) => {
+                let Some(p) = assets.patterns.get(&game.level.world.pattern) else { continue };
+                for y in r.top.max(0)..r.bottom.min(level.height as i16) {
+                    for x in r.left.max(0)..r.right.min(level.width as i16) {
+                        let (x, y) = (x as usize, y as usize);
+                        let o = ((y % p.height) * p.width + x % p.width) * 4;
+                        level.rgb[y * level.width + x] = [p.rgba[o], p.rgba[o + 1], p.rgba[o + 2]];
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// One frame on screen: the level picture, the sprite queue in its order

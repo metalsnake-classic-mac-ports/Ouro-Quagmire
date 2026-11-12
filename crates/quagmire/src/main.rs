@@ -132,10 +132,19 @@ fn main() -> Result<()> {
         };
         let mut game = Game::new(scripts, 1);
         start(&mut game);
+        let mut serial = None;
+        let mut level = render::Canvas::new(WIDTH, HEIGHT);
         for k in 0..n {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
+            if serial != Some(game.picture_serial) {
+                level = render::picture_of(&game.level, &game.picture, &assets)?;
+                serial = Some(game.picture_serial);
+            }
+            render::stamp(&mut level, &game, &assets);
         }
-        let level = render::picture_of(&game.level, &game.picture, &assets)?;
+        if serial.is_none() {
+            level = render::picture_of(&game.level, &game.picture, &assets)?;
+        }
         let mut screen = render::Canvas::new(WIDTH, HEIGHT);
         render::frame(&mut screen, &level, &game, &assets);
         return write_bmp(&out, &screen);
@@ -206,6 +215,13 @@ fn main() -> Result<()> {
             };
             let before = game.ticks_per_frame;
             game.frame(&input);
+            // a new level's picture first, then this frame's stamps on it
+            if picture_serial != Some(game.picture_serial) {
+                level_picture = render::picture_of(&game.level, &game.picture, &assets)?;
+                canvas.window_mut().set_title(&format!("Quagmire - Level {} {}", game.level.number, game.level.name))?;
+                picture_serial = Some(game.picture_serial);
+            }
+            render::stamp(&mut level_picture, &game, &assets);
             speed.after_frame(&mut game, before, now);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);

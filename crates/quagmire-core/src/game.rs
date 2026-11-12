@@ -44,6 +44,14 @@ pub struct Sprite {
     pub dest: Rect,
 }
 
+/// A change the original makes to the level's offscreen picture (`-0xd94`)
+/// for good: the frontend applies them, in order, to its level picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stamp {
+    /// `EraseRect`: the level's background pattern (tiled from (0, 0))
+    Erase(Rect),
+}
+
 /// What the Mac reports in a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Input {
@@ -207,6 +215,8 @@ pub struct Game {
     /// frontend's level picture; `picture_serial` counts the levels entered.
     pub picture: Vec<crate::draw::Blit>,
     pub picture_serial: u32,
+    /// This frame's changes to the level picture.
+    pub stamps: Vec<Stamp>,
 }
 
 pub(crate) const ENERGY_FULL: i16 = 114;
@@ -249,6 +259,7 @@ impl Game {
             unported: None,
             picture: Vec::new(),
             picture_serial: 0,
+            stamps: Vec::new(),
         }
     }
 
@@ -400,6 +411,7 @@ impl Game {
     /// One pass of the main loop (seg5:0x6b80) while playing.
     pub fn frame(&mut self, input: &Input) {
         self.sounds.clear();
+        self.stamps.clear();
         self.menu = None;
         self.movie = None;
         self.frame_mouse = input.mouse;

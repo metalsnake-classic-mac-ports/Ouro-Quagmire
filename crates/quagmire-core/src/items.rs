@@ -21,10 +21,12 @@ impl Game {
                 self.anim(12, low(7), [0; 4]);
                 let v = self.robot.v as usize;
                 self.level.items[v].active = false;
-                // its picture is erased from the level; the robot's dirty
-                // rect grows over it (UnionRect into `-0xd1e`)
+                // its picture is erased from the level offscreen
+                // (seg2:0x51ca); the robot's dirty rect grows over it
+                // (UnionRect into `-0xd1e`)
                 let a = self.robot.old_rect;
                 let b = self.level.items[v].rect;
+                self.stamps.push(crate::game::Stamp::Erase(b));
                 self.robot.old_rect = Rect::new(a.top.min(b.top), a.left.min(b.left), a.bottom.max(b.bottom), a.right.max(b.right));
                 let kind = self.level.items[v].kind;
                 self.item_effect(kind);
