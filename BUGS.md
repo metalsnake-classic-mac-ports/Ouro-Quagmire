@@ -121,8 +121,10 @@ port does (kept / fixed / option) and why.
   1's screenshot (both red platforms). Port: **option** (decided
   2026-11-10): a switch between original (white edge, the default for
   now) and fixed (yellow edge), to compare in play before deciding the
-  default. The pack holds the sheet as drawn (with the region) and the
-  fixed row.
+  default. The pack holds the sheet as drawn (`sheets/133.png`) and with
+  the row drawn (`sheets/133-fixed.png`, the 28 pixels yellow); the main
+  menu's "Platform Edges: Original / Fixed" switches, saved as
+  `platform_edge`, and redraws the ends of the level under way at once.
 - **The keys dialog's arrow leaves black marks** (seg2:0x2b9e): moving to
   another action, the old arrow is drawn over in black through its mask
   instead of the picture being drawn again; at LEFT (7 pixels) and

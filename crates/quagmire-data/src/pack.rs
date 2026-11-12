@@ -7,6 +7,9 @@
 //! - `sheets/ID.png`: sprite sheets (PICT id), RGBA: the picture as the
 //!   game draws it into its offscreen (colours of the 16-colour system
 //!   palette mapped to the screen's), alpha from its mask picture
+//! - `sheets/133-fixed.png`: sheet 133 with the row its region leaves out
+//!   (the red platforms' right end's top edge yellow, not white): the
+//!   platform-edge option
 //! - `pictures/ID.png`: screens and other opaque pictures, RGB
 //! - `patterns/ID.png`: one tile of each `ppat`, RGB
 //! - `sounds/ID.wav`: the `snd ` resources, 8-bit unsigned mono WAV

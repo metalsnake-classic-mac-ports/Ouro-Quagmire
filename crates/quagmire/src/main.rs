@@ -125,7 +125,7 @@ fn main() -> Result<()> {
     }
     let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
-    let assets = Assets::load(&files)?;
+    let mut assets = Assets::load(&files)?;
     let count = scripts.len() as i16;
     let number = number.map(|n| n.clamp(1, count));
 
@@ -215,6 +215,8 @@ fn main() -> Result<()> {
     let mut previews: std::collections::BTreeMap<i16, Canvas> = std::collections::BTreeMap::new();
     let mut menu = menu::Menu::new(names);
     menu.controls = settings;
+    menu.fixed_edge = settings.fixed_edge;
+    assets.set_fixed_edge(settings.fixed_edge);
     let mut pad = pad::Pad::new(&sdl);
     menu.saved = save::exists();
     let mut in_menu = number.is_none();
@@ -375,8 +377,18 @@ fn main() -> Result<()> {
                 fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
             }
             Some(menu::Action::Sound) => audio.on = !audio.on,
+            Some(menu::Action::Edge) => {
+                settings.fixed_edge = !settings.fixed_edge;
+                menu.fixed_edge = settings.fixed_edge;
+                settings.save();
+                assets.set_fixed_edge(settings.fixed_edge);
+                screen.refresh_edge(&game, &assets)?;
+                // the level list's start pictures, made with the old sheet
+                previews.clear();
+            }
             Some(menu::Action::Controls(c)) => {
-                settings = c;
+                settings.keys = c.keys;
+                settings.pad = c.pad;
                 settings.save();
             }
             Some(menu::Action::Quit) => return quit(&game, &screen, &mut timeline),

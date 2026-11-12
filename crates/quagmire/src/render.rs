@@ -35,11 +35,19 @@ pub struct Assets {
     pub pictures: BTreeMap<i16, Image>,
     /// PICT 137 mirrored left to right
     pub robot_left: Image,
+    /// Sheet 133 as the original draws it and with its right ends' top
+    /// edge fixed (`sheets/133-fixed.png`), for the platform-edge option
+    edge: Option<(Image, Image)>,
 }
+
+/// The sheet with the platform-edge fault (BUGS.md, "A white line on the
+/// right end of red platforms") and the part of it the fix changes.
+pub const EDGE_SHEET: i16 = 133;
+const EDGE_RECT: Rect = Rect::set(0, 9, 28, 10);
 
 impl Assets {
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
-        let mut a = Assets { sheets: BTreeMap::new(), patterns: BTreeMap::new(), pictures: BTreeMap::new(), robot_left: Image { width: 0, height: 0, rgba: Vec::new() } };
+        let mut a = Assets { sheets: BTreeMap::new(), patterns: BTreeMap::new(), pictures: BTreeMap::new(), robot_left: Image { width: 0, height: 0, rgba: Vec::new() }, edge: None };
         for (name, data) in files {
             let Some((dir, file)) = name.split_once('/') else { continue };
             let Some(id) = file.strip_suffix(".png").and_then(|s| s.parse::<i16>().ok()) else { continue };
@@ -51,9 +59,21 @@ impl Assets {
             };
             map.insert(id, decode_png(data).with_context(|| name.clone())?);
         }
+        if let (Some(orig), Some(fixed)) = (a.sheets.get(&EDGE_SHEET), files.get(&format!("sheets/{EDGE_SHEET}-fixed.png"))) {
+            a.edge = Some((orig.clone(), decode_png(fixed).context("the fixed platform sheet")?));
+        }
         let robot = a.sheets.get(&ROBOT).ok_or_else(|| anyhow!("sheet {ROBOT} missing"))?;
         a.robot_left = mirrored(robot);
         Ok(a)
+    }
+
+    /// The platform-edge option: sheet 133 as the original draws it (white
+    /// edge) or fixed (yellow). Without the fixed sheet in the pack, the
+    /// original's.
+    pub fn set_fixed_edge(&mut self, fixed: bool) {
+        if let Some((orig, fix)) = &self.edge {
+            self.sheets.insert(EDGE_SHEET, if fixed { fix.clone() } else { orig.clone() });
+        }
     }
 
     /// The picture a sprite is cut from; movers come from the level's set.
@@ -369,6 +389,33 @@ impl Screen {
         out
     }
 
+    /// After the platform-edge option changed: the level's platform ends
+    /// drawn again (their row 9 from the sheet now in use) in the
+    /// offscreen and the window - only those pixels, so what the game drew
+    /// since the level began stays.
+    pub fn refresh_edge(&mut self, game: &Game, assets: &Assets) -> Result<()> {
+        if !game.playing || !game.picture.iter().any(|b| b.sheet == EDGE_SHEET) {
+            return Ok(());
+        }
+        let fresh = picture_of(&game.level, &game.picture, assets)?;
+        for b in game.picture.iter().filter(|b| b.sheet == EDGE_SHEET) {
+            let (l, t) = (b.src.left.max(EDGE_RECT.left), b.src.top.max(EDGE_RECT.top));
+            let (r, bo) = (b.src.right.min(EDGE_RECT.right), b.src.bottom.min(EDGE_RECT.bottom));
+            for sy in t..bo {
+                for sx in l..r {
+                    let (x, y) = (b.dst.left + sx - b.src.left, b.dst.top + sy - b.src.top);
+                    if let Some(p) = fresh.get(x, y) {
+                        let i = y as usize * WIDTH + x as usize;
+                        self.offscreen.rgb[i] = p;
+                        self.window.rgb[i] = p;
+                        self.bare.rgb[i] = p;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn enter(&mut self, game: &Game, assets: &Assets) -> Result<()> {
         self.offscreen = picture_of(&game.level, &game.picture, assets)?;
         self.window = self.offscreen.clone();
@@ -632,6 +679,38 @@ mod tests {
         }
         assert!(at0.rgb == want.rgb);
         assert!(at0.rgb != s.window.rgb);
+    }
+
+    /// The platform-edge option in level 1: switched on, the two red
+    /// platforms' right ends get a yellow top edge (56 pixels, as the
+    /// screenshot of the original shows them white), nothing else changes;
+    /// switched off, the original's again.
+    #[test]
+    fn platform_edge_option() {
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let mut assets = Assets::load(&files).unwrap();
+        let mut g = Game::new(scripts, 1);
+        g.start_level(1, &Input::default());
+        let mut s = Screen::new();
+        g.frame(&Input { ticks: 1000, ..Input::default() });
+        s.update(&g, &assets).unwrap();
+        let (off, win) = (s.offscreen.rgb.clone(), s.window.rgb.clone());
+        assets.set_fixed_edge(true);
+        s.refresh_edge(&g, &assets).unwrap();
+        let changed: Vec<usize> = (0..off.len()).filter(|&i| s.offscreen.rgb[i] != off[i]).collect();
+        assert_eq!(changed.len(), 56);
+        for &i in &changed {
+            assert_eq!(off[i], [255, 255, 255]);
+            assert_eq!(s.offscreen.rgb[i], [255, 255, 0]);
+            assert_eq!(s.window.rgb[i], [255, 255, 0]);
+        }
+        assert_eq!((0..win.len()).filter(|&i| s.window.rgb[i] != win[i]).count(), 56);
+        // a level drawn anew with the fixed sheet is the same
+        assert!(picture_of(&g.level, &g.picture, &assets).unwrap().rgb.iter().zip(&s.offscreen.rgb).all(|(a, b)| a == b));
+        assets.set_fixed_edge(false);
+        s.refresh_edge(&g, &assets).unwrap();
+        assert!(s.offscreen.rgb == off && s.window.rgb == win);
     }
 
     /// Level 1's spikes coming up (the top 2 px higher a frame, the bottom

@@ -34,6 +34,8 @@ pub enum Action {
     NewGame,
     Level(i16),
     Sound,
+    /// The platform-edge option toggled
+    Edge,
     Quit,
     /// A key or pad binding changed (saved at once)
     Controls(Settings),
@@ -49,6 +51,7 @@ enum Item {
     Controls,
     Help,
     Sound,
+    Edge,
     Quit,
 }
 
@@ -97,11 +100,16 @@ pub struct Menu {
     names: Vec<String>,
     /// The game's keys and pad buttons
     pub controls: Settings,
+    /// The platform-edge option is on (the label shows it)
+    pub fixed_edge: bool,
 }
 
-/// The main box: centred, under the title's sign.
+/// The main box: centred, under the title's sign; moved up when it would
+/// not fit above the picture's bottom.
 fn main_rect(rows: usize) -> Rect {
-    Rect::set(176, 200, 336, 200 + rows as i16 * ROW + 16)
+    let h = rows as i16 * ROW + 16;
+    let top = 200.min(HEIGHT as i16 - 8 - h);
+    Rect::set(150, top, 362, top + h)
 }
 const ROW: i16 = 18;
 /// The level list: 14 rows.
@@ -114,7 +122,7 @@ const LIST_ROWS: usize = 14;
 
 impl Menu {
     pub fn new(names: Vec<String>) -> Menu {
-        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default() }
+        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), fixed_edge: false }
     }
 
     pub fn open(&mut self, game: bool, saved: bool) {
@@ -132,11 +140,11 @@ impl Menu {
         } else if self.saved {
             v.push(Item::Continue);
         }
-        v.extend([Item::NewGame, Item::Levels, Item::Controls, Item::Help, Item::Sound, Item::Quit]);
+        v.extend([Item::NewGame, Item::Levels, Item::Controls, Item::Help, Item::Sound, Item::Edge, Item::Quit]);
         v
     }
 
-    fn label(item: Item, sound: bool) -> String {
+    fn label(&self, item: Item, sound: bool) -> String {
         match item {
             Item::Resume => "Resume".into(),
             Item::Continue => "Continue".into(),
@@ -146,6 +154,9 @@ impl Menu {
             Item::Controls => "Set Controls".into(),
             Item::Help => "Help".into(),
             Item::Sound => format!("Sound: {}", if sound { "On" } else { "Off" }),
+            // BUGS.md: the original leaves the red platforms' right ends
+            // with a white top edge
+            Item::Edge => format!("Platform Edges: {}", if self.fixed_edge { "Fixed" } else { "Original" }),
             Item::Quit => "Quit".into(),
         }
     }
@@ -305,6 +316,7 @@ impl Menu {
                 None
             }
             Item::Sound => Some(Action::Sound),
+            Item::Edge => Some(Action::Edge),
             Item::Quit => Some(Action::Quit),
         }
     }
@@ -363,7 +375,7 @@ impl Menu {
                     if chosen {
                         c.fill(Rect::set(r.left + 4, top, r.right - 4, top + ROW), YELLOW);
                     }
-                    let text = Self::label(item, sound);
+                    let text = self.label(item, sound);
                     let w = fonts.width(Face::Chicago, 12.0, &text);
                     let x = (r.left + r.right) as f32 / 2.0 - w / 2.0;
                     lines.push(Line { x, baseline: (top + 13) as f32, size: 12.0, face: Face::Chicago, color: if chosen { BLACK } else { YELLOW }, text });

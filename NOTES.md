@@ -1791,6 +1791,19 @@ Rust workspace (see README). What is ported and tested:
   The port maps the picture's height onto the screen's (v = y · 480 /
   364 - 68), so every aim is inside the window; the bands keep their
   order and relative size.
+- **Platform edges** (option, BUGS.md "A white line on the right end
+  of red platforms"; decided 2026-11-10): the extract tool writes sheet
+  133 twice, as the original draws it (its region leaves out row 9,
+  columns 0-27: white) and as `sheets/133-fixed.png` with that row
+  drawn without the region (`pict::render_with`; exactly those 28
+  pixels differ, yellow like the rest of the edge). The main menu's
+  "Platform Edges: Original / Fixed" picks the sheet (`Assets::
+  set_fixed_edge`; saved as `platform_edge`, default original) and
+  redraws the ends of the level under way (`Screen::refresh_edge`: only
+  their row-9 pixels, from the level drawn anew, so what the game drew
+  since stays). Tested in level 1 (`platform_edge_option`: 56 pixels
+  white → yellow and back, nothing else). The main menu moves up when
+  its rows would not fit (9 with a game under way).
 - **Gamepad** (`pad.rs`; the Ouro ports' rule 10, decided for Quagmire
   2026-11-12; the original has none): any SDL gamepad, several at once
   (their inputs combined). Each of the six actions and throwing (the

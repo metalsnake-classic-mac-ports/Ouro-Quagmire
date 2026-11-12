@@ -58,6 +58,13 @@ fn image(w: usize, h: usize, rgb: &[[u8; 3]], alpha: impl Fn(usize) -> u8) -> Im
     Image { width: w, height: h, rgba }
 }
 
+/// PICT 133 (the platform set of levels 1-11): its region leaves out row
+/// 9, columns 0-27, the yellow top edge of the red platforms' right end;
+/// `sheets/133-fixed.png` has it drawn.
+const EDGE_SHEET: i16 = 133;
+const EDGE_ROW: usize = 9;
+const EDGE_COLUMNS: std::ops::Range<usize> = 0..28;
+
 pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let mut files = BTreeMap::new();
     files.insert("pack.txt".to_string(), format!("{FORMAT}\n").into_bytes());
@@ -74,6 +81,18 @@ pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
         let rgb: Vec<[u8; 3]> = s.rgb.iter().map(|&c| on_screen(c, &pal)).collect();
         let img = image(s.width, s.height, &rgb, |i| if m.rgb[i] == [0, 0, 0] { 255 } else { 0 });
         files.insert(format!("sheets/{sheet}.png"), encode_png(&img, true));
+        if sheet == EDGE_SHEET {
+            // the platform-edge option: the row the region leaves out,
+            // drawn (BUGS.md, "A white line on the right end")
+            let full = pict::render_with(res.get(b"PICT", sheet)?, false)?;
+            let mut fixed = rgb.clone();
+            for x in EDGE_COLUMNS {
+                let i = EDGE_ROW * s.width + x;
+                fixed[i] = on_screen(full.rgb[i], &pal);
+            }
+            let img = image(s.width, s.height, &fixed, |i| if m.rgb[i] == [0, 0, 0] { 255 } else { 0 });
+            files.insert(format!("sheets/{sheet}-fixed.png"), encode_png(&img, true));
+        }
     }
     for id in PICTURES {
         let p = pict::render(res.get(b"PICT", id)?)?;

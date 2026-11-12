@@ -39,6 +39,9 @@ pub const DEFAULT_PAD: [PadInput; PAD] = [
 pub struct Settings {
     pub keys: [Scancode; KEYS],
     pub pad: [PadInput; PAD],
+    /// The red platforms' right ends with a yellow top edge, not the
+    /// original's white (BUGS.md; `platform_edge = fixed`)
+    pub fixed_edge: bool,
 }
 
 /// The original's defaults (seg1:0x4fbe): A D S W, Space, Q - by
@@ -48,7 +51,7 @@ pub const DEFAULT_KEYS: [Scancode; KEYS] = [Scancode::A, Scancode::D, Scancode::
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD }
+        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, fixed_edge: false }
     }
 }
 
@@ -84,6 +87,9 @@ impl Settings {
             {
                 s.set_pad(i, p);
             }
+            if name.trim() == "platform_edge" {
+                s.fixed_edge = value.trim() == "fixed";
+            }
         }
         s
     }
@@ -92,6 +98,7 @@ impl Settings {
         let Some(p) = path() else { return };
         let mut text: String = KEY_NAMES.iter().zip(self.keys).map(|(n, k)| format!("{n} = {}\n", k.name())).collect();
         text.extend(PAD_NAMES.iter().zip(self.pad).map(|(n, p)| format!("{n} = {}\n", p.id())));
+        text.push_str(&format!("platform_edge = {}\n", if self.fixed_edge { "fixed" } else { "original" }));
         if let Err(e) = std::fs::write(&p, text) {
             eprintln!("cannot save the settings to {}: {e}", p.display());
         }

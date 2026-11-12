@@ -222,6 +222,12 @@ fn fixed(op: u16) -> Option<usize> {
 
 /// Draw the picture.
 pub fn render(p: &[u8]) -> Result<Picture, Error> {
+    render_with(p, true)
+}
+
+/// `render` with the bits' mask regions left out (`masks` false): what
+/// the picture would show without them (PICT 133's row 9, BUGS.md).
+pub fn render_with(p: &[u8], masks: bool) -> Result<Picture, Error> {
     if p.len() < 12 {
         return Err(Error::Bad("too short".into()));
     }
@@ -258,7 +264,7 @@ pub fn render(p: &[u8]) -> Result<Picture, Error> {
             0x90 | 0x91 | 0x98 | 0x99 => {
                 let (b, next) = bits_op(p, o, op)?;
                 o = next;
-                draw(&b, frame, w, h, &clip, &mut canvas, &mut notes);
+                draw(&b, frame, w, h, &clip, masks, &mut canvas, &mut notes);
             }
             0x9a | 0x9b => return Err(Error::Bad("DirectBits not supported".into())),
             0x12..=0x14 => return Err(Error::Bad("PixPat opcodes not supported".into())),
@@ -290,7 +296,8 @@ pub fn render(p: &[u8]) -> Result<Picture, Error> {
     Ok(Picture { width: w, height: h, rgb: canvas, notes })
 }
 
-fn draw(b: &Bits, frame: Rect, w: usize, h: usize, clip: &Option<Region>, canvas: &mut [[u8; 3]], notes: &mut Vec<String>) {
+#[allow(clippy::too_many_arguments)]
+fn draw(b: &Bits, frame: Rect, w: usize, h: usize, clip: &Option<Region>, masks: bool, canvas: &mut [[u8; 3]], notes: &mut Vec<String>) {
     let mode = b.mode & !64;
     if ![0, 1, 2, 3, 36].contains(&mode) {
         notes.push(format!("mode {mode} drawn as srcCopy"));
@@ -315,7 +322,7 @@ fn draw(b: &Bits, frame: Rect, w: usize, h: usize, clip: &Option<Region>, canvas
                 continue;
             }
             let (px, py) = (b.dst.left + x, b.dst.top + y);
-            if b.mask.as_ref().is_some_and(|m| !m.contains(px, py)) || clip.as_ref().is_some_and(|c| !c.contains(px, py)) {
+            if (masks && b.mask.as_ref().is_some_and(|m| !m.contains(px, py))) || clip.as_ref().is_some_and(|c| !c.contains(px, py)) {
                 continue;
             }
             let v = b.pixel(row, b.src.left + x * sw / dw - b.bounds.left);
