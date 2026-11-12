@@ -54,11 +54,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       the six actions, an analog stick aiming in place of the mouse (up / down
       picks the 17 aim bands), a button throwing; buttons set on the keys page.
       Maybe later shared by all ports in a common Ouro framework
-- [ ] Frontend: the teleport's presentation (fades, seg2:0x1222), the game over sequence (sound 416, fade, title)
-- [ ] Aiming: the original's window sits on a 480-line screen, so `GetMouse` reaches
-      above and below it (the 17 aim bands use 480 / 17); in a window just the
-      size of the picture the lowest aims need the pointer below the picture -
-      map the window's height to the screen's? (to try in play)
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -
       not reached by a scenario yet
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its

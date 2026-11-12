@@ -1229,6 +1229,32 @@ Every level leads to the next one and back to the previous one, except:
   (deliberate, by its name);
 - 50 leads to 51: the end of the game.
 
+**Fades** (seg2:0x280 out, seg2:0x2cc in): palette fades of the
+screen's `GDevice` (only on a colour screen: `-0xf06`; `-0x554` is set
+while the screen shows, so a fade out or in runs once). Out
+(seg1:0x38fc(steps, black)): every entry of the device's colour table
+moves to black in `steps` `SetEntries` calls, each step (target - start)
+/ steps (on the colour values >> 2); with its flag first seg2:0x202
+hides the menu bar (an empty region, the desk filled black). Then
+seg1:0x3818 puts `clut` 128 back into the table without `SetEntries`
+(the screen stays black). In (seg1:0x3d26 black, seg1:0x3aaa(steps,
+clut 128)) the other way; with its flag seg2:0x274 shows the menu bar
+again. No delay of their own: a step is one `SetEntries` (on many cards
+of the time synchronised with the refresh; the port takes a 60th of a
+second). Who fades:
+- seg2:0x1222 (a teleporter used): out in 30 steps (with the menu bar) -
+  not when arriving at level 1's teleporter 1 on platform 1 (New Game,
+  which faded already) or after Password Continue (`-0x856` = -5); the
+  level built, the energy box (76, 305, 133, 320) painted black, the
+  status bar, the level drawn, the robot placed; then in with 40 (the
+  menu bar stays hidden). The game loop does not run meanwhile. With no
+  destination (the end of the game) the title is drawn and faded in.
+- New Game (seg2:0x13ba) and Password Continue (seg2:0x1354): out in 40.
+- Game over (seg2:0x141e, lives -1): waits until both sound channels are
+  idle (seg1:0x4a30), plays 416 (priority 13), out in 30, waits again,
+  the title.
+seg1:0x552e, called before the fades, is empty (`rts`).
+
 **The previous level** `-0x856`: on a level change (seg2:0x1222) it
 becomes the level left, unless the robot goes back to exactly that
 level (then it stays). The item builder (seg5:0x4ac0) places no items
@@ -1734,3 +1760,19 @@ Rust workspace (see README). What is ported and tested:
   (`keys.rs`, two planted bugs caught), the page (`menu.rs`). Not
   tested in the running window with a held key (the test aid only sends
   key events).
+- **Fades** (fade.rs): the original's palette fades as brightness over
+  the picture and its texts, a step a 60th of a second (see "Fades"):
+  teleporting fades out from the level left in 30 steps and into the new
+  one in 40, the game waiting; every game started from the menu (New
+  Game, a level, Continue) fades out from the menu in 40 and in with 40,
+  as New Game did from the title. The game over sequence is not needed
+  (no game over under the Ouro rules). Checked in the running window
+  (the start's fade); the teleport's fade not shown there (the test aid
+  cannot hold a key), its trigger (`Stamp::Level` in a frame) is the
+  one the renderer uses.
+- **Aiming** (`aim_mouse` in main.rs): the original's 17 aim bands span
+  the 480-line screen (seg5:0x5e7a), the window from line 68: the top
+  and the lowest bands needed the pointer above or below the window.
+  The port maps the picture's height onto the screen's (v = y · 480 /
+  364 - 68), so every aim is inside the window; the bands keep their
+  order and relative size.

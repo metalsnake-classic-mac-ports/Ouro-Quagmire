@@ -10,6 +10,7 @@
 //! `--frames F` the screen after F frames without input. Esc quits.
 
 mod audio;
+mod fade;
 mod keys;
 mod menu;
 mod records;
@@ -245,6 +246,10 @@ fn main() -> Result<()> {
     let mut menu_before = None;
     let mut focus_lost = false;
     let mut next = Instant::now();
+    // the fades (fade.rs): from the picture last shown
+    let mut fading: Option<fade::Fade> = None;
+    let mut last_view = Canvas::new(WIDTH, HEIGHT);
+    let mut last_lines: Vec<text::Line> = Vec::new();
     loop {
         pass += 1;
         while script.last().is_some_and(|(n, _)| *n <= pass) {
@@ -337,11 +342,13 @@ fn main() -> Result<()> {
                 timeline.clear();
                 start(&mut game, None);
                 in_menu = false;
+                fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
             }
             Some(menu::Action::Level(n)) => {
                 timeline.clear();
                 start(&mut game, Some(n));
                 in_menu = false;
+                fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
             }
             Some(menu::Action::Sound) => audio.on = !audio.on,
             Some(menu::Action::Keys(keys)) => {
@@ -355,6 +362,7 @@ fn main() -> Result<()> {
                     screen = s;
                     in_menu = false;
                     timeline.clear();
+                    fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
                 }
                 Err(e) => eprintln!("continue: {e:#}"),
             },
@@ -389,6 +397,8 @@ fn main() -> Result<()> {
                 menu_canvas = c;
                 l
             };
+            last_view = menu_canvas.clone();
+            last_lines = lines.clone();
             present(&mut canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
             canvas.present();
             std::thread::sleep(Duration::from_millis(8));
@@ -397,19 +407,28 @@ fn main() -> Result<()> {
         }
         // the game's frames by its own clock (`ticks_per_frame`); the
         // picture at the display's rate, sprites drawn in between
+        if fading.as_ref().is_some_and(|f| f.done(Instant::now())) {
+            fading = None;
+            next = Instant::now();
+        }
         let mut steps = 0;
-        while !focus_lost && !in_menu && !in_timeline && Instant::now() >= next && steps < 8 {
+        while !focus_lost && !in_menu && !in_timeline && fading.is_none() && Instant::now() >= next && steps < 8 {
             steps += 1;
             let mouse = events.mouse_state();
             let input = Input {
                 keymap: keys::play_keymap(&events.keyboard_state(), &settings.keys, &game.keys),
                 button: mouse.left(),
-                mouse: play_mouse(&canvas, mouse.x(), mouse.y()),
+                mouse: aim_mouse(play_mouse(&canvas, mouse.x(), mouse.y())),
                 sound_channels: audio.status(),
                 ticks: ticks(),
             };
             let before = game.ticks_per_frame;
             game.frame(&input);
+            // teleported (seg2:0x1222): fade out from the picture shown,
+            // the game waits until the fade in is over
+            if game.stamps.contains(&quagmire_core::game::Stamp::Level) {
+                fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::TELEPORT_OUT, Instant::now()));
+            }
             screen.update(&game, &assets)?;
             timeline.tick(&game, &screen);
             if let Some(run) = game.run
@@ -463,7 +482,21 @@ fn main() -> Result<()> {
         }
         let lines = screen.lines(&game, &fonts);
         let view = screen.between(alpha, &game, &assets);
-        present(&mut canvas, &mut texture, &creator, &view, &fonts, lines, &mut text_texture, &mut text_shown)?;
+        match fading.as_ref().and_then(|f| f.show(Instant::now())) {
+            Some(fade::Show::Old(c, l, b)) => {
+                let (c, l) = (fade::dim(c, b), fade::dim_lines(l, b));
+                present(&mut canvas, &mut texture, &creator, &c, &fonts, l, &mut text_texture, &mut text_shown)?;
+            }
+            Some(fade::Show::New(b)) => {
+                let (c, l) = (fade::dim(&view, b), fade::dim_lines(&lines, b));
+                present(&mut canvas, &mut texture, &creator, &c, &fonts, l, &mut text_texture, &mut text_shown)?;
+            }
+            None => {
+                present(&mut canvas, &mut texture, &creator, &view, &fonts, lines.clone(), &mut text_texture, &mut text_shown)?;
+                last_view = view;
+                last_lines = lines;
+            }
+        }
         if let Some(text) = speed.overlay(now) {
             overlay(&mut canvas, &text)?;
         }
@@ -576,6 +609,18 @@ fn overlay(canvas: &mut sdl3::render::WindowCanvas, text: &str) -> Result<()> {
     Ok(())
 }
 
+/// The mouse for aiming (the only use of its place in play). The original's
+/// window sits at line 68 of a 480-line screen and `GetMouse` reaches
+/// above and below it: the 17 aim bands (seg5:0x5e7a) span the screen,
+/// v from -68 to 411, the lowest ones only below the window. The port's
+/// window is just the picture, so its height stands for the screen's:
+/// every aim is reached inside it.
+fn aim_mouse((h, v): (i16, i16)) -> (i16, i16) {
+    const TOP: i32 = 68;
+    const SCREEN: i32 = 480;
+    (h, (i32::from(v) * SCREEN / HEIGHT as i32 - TOP) as i16)
+}
+
 /// The mouse in the play window's coordinates (`GetMouse`), from the
 /// window's: outside the picture it goes on beyond its edges.
 fn play_mouse(canvas: &sdl3::render::WindowCanvas, x: f32, y: f32) -> (i16, i16) {
@@ -585,4 +630,16 @@ fn play_mouse(canvas: &sdl3::render::WindowCanvas, x: f32, y: f32) -> (i16, i16)
         sdl3::sys::render::SDL_RenderCoordinatesFromWindow(canvas.raw(), x, y, &mut fx, &mut fy);
     }
     (fx.floor() as i16, fy.floor() as i16)
+}
+
+#[cfg(test)]
+mod tests {
+    /// The picture's top reaches the highest aim band, its bottom the
+    /// lowest (bands of 480 / 17 = 28: aim 1 below v = -22, aim 17 from
+    /// v = 398).
+    #[test]
+    fn every_aim_inside_the_window() {
+        assert!(super::aim_mouse((0, 0)).1 < 28 - 50);
+        assert!(super::aim_mouse((0, super::HEIGHT as i16 - 1)).1 >= 16 * 28 - 50);
+    }
 }
