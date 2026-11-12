@@ -139,10 +139,10 @@ fn main() -> Result<()> {
         let mut screen = render::Screen::new();
         for k in 0..n {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
-            screen.update(&game, &assets, &fonts)?;
+            screen.update(&game, &assets)?;
         }
         if n == 0 {
-            screen.update(&game, &assets, &fonts)?;
+            screen.update(&game, &assets)?;
         }
         // with the texts, at twice the size
         let lines = screen.lines(&game, &fonts);
@@ -228,7 +228,7 @@ fn main() -> Result<()> {
             };
             let before = game.ticks_per_frame;
             game.frame(&input);
-            screen.update(&game, &assets, &fonts)?;
+            screen.update(&game, &assets)?;
             speed.after_frame(&mut game, before, now);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);

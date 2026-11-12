@@ -1594,10 +1594,16 @@ Rust workspace (see README). What is ported and tested:
 - **Deaths instead of lives** (the Ouro ports' rules, `../CLAUDE.md`):
   with `Game::count_deaths` (the frontend sets it; the differential
   tests run without) a lost life is counted in `Game::deaths` and costs
-  nothing - no game over. The status bar shows one robot card and "× n"
-  (New York 18, yellow, at (186, 324)).
+  nothing - no game over. The status bar shows one robot card, "×"
+  (Chicago 16: New York's is a hairline) and the count (New York 18),
+  yellow, at x 186 / 200.
 - **No passwords**: where the original shows "PASSWORD:" and the
-  password, the status bar shows the level's name (Chicago 10, made
-  smaller to fit 64 px) and its time (`Game::level_frames` / 30, m:ss;
-  from entering the level, deaths do not reset it). The passwords are
-  not made or kept; Password Continue will be the level selection.
+  password, the status bar shows in four rows 10 px apart (baselines 306
+  ..336, Chicago 10, yellow) "Level n", the level's name in one or two
+  rows - broken between words first, made smaller only if it still does
+  not fit 64 px -, and its time (`Game::level_frames` / 30, m:ss; from
+  entering the level, deaths do not reset it). The passwords are not
+  made or kept; Password Continue will be the level selection.
+- **No name box**: the original's "Level n  name" box at the top left
+  (seg2:0x428, see "The name box") is left out (decided by the user
+  2026-11-12) - the status bar names the level.

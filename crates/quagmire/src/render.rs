@@ -146,14 +146,6 @@ impl Canvas {
         }
     }
 
-    /// QuickDraw's `FrameRect` with a 1-px pen.
-    pub fn frame(&mut self, r: Rect, c: [u8; 3]) {
-        self.fill(Rect::set(r.left, r.top, r.right, r.top + 1), c);
-        self.fill(Rect::set(r.left, r.bottom - 1, r.right, r.bottom), c);
-        self.fill(Rect::set(r.left, r.top, r.left + 1, r.bottom), c);
-        self.fill(Rect::set(r.right - 1, r.top, r.right, r.bottom), c);
-    }
-
     /// A rect filled with one colour, clipped.
     pub fn fill(&mut self, r: Rect, c: [u8; 3]) {
         for y in r.top.max(0)..r.bottom.min(self.height as i16) {
@@ -236,47 +228,35 @@ pub struct Screen {
     pub offscreen: Canvas,
     pub window: Canvas,
     serial: Option<u32>,
-    /// The name box: its rect, its pixels as drawn, its text
-    name_box: Option<(Rect, Vec<[u8; 3]>, String)>,
 }
 
 impl Screen {
     pub fn new() -> Screen {
-        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None, name_box: None }
+        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None }
     }
 
-    /// The texts: the status bar's (by the ports' rules: the level's name
-    /// and time where the original shows the password, seg2:0xfea; the
-    /// deaths after one robot card; the score, seg2:0x17c8) and the name
-    /// box's.
+    /// The status bar's texts by the ports' rules: where the original shows
+    /// the password (seg2:0xfea) the level's number, its name and its time;
+    /// the deaths after one robot card; the score (seg2:0x17c8). The name
+    /// box the original draws at the top left (seg2:0x428) is left out: the
+    /// status bar names the level.
     pub fn lines(&self, game: &Game, fonts: &Fonts) -> Vec<Line> {
         let mut out = Vec::new();
-        // the name fits the 64 px left of the energy box
-        let name = game.level.name.clone();
-        let w = fonts.width(Face::Chicago, 10.0, &name);
-        let size = if w > 64.0 { 10.0 * 64.0 / w } else { 10.0 };
-        out.push(Line { x: 8.0, baseline: 312.0, size, face: Face::Chicago, color: YELLOW, text: name, mask: None });
         let s = game.level_frames / 30;
-        let time = format!("{}:{:02}", s / 60, s % 60);
-        out.push(Line { x: 8.0, baseline: 332.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: time, mask: None });
-        if game.count_deaths {
-            out.push(Line { x: 186.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: format!("× {}", game.deaths), mask: None });
+        let (name, size) = fit(fonts, &game.level.name);
+        let mut rows = vec![(format!("Level {}", game.level.number), 10.0)];
+        rows.extend(name.into_iter().map(|n| (n, size)));
+        rows.push((format!("{}:{:02}", s / 60, s % 60), 10.0));
+        for (k, (text, size)) in rows.into_iter().enumerate() {
+            out.push(Line { x: 8.0, baseline: 306.0 + 10.0 * k as f32, size, face: Face::Chicago, color: YELLOW, text });
         }
-        if let Some((r, pixels, text)) = &self.name_box {
-            // the text shows where the window still shows the box as drawn
-            // (a sprite passing over it covers it)
-            let (x, y, w, h) = (r.left as usize, r.top as usize, (r.right - r.left) as usize, (r.bottom - r.top) as usize);
-            let mut bits = Vec::with_capacity(w * h);
-            for yy in y..y + h {
-                for xx in x..x + w {
-                    let p = pixels[(yy - y) * w + xx - x];
-                    bits.push(self.window.rgb[yy * WIDTH + xx] == p && self.offscreen.rgb[yy * WIDTH + xx] == p);
-                }
-            }
-            out.push(Line { x: 9.0, baseline: 17.0, size: 12.0, face: Face::Chicago, color: BLACK, text: text.clone(), mask: Some((x, y, w, h, bits)) });
+        if game.count_deaths {
+            // the "×" in the bolder face: New York's is a hairline
+            out.push(Line { x: 186.0, baseline: 323.0, size: 16.0, face: Face::Chicago, color: YELLOW, text: "×".into() });
+            out.push(Line { x: 200.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.deaths.to_string() });
         }
         if game.robot.score_shown >= 0 {
-            out.push(Line { x: 426.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score_shown.to_string(), mask: None });
+            out.push(Line { x: 426.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score_shown.to_string() });
         }
         out
     }
@@ -284,17 +264,48 @@ impl Screen {
 
 const YELLOW: [u8; 3] = [255, 255, 0];
 
+/// The room for the level's name left of the energy box.
+const NAME_WIDTH: f32 = 64.0;
+
+/// The level's name in at most two lines of Chicago 10, broken between
+/// words; only if it does not fit so it is made smaller.
+fn fit(fonts: &Fonts, name: &str) -> (Vec<String>, f32) {
+    let mut size = 10.0;
+    loop {
+        let lines = wrap(fonts, name, size);
+        if size <= 6.0 || (lines.len() <= 2 && lines.iter().all(|l| fonts.width(Face::Chicago, size, l) <= NAME_WIDTH)) {
+            return (lines, size);
+        }
+        size -= 0.5;
+    }
+}
+
+/// Greedy line breaking at spaces (a word wider than a line gets its own).
+fn wrap(fonts: &Fonts, text: &str, size: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match lines.last_mut() {
+            Some(l) if fonts.width(Face::Chicago, size, &format!("{l} {word}")) <= NAME_WIDTH => {
+                l.push(' ');
+                l.push_str(word);
+            }
+            _ => lines.push(word.to_string()),
+        }
+    }
+    lines
+}
+
 impl Screen {
     /// After a frame of the core: its stamps, then the sprite pass and the
     /// status bar.
-    pub fn update(&mut self, game: &Game, assets: &Assets, fonts: &Fonts) -> Result<()> {
+    pub fn update(&mut self, game: &Game, assets: &Assets) -> Result<()> {
         // a level entered outside a frame (New Game): no `Stamp::Level` then
         let entered = self.serial != Some(game.picture_serial);
         if entered && !game.stamps.contains(&Stamp::Level) {
-            self.enter(game, assets, fonts)?;
+            self.enter(game, assets)?;
         }
         for st in &game.stamps {
-            self.stamp(st, game, assets, fonts)?;
+            self.stamp(st, game, assets)?;
         }
         self.serial = Some(game.picture_serial);
         self.sprite_pass(game, assets);
@@ -302,26 +313,15 @@ impl Screen {
         Ok(())
     }
 
-    fn enter(&mut self, game: &Game, assets: &Assets, fonts: &Fonts) -> Result<()> {
+    fn enter(&mut self, game: &Game, assets: &Assets) -> Result<()> {
         self.offscreen = picture_of(&game.level, &game.picture, assets)?;
-        // seg2:0x428: "Level n  name" in Chicago 12, black, at (9, 17) in a
-        // white box from (4, 4) to its width + 13 and 21, framed black, and
-        // around it a frame in the world's colour (`-0x650`)
-        let text = format!("Level {}  {}", game.level.number, game.level.name);
-        let w = fonts.width(Face::Chicago, 12.0, &text).round() as i16;
-        let r = Rect::set(4, 4, w + 13, 21);
-        self.offscreen.fill(r, [255, 255, 255]);
-        self.offscreen.frame(r, BLACK);
-        self.offscreen.frame(Rect::set(r.left - 1, r.top - 1, r.right + 1, r.bottom + 1), quickdraw_color(game.level.world.frame_color));
-        let pixels = (r.top..r.bottom).flat_map(|y| (r.left..r.right).map(move |x| (x, y))).map(|(x, y)| self.offscreen.get(x, y).unwrap_or(BLACK)).collect();
-        self.name_box = Some((r, pixels, text));
         self.window = self.offscreen.clone();
         Ok(())
     }
 
-    fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets, fonts: &Fonts) -> Result<()> {
+    fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets) -> Result<()> {
         match *st {
-            Stamp::Level => self.enter(game, assets, fonts)?,
+            Stamp::Level => self.enter(game, assets)?,
             Stamp::Erase { to, rect } => {
                 let Some(p) = assets.patterns.get(&game.level.world.pattern) else { return Ok(()) };
                 let c = self.surface(to);
