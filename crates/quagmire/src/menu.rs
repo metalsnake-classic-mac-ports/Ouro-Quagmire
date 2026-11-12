@@ -4,17 +4,14 @@
 //! Game, Abort Game, Password Continue, Review Movies, Print Registration
 //! Form, Quit; Game: Pause, Sound, Set Controls, Help) by the Ouro ports'
 //! rules: Resume / Continue first, a level selection instead of Password
-//! Continue, no registration form. Set Controls is the original's keys
-//! dialog (seg2:0x2f82) at its place over the title or the game.
+//! Continue, no registration form, and the keys set in a list of the
+//! actions (any key) instead of the original's keys dialog.
 
-use std::time::{Duration, Instant};
-
-use quagmire_core::controls::{self, Button, Click, Controls};
-use quagmire_core::draw::Blit;
 use quagmire_core::rect::Rect;
 use sdl3::keyboard::Scancode;
 
 use crate::records::{Records, clock};
+use crate::settings::{DEFAULT_KEYS, KEYS, Settings};
 use crate::render::{Assets, Canvas, HEIGHT, WIDTH};
 use crate::text::{Face, Fonts, Line};
 
@@ -36,8 +33,8 @@ pub enum Action {
     Level(i16),
     Sound,
     Quit,
-    /// The keys dialog's OK (`save`: Save Settings)
-    Keys { keys: [i16; 6], save: bool },
+    /// A key of the game changed (saved at once)
+    Keys([Scancode; KEYS]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,19 +57,26 @@ pub enum Page {
     Levels { first: usize },
     /// A help page (index into `HELP`)
     Help(usize),
-    /// The keys dialog (Set Controls)
-    Controls(Controls),
+    /// The game's keys: the row chosen is `selected` (the actions, then
+    /// Defaults, Back); `waiting` for the new key
+    Controls { waiting: bool },
 }
 
-/// The keys dialog's window in the menu's picture: where the original puts
-/// it on the 640 x 480 screen, (64, 121), with the play window's picture
-/// at (64, 68).
-const DIALOG: (i16, i16) = (0, 53);
-const KEYS_PICTURE: i16 = 141;
-const BUTTONS: i16 = 142;
-/// How long a pressed button shows before the dialog closes (the original
-/// closes it at once).
-const PRESSED: Duration = Duration::from_millis(150);
+/// The keys page: the actions' names and what they do.
+const ACTIONS: [(&str, &str); KEYS] = [
+    ("Left", "Walk left"),
+    ("Right", "Walk right"),
+    ("Down / Duck", "Duck, climb down"),
+    ("Up", "Climb up"),
+    ("Jump", "Jump over gaps and enemies"),
+    ("Special", "Use a teleporter, a switch"),
+];
+/// The page's rows in the picture's order (UP above DOWN/DUCK, as the
+/// original's dialog lists them): indexes into the keys.
+const ORDER: [usize; KEYS] = [0, 1, 3, 2, 4, 5];
+const CONTROL_ROWS: usize = KEYS + 2;
+/// The rows, then room for two lines: the chosen row's text and the mouse.
+const CONTROLS: Rect = Rect::set(96, 50, 416, 50 + CONTROL_ROWS as i16 * ROW + 16 + 40);
 
 pub struct Menu {
     pub page: Page,
@@ -83,10 +87,8 @@ pub struct Menu {
     pub saved: bool,
     /// The levels' names
     names: Vec<String>,
-    /// The keys in use (the keys dialog starts from them)
-    pub keys: [i16; 6],
-    /// A button of the keys dialog pressed, and when
-    pressed: Option<(Button, Instant)>,
+    /// The game's keys
+    pub keys: [Scancode; KEYS],
 }
 
 /// The main box: centred, under the title's sign.
@@ -104,7 +106,7 @@ const LIST_ROWS: usize = 14;
 
 impl Menu {
     pub fn new(names: Vec<String>) -> Menu {
-        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, keys: crate::settings::Settings::default().keys, pressed: None }
+        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, keys: DEFAULT_KEYS }
     }
 
     pub fn open(&mut self, game: bool, saved: bool) {
@@ -174,25 +176,27 @@ impl Menu {
                 let first = if sel < first { sel } else if sel >= first + LIST_ROWS { sel + 1 - LIST_ROWS } else { first };
                 self.page = Page::Levels { first };
             }
-            Page::Controls(mut d) => {
-                if self.pressed.is_some() {
-                    return None;
+            Page::Controls { waiting: true } => {
+                // Escape cancels; the menu's and the shortcuts' keys cannot
+                // be taken
+                if !crate::settings::reserved(code) {
+                    let mut s = Settings { keys: self.keys };
+                    s.set_key(ORDER[self.selected], code);
+                    self.keys = s.keys;
+                    self.page = Page::Controls { waiting: false };
+                    return Some(Action::Keys(self.keys));
                 }
-                match code {
-                    // the original reads Return with GetKeys (seg2:0x2c78)
-                    Scancode::Return => self.press(Button::Ok),
-                    // a port addition
-                    Scancode::Escape => self.press(Button::Cancel),
-                    _ => {
-                        // seg2:0x2cf2: a key on the picture goes to the
-                        // chosen action
-                        if let Some(c) = crate::keys::character(code) {
-                            d.give(c);
-                            self.page = Page::Controls(d);
-                        }
-                    }
+                if code == Scancode::Escape {
+                    self.page = Page::Controls { waiting: false };
                 }
             }
+            Page::Controls { waiting: false } => match code {
+                Scancode::Up => self.selected = (self.selected + CONTROL_ROWS - 1) % CONTROL_ROWS,
+                Scancode::Down | Scancode::Tab => self.selected = (self.selected + 1) % CONTROL_ROWS,
+                Scancode::Return | Scancode::KpEnter | Scancode::Space => return self.take_control_row(),
+                Scancode::Escape => self.back(Item::Controls),
+                _ => {}
+            },
             Page::Help(k) => match code {
                 Scancode::Escape => self.back(Item::Help),
                 Scancode::Left | Scancode::Up if k > 0 => self.page = Page::Help(k - 1),
@@ -227,14 +231,15 @@ impl Menu {
                     }
                 }
             }
-            Page::Controls(mut d) if click && self.pressed.is_none() => {
-                if let Click::Button(b) = d.click(y - DIALOG.1, x - DIALOG.0) {
-                    self.press(b);
-                } else {
-                    self.page = Page::Controls(d);
+            Page::Controls { waiting: false } => {
+                if let Some(k) = row_at(Rect::set(CONTROLS.left, CONTROLS.top, CONTROLS.right, CONTROLS.bottom - 40), x, y, CONTROL_ROWS) {
+                    self.selected = k;
+                    if click {
+                        return self.take_control_row();
+                    }
                 }
             }
-            Page::Controls(_) => {}
+            Page::Controls { waiting: true } => {}
             Page::Help(_) if click => return self.key(Scancode::Space),
             Page::Help(_) => {}
         }
@@ -262,7 +267,8 @@ impl Menu {
                 None
             }
             Item::Controls => {
-                self.page = Page::Controls(Controls::new(self.keys));
+                self.selected = 0;
+                self.page = Page::Controls { waiting: false };
                 None
             }
             Item::Help => {
@@ -274,26 +280,18 @@ impl Menu {
         }
     }
 
-    fn press(&mut self, b: Button) {
-        self.pressed = Some((b, Instant::now()));
-    }
-
-    /// The keys dialog closes once its pressed button has shown.
-    pub fn poll(&mut self, now: Instant) -> Option<Action> {
-        let (b, since) = self.pressed?;
-        if now.duration_since(since) < PRESSED {
-            return None;
-        }
-        self.pressed = None;
-        let Page::Controls(d) = self.page.clone() else { return None };
-        self.back(Item::Controls);
-        match b {
-            Button::Cancel => None,
-            Button::Ok | Button::SaveSettings => {
-                self.keys = d.keys;
-                Some(Action::Keys { keys: d.keys, save: b == Button::SaveSettings })
+    /// Return on a row of the keys page: wait for an action's key, the
+    /// defaults, or back.
+    fn take_control_row(&mut self) -> Option<Action> {
+        match self.selected {
+            k if k < KEYS => self.page = Page::Controls { waiting: true },
+            KEYS => {
+                self.keys = DEFAULT_KEYS;
+                return Some(Action::Keys(self.keys));
             }
+            _ => self.back(Item::Controls),
         }
+        None
     }
 
     fn back(&mut self, to: Item) {
@@ -399,49 +397,46 @@ impl Menu {
                 }
                 lines.push(hint(fonts, "↑ ↓ choose   Return: play   Esc: back"));
             }
-            Page::Controls(ref d) => {
-                self.draw_controls(c, assets, d);
-                lines.push(hint(fonts, "Click an action, then press its key   Return: OK   Esc: Cancel"));
+            Page::Controls { waiting } => {
+                let r = CONTROLS;
+                panel(c, r);
+                c.fill(Rect::set(r.left + 12, r.bottom - 44, r.right - 12, r.bottom - 43), DIM);
+                for k in 0..CONTROL_ROWS {
+                    let top = r.top + 8 + k as i16 * ROW;
+                    let chosen = k == self.selected;
+                    if chosen {
+                        c.fill(Rect::set(r.left + 4, top, r.right - 4, top + ROW), YELLOW);
+                    }
+                    let color = if chosen { BLACK } else { YELLOW };
+                    let base = (top + 13) as f32;
+                    let (label, value) = match k {
+                        _ if k < KEYS => {
+                            let action = ORDER[k];
+                            let value = if waiting && chosen { "press a key...".to_string() } else { crate::keys::name(self.keys[action]) };
+                            (ACTIONS[action].0, value)
+                        }
+                        KEYS => ("Defaults", String::new()),
+                        _ => ("Back", String::new()),
+                    };
+                    lines.push(Line { x: (r.left + 16) as f32, baseline: base, size: 12.0, face: Face::Chicago, color, text: label.into() });
+                    lines.push(Line { x: (r.left + 176) as f32, baseline: base, size: 12.0, face: Face::Chicago, color, text: value });
+                }
+                let about = match self.selected {
+                    k if k < KEYS => ACTIONS[ORDER[k]].1,
+                    KEYS => "A D S W, Space, Q (the original's keys)",
+                    _ => "Back to the menu",
+                };
+                let mid = |fonts: &Fonts, y: i16, text: &str| {
+                    let w = fonts.width(Face::Chicago, 10.0, text);
+                    Line { x: WIDTH as f32 / 2.0 - w / 2.0, baseline: y as f32, size: 10.0, face: Face::Chicago, color: YELLOW, text: text.into() }
+                };
+                lines.push(mid(fonts, r.bottom - 26, about));
+                lines.push(mid(fonts, r.bottom - 10, "Mouse: up and down aims, the button throws"));
+                lines.push(hint(fonts, if waiting { "Press the new key   Esc: keep the old one" } else { "↑ ↓ choose   Return: change   Esc: back" }));
             }
             Page::Help(_) => {}
         }
         lines
-    }
-}
-
-impl Menu {
-    /// seg2:0x2f82: the dialog window (white), PICT 141, a black strip at
-    /// the right (509, 0, 513, 210), the six keys framed in their action's
-    /// colour (seg2:0x271c, in order 1..6, pen 2), the arrow at the chosen
-    /// action and a pressed button. The original erases the old frame and
-    /// arrow in black instead of drawing the picture again (BUGS.md).
-    fn draw_controls(&self, c: &mut Canvas, assets: &Assets, d: &Controls) {
-        let (x0, y0) = DIALOG;
-        let at = |r: Rect| Rect::set(r.left + x0, r.top + y0, r.right + x0, r.bottom + y0);
-        c.fill(at(Rect::set(0, 0, 512, 257)), [255, 255, 255]);
-        if let Some(p) = assets.pictures.get(&KEYS_PICTURE) {
-            let w = p.width as i16;
-            let h = p.height as i16;
-            c.copy(p, Rect::set(0, 0, w, h), at(Rect::set(0, 0, w, h)));
-        }
-        c.fill(at(Rect::set(509, 0, 513, 210)), BLACK);
-        for (k, &key) in d.keys.iter().enumerate() {
-            if let Some(r) = controls::frame_rect(key) {
-                let color = crate::render::quickdraw_color(controls::COLORS[k]);
-                let r = at(r);
-                c.fill(Rect::set(r.left, r.top, r.right, r.top + 2), color);
-                c.fill(Rect::set(r.left, r.bottom - 2, r.right, r.bottom), color);
-                c.fill(Rect::set(r.left, r.top, r.left + 2, r.bottom), color);
-                c.fill(Rect::set(r.right - 2, r.top, r.right, r.bottom), color);
-            }
-        }
-        if let Some(sheet) = assets.sheets.get(&BUTTONS) {
-            c.blit(sheet, &Blit { sheet: BUTTONS, src: controls::ARROW, dst: at(controls::arrow_rect(d.action)) });
-            if let Some((b, _)) = self.pressed {
-                let (src, dst) = b.pressed();
-                c.blit(sheet, &Blit { sheet: BUTTONS, src, dst: at(dst) });
-            }
-        }
     }
 }
 
@@ -488,34 +483,36 @@ fn hint(fonts: &Fonts, text: &str) -> Line {
 mod tests {
     use super::*;
 
-    /// Set Controls: jump onto K, a taken key ignored, OK takes them
-    /// after the pressed button showed; Cancel keeps the old ones.
+    /// Set Controls: jump onto the up arrow, then left onto D (right
+    /// gets left's key); reserved keys are not taken; Defaults.
     #[test]
     fn set_controls() {
         let mut m = Menu::new(vec!["One".into()]);
-        let open = |m: &mut Menu| {
-            m.open(false, false);
-            while m.page == Page::Main {
-                m.key(Scancode::Down);
-                if m.items()[m.selected] == Item::Controls {
-                    m.key(Scancode::Return);
-                }
+        while m.page == Page::Main {
+            m.key(Scancode::Down);
+            if m.items()[m.selected] == Item::Controls {
+                m.key(Scancode::Return);
             }
-        };
-        open(&mut m);
-        m.mouse(100, DIALOG.1 + 150, true);
-        m.key(Scancode::K);
-        m.key(Scancode::D); // right's
+        }
+        for _ in 0..4 {
+            m.key(Scancode::Down);
+        }
         m.key(Scancode::Return);
-        assert_eq!(m.poll(Instant::now()), None, "the pressed button shows first");
-        let later = Instant::now() + PRESSED;
-        let keys = [b'a' as i16, b'd' as i16, b's' as i16, b'w' as i16, b'k' as i16, b'q' as i16];
-        assert_eq!(m.poll(later), Some(Action::Keys { keys, save: false }));
-        assert_eq!(m.page, Page::Main);
-        open(&mut m);
-        m.key(Scancode::L);
+        assert_eq!(m.key(Scancode::Backspace), None, "reserved");
+        let mut want = DEFAULT_KEYS;
+        want[4] = Scancode::Up;
+        assert_eq!(m.key(Scancode::Up), Some(Action::Keys(want)));
+        m.key(Scancode::Up);
+        m.key(Scancode::Up);
+        m.key(Scancode::Up);
+        m.key(Scancode::Up);
+        m.key(Scancode::Return);
+        m.key(Scancode::D);
+        assert_eq!(&m.keys[..2], &[Scancode::D, Scancode::A]);
+        m.key(Scancode::Up);
+        m.key(Scancode::Up);
+        assert_eq!(m.key(Scancode::Return), Some(Action::Keys(DEFAULT_KEYS)));
         m.key(Scancode::Escape);
-        assert_eq!(m.poll(later + PRESSED), None);
-        assert_eq!(m.keys, keys);
+        assert_eq!(m.page, Page::Main);
     }
 }

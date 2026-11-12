@@ -127,9 +127,10 @@ port does (kept / fixed / option) and why.
   another action, the old arrow is drawn over in black through its mask
   instead of the picture being drawn again; at LEFT (7 pixels) and
   SPECIAL (24) the arrow covers the picture's blue frame, which then
-  keeps black spots. Port: **fixed** (the dialog is drawn anew each time;
-  the keys' frames, erased the same way, sit on black only).
+  keeps black spots. Port: the dialog is not ported (a keys page
+  instead).
 - **A number-row digit chooses the keypad's** (seg2:0x1f5c works on the
   typed character): the keypad key is framed, and only it works in play.
-  Port: **fixed** in the frontend (keys count by position; the number row
-  is not on the picture, so it is not taken).
+  Also only 44 keys can be chosen at all (no arrows, no number row), and
+  a key another action has is refused. Port: not kept - any key, by its
+  own keys page.

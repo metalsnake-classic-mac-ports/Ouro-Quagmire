@@ -150,13 +150,16 @@ fn main() -> Result<()> {
             }
         }
         if page == "controls" {
-            // Set Controls; the jump key changed to J
+            // Set Controls, jump on the up arrow
             for _ in 0..2 {
                 m.key(Scancode::Down);
             }
             m.key(Scancode::Return);
-            m.mouse(100, 53 + 150, true);
-            m.key(Scancode::J);
+            for _ in 0..4 {
+                m.key(Scancode::Down);
+            }
+            m.key(Scancode::Return);
+            m.key(Scancode::Up);
         }
         let mut c = Canvas::new(WIDTH, HEIGHT);
         let preview = m.chosen_level().map(|n| start_view(&scripts, n, &assets)).transpose()?;
@@ -204,7 +207,6 @@ fn main() -> Result<()> {
     let names: Vec<String> = scripts.iter().map(|s| s.name.clone()).collect();
     let mut game = Game::new(scripts, seed);
     let mut settings = settings::Settings::load();
-    game.keys = settings.keys;
     // straight into a level with --level, else the menu over the title
     let all_scripts = game.scripts.clone();
     let mut records = records::Records::load();
@@ -266,7 +268,7 @@ fn main() -> Result<()> {
             eprintln!("shot after {pass} passes, {:.2} s, {} game frames", clock.elapsed().as_secs_f32(), game.frames);
             return Ok(());
         }
-        let mut action = if in_menu { menu.poll(Instant::now()) } else { None };
+        let mut action = None;
         for e in events.poll_iter() {
             match e {
                 Event::Quit { .. } => return quit(&game, &screen),
@@ -274,8 +276,6 @@ fn main() -> Result<()> {
                     Some(timeline::Choice::Play(k)) => match timeline.restore(k, &all_scripts) {
                         Ok((g, s)) => {
                             game = g;
-                            // the keys in use, not the snapshot's
-                            game.keys = menu.keys;
                             screen = s;
                             in_timeline = false;
                         }
@@ -344,18 +344,14 @@ fn main() -> Result<()> {
                 in_menu = false;
             }
             Some(menu::Action::Sound) => audio.on = !audio.on,
-            Some(menu::Action::Keys { keys, save }) => {
-                game.keys = keys;
+            Some(menu::Action::Keys(keys)) => {
                 settings.keys = keys;
-                if save {
-                    settings.save();
-                }
+                settings.save();
             }
             Some(menu::Action::Quit) => return quit(&game, &screen),
             Some(menu::Action::Continue) => match save::load(&all_scripts) {
                 Ok((g, s)) => {
                     game = g;
-                    game.keys = menu.keys;
                     screen = s;
                     in_menu = false;
                     timeline.clear();
@@ -406,7 +402,7 @@ fn main() -> Result<()> {
             steps += 1;
             let mouse = events.mouse_state();
             let input = Input {
-                keymap: keys::keymap(&events.keyboard_state()),
+                keymap: keys::play_keymap(&events.keyboard_state(), &settings.keys, &game.keys),
                 button: mouse.left(),
                 mouse: play_mouse(&canvas, mouse.x(), mouse.y()),
                 sound_channels: audio.status(),

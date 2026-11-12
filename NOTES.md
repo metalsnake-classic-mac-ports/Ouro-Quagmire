@@ -261,12 +261,10 @@ saves the play window first and the end restores it).
   (434, 84, 466, 101), space (275, 84, 378, 101)) gives that key as a
   typed one would.
 
-Checked: `re/tools/emu_keys.py` runs 0x1f5c, 0x21f8, 0x254e and 0x28b0
-(every point of v 20..110, h 220..480) in Unicorn →
-`re/work/diff/keys.txt` → `tests/diff_keys.rs` (the core's
-`controls.rs`); six planted bugs caught. The buttons, rows and arrow
-places are read from the code, not run. The port's dialog compared with
-the emulator's screenshot: the same pixels but for the keys changed.
+Not ported (the Ouro ports' rule: special menus like this one become a
+modern settings page, decided by the user 2026-11-12; see "Port
+improvements"). Read from the code; the key tables were also run once in
+Unicorn and matched the reading.
 
 ### The robot (record `-0xd30`, seg2:0x79a4 → 0x4d2a)
 
@@ -1717,15 +1715,22 @@ Rust workspace (see README). What is ported and tested:
 - **No name box**: the original's "Level n  name" box at the top left
   (seg2:0x428, see "The name box") is left out (decided by the user
   2026-11-12) - the status bar names the level.
-- **Set Controls** in the main menu: the original's keys dialog over the
-  title (or the game), at the original's place (`menu.rs`, rules in the
-  core's `controls.rs`). Differences: a key pressed counts by the
-  keyboard rules (letters by the layout, other keys by position), so the
-  number row's digits are not taken (in the original they framed the
-  keypad's digit, which then alone worked in play); Escape is Cancel;
-  the pressed button shows for 150 ms (the original closes at once); the
-  picture is drawn anew instead of drawing the old frame and arrow over
-  in black (BUGS.md). OK keeps the keys for the session, Save Settings
-  also writes them to SDL's pref folder (`Ouro Quagmire/settings.json`),
-  as the original's prefs; the keys in use also replace a Continue
-  save's or a snapshot's.
+- **Set Controls** (decided by the user 2026-11-12, a rule for all Ouro
+  ports): not the original's keys dialog (see "Set Controls") but a page
+  of the main menu like S.C.Out's keys page: the six actions (in the
+  dialog's order, UP above DOWN/DUCK) with their keys, Defaults, Back;
+  Return on a row, then any key (not Escape, Backspace, Command / Ctrl,
+  Option: the menu, the timeline, the shortcuts and the cheats); a key
+  another action has is swapped. Saved at once in SDL's pref folder
+  (`Ouro Quagmire/settings.txt`, `left = A` lines as S.C.Out's). Defaults
+  are the original's A D S W, Space, Q, by position. The core keeps the
+  original's six keys (`Game::keys`); the frontend (`keys::play_keymap`)
+  sets an action's original key code while its bound key is held and
+  clears the bound keys' own codes, so arrows, the number row, anything
+  works, and a key without a character (an arrow) does not repeat the
+  action before it. With Command held the keys pass as pressed (the menu
+  shortcuts); with Option the cheats' keys (M, T, G, S, the arrows) stay.
+  Tested: the mapping and a remapped key walking as the original's
+  (`keys.rs`, two planted bugs caught), the page (`menu.rs`). Not
+  tested in the running window with a held key (the test aid only sends
+  key events).
