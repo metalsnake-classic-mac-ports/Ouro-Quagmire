@@ -12,7 +12,6 @@
 mod audio;
 mod keys;
 mod render;
-mod settings;
 mod speed;
 mod text;
 
@@ -122,6 +121,8 @@ fn main() -> Result<()> {
         let input = Input::default();
         // the menu's New Game clears "cheated" (seg1:0x6fb2)
         game.cheated = false;
+        // the Ouro ports' rules: deaths counted instead of lives
+        game.count_deaths = true;
         match number {
             Some(n) => game.start_level(n, &input),
             None => game.new_game(&input),
@@ -135,7 +136,7 @@ fn main() -> Result<()> {
         let mut game = Game::new(scripts, 1);
         start(&mut game);
         let fonts = text::Fonts::load();
-        let mut screen = render::Screen::new(std::array::from_fn(|_| "-------".to_string()));
+        let mut screen = render::Screen::new();
         for k in 0..n {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
             screen.update(&game, &assets, &fonts)?;
@@ -144,7 +145,7 @@ fn main() -> Result<()> {
             screen.update(&game, &assets, &fonts)?;
         }
         // with the texts, at twice the size
-        let lines = screen.lines(&game);
+        let lines = screen.lines(&game, &fonts);
         let rgba = fonts.draw(&lines, 2);
         let w = &screen.window;
         let mut big = Canvas::new(WIDTH * 2, HEIGHT * 2);
@@ -179,9 +180,8 @@ fn main() -> Result<()> {
 
     let mut speed = speed::Speed::default();
     let mut title_serial = None;
-    let settings = settings::Settings::load();
     let fonts = text::Fonts::load();
-    let mut screen = render::Screen::new(settings.passwords.clone());
+    let mut screen = render::Screen::new();
     // the texts at the window's resolution: k window pixels per picture pixel
     let mut text_texture: Option<(sdl3::render::Texture, usize)> = None;
     let mut text_shown: Option<(Vec<text::Line>, usize)> = None;
@@ -270,7 +270,7 @@ fn main() -> Result<()> {
         canvas.copy(&texture, None, None)?;
         let (ow, oh) = canvas.output_size()?;
         let k = ((ow as usize / WIDTH).min(oh as usize / HEIGHT)).max(1);
-        let lines = screen.lines(&game);
+        let lines = screen.lines(&game, &fonts);
         if text_shown.as_ref() != Some(&(lines.clone(), k)) {
             if text_texture.as_ref().is_none_or(|t| t.1 != k) {
                 let mut t = creator.create_texture_streaming(PixelFormat::ABGR8888, (WIDTH * k) as u32, (HEIGHT * k) as u32)?;

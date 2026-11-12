@@ -254,6 +254,15 @@ pub struct Game {
     pub picture_serial: u32,
     /// This frame's changes to the level picture.
     pub stamps: Vec<Stamp>,
+    /// The Ouro ports' rules (`../CLAUDE.md`, "How every port plays"):
+    /// deaths are counted instead of lives taken, no game over. Off for
+    /// the differential tests (the original's lives).
+    pub count_deaths: bool,
+    /// Deaths so far (with `count_deaths`).
+    pub deaths: u32,
+    /// Frames played in this level (since the robot came in through a
+    /// teleporter; a death does not reset it).
+    pub level_frames: u32,
 }
 
 pub(crate) const ENERGY_FULL: i16 = 114;
@@ -297,6 +306,9 @@ impl Game {
             picture: Vec::new(),
             picture_serial: 0,
             stamps: Vec::new(),
+            count_deaths: false,
+            deaths: 0,
+            level_frames: 0,
         }
     }
 
@@ -326,6 +338,7 @@ impl Game {
     }
 
     fn new_game_to(&mut self, level: i16, input: &Input) {
+        self.deaths = 0;
         self.ticks_per_frame = 2;
         self.gravity = 0.2;
         self.level.number = 5;
@@ -414,6 +427,7 @@ impl Game {
         self.picture = crate::draw::still_parts(&mut self.level);
         self.picture_serial = self.picture_serial.wrapping_add(1);
         self.stamps.push(Stamp::Level);
+        self.level_frames = 0;
         self.level.prepare_movers();
         self.place(arrive, arrive_platform);
         self.arrival = arrive;
@@ -458,6 +472,7 @@ impl Game {
         if self.paused || !self.playing {
             return;
         }
+        self.level_frames = self.level_frames.saturating_add(1);
         self.status_bar(true);
         // seg3:0x948: the sprite queue is cleared
         self.sprites.clear();
@@ -533,6 +548,11 @@ impl Game {
     /// seg2:0x141e: a life lost - the robot appears again at the
     /// teleporter it last came out of; with no lives left the game is over.
     pub(crate) fn life_lost(&mut self) {
+        if self.count_deaths {
+            // a death costs nothing: the lives stay as they are
+            self.deaths = self.deaths.saturating_add(1);
+            self.robot.lives += 1;
+        }
         self.robot.lives -= 1;
         if self.robot.lives == -1 {
             // waits until the sound channels are quiet, plays 416, fades,
@@ -783,4 +803,23 @@ pub fn aim_group(aim: i16) -> i16 {
 pub(crate) fn intersection(a: Rect, b: Rect) -> Rect {
     let r = Rect::new(a.top.max(b.top), a.left.max(b.left), a.bottom.min(b.bottom), a.right.min(b.right));
     if r.top >= r.bottom || r.left >= r.right { Rect::default() } else { r }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With the ports' rules a death is counted and costs no life: no game
+    /// over even with no lives left; without them the original's game over.
+    #[test]
+    fn deaths_instead_of_lives() {
+        let mut game = Game::new(Vec::new(), 1);
+        game.robot.lives = 0;
+        game.count_deaths = true;
+        game.life_lost();
+        assert_eq!((game.deaths, game.robot.lives, game.game_over), (1, 0, false));
+        game.count_deaths = false;
+        game.life_lost();
+        assert_eq!((game.deaths, game.robot.lives, game.game_over), (1, -1, true));
+    }
 }

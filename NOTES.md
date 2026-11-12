@@ -1591,6 +1591,13 @@ Rust workspace (see README). What is ported and tested:
   York: Times / Times New Roman / Liberation Serif / DejaVu Serif). Text
   is drawn at the window's resolution over the picture (`text.rs`), so
   it is not pixel-equal to the original.
-- Settings live in SDL's pref folder (`Ouro Quagmire/settings.txt`), not
-  in "Quagmire Prefs"; for now only the passwords (made at random on the
-  first start, as the original does).
+- **Deaths instead of lives** (the Ouro ports' rules, `../CLAUDE.md`):
+  with `Game::count_deaths` (the frontend sets it; the differential
+  tests run without) a lost life is counted in `Game::deaths` and costs
+  nothing - no game over. The status bar shows one robot card and "× n"
+  (New York 18, yellow, at (186, 324)).
+- **No passwords**: where the original shows "PASSWORD:" and the
+  password, the status bar shows the level's name (Chicago 10, made
+  smaller to fit 64 px) and its time (`Game::level_frames` / 30, m:ss;
+  from entering the level, deaths do not reset it). The passwords are
+  not made or kept; Password Continue will be the level selection.

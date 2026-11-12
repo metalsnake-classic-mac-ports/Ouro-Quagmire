@@ -236,25 +236,31 @@ pub struct Screen {
     pub offscreen: Canvas,
     pub window: Canvas,
     serial: Option<u32>,
-    /// The passwords of the settings (levels 5, 10, ..., 45)
-    passwords: [String; 9],
-    /// The status bar's password line as drawn when the level was entered
-    password: Option<(String, [u8; 3])>,
     /// The name box: its rect, its pixels as drawn, its text
     name_box: Option<(Rect, Vec<[u8; 3]>, String)>,
 }
 
 impl Screen {
-    pub fn new(passwords: [String; 9]) -> Screen {
-        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None, passwords, password: None, name_box: None }
+    pub fn new() -> Screen {
+        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None, name_box: None }
     }
 
-    /// The status bar's texts (seg2:0xfea, drawn when a level is entered;
-    /// seg2:0x17c8, the score).
-    pub fn lines(&self, game: &Game) -> Vec<Line> {
-        let mut out = vec![Line { x: 8.0, baseline: 312.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: "PASSWORD:".into(), mask: None }];
-        if let Some((text, color)) = &self.password {
-            out.push(Line { x: 8.0, baseline: 332.0, size: 10.0, face: Face::Chicago, color: *color, text: text.clone(), mask: None });
+    /// The texts: the status bar's (by the ports' rules: the level's name
+    /// and time where the original shows the password, seg2:0xfea; the
+    /// deaths after one robot card; the score, seg2:0x17c8) and the name
+    /// box's.
+    pub fn lines(&self, game: &Game, fonts: &Fonts) -> Vec<Line> {
+        let mut out = Vec::new();
+        // the name fits the 64 px left of the energy box
+        let name = game.level.name.clone();
+        let w = fonts.width(Face::Chicago, 10.0, &name);
+        let size = if w > 64.0 { 10.0 * 64.0 / w } else { 10.0 };
+        out.push(Line { x: 8.0, baseline: 312.0, size, face: Face::Chicago, color: YELLOW, text: name, mask: None });
+        let s = game.level_frames / 30;
+        let time = format!("{}:{:02}", s / 60, s % 60);
+        out.push(Line { x: 8.0, baseline: 332.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: time, mask: None });
+        if game.count_deaths {
+            out.push(Line { x: 186.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: format!("× {}", game.deaths), mask: None });
         }
         if let Some((r, pixels, text)) = &self.name_box {
             // the text shows where the window still shows the box as drawn
@@ -273,19 +279,6 @@ impl Screen {
             out.push(Line { x: 426.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score_shown.to_string(), mask: None });
         }
         out
-    }
-}
-
-/// seg2:0x102a: the level's password (levels 6, 12, 16, 21, 26, 31, 36,
-/// 41, 46 show those of levels 5, 10, ..., 45) in yellow, else dashes in
-/// blue; "INVALID" in red after a cheat.
-fn password_line(passwords: &[String; 9], level: i16, cheated: bool) -> (String, [u8; 3]) {
-    if cheated {
-        return ("  INVALID".into(), quickdraw_color(205));
-    }
-    match [6, 12, 16, 21, 26, 31, 36, 41, 46].iter().position(|&l| l == level) {
-        Some(k) => (passwords[k].clone(), YELLOW),
-        None => ("   ------".into(), quickdraw_color(409)),
     }
 }
 
@@ -323,7 +316,6 @@ impl Screen {
         let pixels = (r.top..r.bottom).flat_map(|y| (r.left..r.right).map(move |x| (x, y))).map(|(x, y)| self.offscreen.get(x, y).unwrap_or(BLACK)).collect();
         self.name_box = Some((r, pixels, text));
         self.window = self.offscreen.clone();
-        self.password = Some(password_line(&self.passwords, game.level.number, game.cheated));
         Ok(())
     }
 
@@ -504,7 +496,8 @@ const BLACK: [u8; 3] = [0, 0, 0];
 /// per life in four slots - a lost one filled black (seg2:0x15e6) -, a dot
 /// per projectile, two rows of five (seg2:0x1988; one thrown: its dot
 /// painted black through the mask). Under the cards and dots the picture
-/// is black. Not yet: the score (New York 18) and the password (Chicago).
+/// is black. By the ports' rules one card stands for the robot when
+/// deaths are counted (the count is text, `Screen::lines`).
 fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
     if let Some(bar) = assets.pictures.get(&BAR_PICTURE) {
         for y in 0..bar.height.min(BAR_BOTTOM - BAR_TOP) {
@@ -521,7 +514,8 @@ fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
     let Some(sheet) = assets.sheets.get(&PROJECTILE) else { return };
     // seg2:0x1560: the card slots (a count of 0 names no slot: the
     // original copies to a stale rect then - BUGS.md)
-    for k in 1..=r.w2a.min(4) {
+    let cards = if game.count_deaths { 1 } else { r.w2a.min(4) };
+    for k in 1..=cards {
         let left = [155, 185, 215, 245][k as usize - 1];
         out.copy(sheet, Rect::set(4, 0, 29, 32), Rect::set(left, 302, left + 25, 334));
     }

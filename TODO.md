@@ -35,12 +35,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       for `machine.py`
 
 ## Port rules (CLAUDE.md, "How every port plays", 2026-11-12)
-- [ ] Deaths instead of lives: no game over; in the status bar one robot card, then "×"
-      and the deaths (decided 2026-11-12); extra lives at 10 000 / 20 000 and Option+T's
-      lives have nothing left to do
-- [ ] No passwords: the status bar shows the level's name and time instead of
-      "PASSWORD:" and the password (decided 2026-11-12); drop the passwords in the
-      settings; Password Continue becomes the level selection
+- [ ] Password Continue and the password check (seg1:0x6fba ff.) go: the level selection
+      replaces them
 - [ ] Level selection in the main menu: 50 levels with name ("Level n name" from the
       scripts) and a thumbnail of the start view, done mark, best / first / latest time,
       deaths; decide what a run's time is (teleporters lead between levels, some back)
@@ -63,11 +59,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
-- [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
+- [ ] Pack: the fixed row of PICT 133 for the platform-edge option
 - [ ] Frontend: the title screen and menus (New Game, Password, Pause,
       Help pages, keys dialog), the story sequences (`Game::movie`)
-- [ ] Frontend: the teleport's presentation (fades, seg2:0x1222), the dome lights
-      (seg3:0x96c), the game over sequence (sound 416, fade, title)
+- [ ] Frontend: the teleport's presentation (fades, seg2:0x1222), the game over sequence (sound 416, fade, title)
 - [ ] Aiming: the original's window sits on a 480-line screen, so `GetMouse` reaches
       above and below it (the 17 aim bands use 480 / 17); in a window just the
       size of the picture the lowest aims need the pointer below the picture -
