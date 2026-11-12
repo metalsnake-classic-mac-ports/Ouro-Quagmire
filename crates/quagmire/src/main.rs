@@ -134,17 +134,18 @@ fn main() -> Result<()> {
         };
         let mut game = Game::new(scripts, 1);
         start(&mut game);
+        let fonts = text::Fonts::load();
         let mut screen = render::Screen::new(std::array::from_fn(|_| "-------".to_string()));
         for k in 0..n {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
-            screen.update(&game, &assets)?;
+            screen.update(&game, &assets, &fonts)?;
         }
         if n == 0 {
-            screen.update(&game, &assets)?;
+            screen.update(&game, &assets, &fonts)?;
         }
         // with the texts, at twice the size
         let lines = screen.lines(&game);
-        let rgba = text::Fonts::load().draw(&lines, 2);
+        let rgba = fonts.draw(&lines, 2);
         let w = &screen.window;
         let mut big = Canvas::new(WIDTH * 2, HEIGHT * 2);
         for y in 0..HEIGHT * 2 {
@@ -227,7 +228,7 @@ fn main() -> Result<()> {
             };
             let before = game.ticks_per_frame;
             game.frame(&input);
-            screen.update(&game, &assets)?;
+            screen.update(&game, &assets, &fonts)?;
             speed.after_frame(&mut game, before, now);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);

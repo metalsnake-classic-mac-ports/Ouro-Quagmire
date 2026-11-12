@@ -11,7 +11,7 @@ use quagmire_core::level::Level;
 use quagmire_core::rect::Rect;
 use quagmire_data::pack::{Image, decode_png};
 
-use crate::text::{Face, Line};
+use crate::text::{Face, Fonts, Line};
 
 /// The play window: 512 x 364 (seg2:0x31f8).
 pub const WIDTH: usize = 512;
@@ -146,6 +146,14 @@ impl Canvas {
         }
     }
 
+    /// QuickDraw's `FrameRect` with a 1-px pen.
+    pub fn frame(&mut self, r: Rect, c: [u8; 3]) {
+        self.fill(Rect::set(r.left, r.top, r.right, r.top + 1), c);
+        self.fill(Rect::set(r.left, r.bottom - 1, r.right, r.bottom), c);
+        self.fill(Rect::set(r.left, r.top, r.left + 1, r.bottom), c);
+        self.fill(Rect::set(r.right - 1, r.top, r.right, r.bottom), c);
+    }
+
     /// A rect filled with one colour, clipped.
     pub fn fill(&mut self, r: Rect, c: [u8; 3]) {
         for y in r.top.max(0)..r.bottom.min(self.height as i16) {
@@ -232,22 +240,37 @@ pub struct Screen {
     passwords: [String; 9],
     /// The status bar's password line as drawn when the level was entered
     password: Option<(String, [u8; 3])>,
+    /// The name box: its rect, its pixels as drawn, its text
+    name_box: Option<(Rect, Vec<[u8; 3]>, String)>,
 }
 
 impl Screen {
     pub fn new(passwords: [String; 9]) -> Screen {
-        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None, passwords, password: None }
+        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None, passwords, password: None, name_box: None }
     }
 
     /// The status bar's texts (seg2:0xfea, drawn when a level is entered;
     /// seg2:0x17c8, the score).
     pub fn lines(&self, game: &Game) -> Vec<Line> {
-        let mut out = vec![Line { x: 8.0, baseline: 312.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: "PASSWORD:".into() }];
+        let mut out = vec![Line { x: 8.0, baseline: 312.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: "PASSWORD:".into(), mask: None }];
         if let Some((text, color)) = &self.password {
-            out.push(Line { x: 8.0, baseline: 332.0, size: 10.0, face: Face::Chicago, color: *color, text: text.clone() });
+            out.push(Line { x: 8.0, baseline: 332.0, size: 10.0, face: Face::Chicago, color: *color, text: text.clone(), mask: None });
+        }
+        if let Some((r, pixels, text)) = &self.name_box {
+            // the text shows where the window still shows the box as drawn
+            // (a sprite passing over it covers it)
+            let (x, y, w, h) = (r.left as usize, r.top as usize, (r.right - r.left) as usize, (r.bottom - r.top) as usize);
+            let mut bits = Vec::with_capacity(w * h);
+            for yy in y..y + h {
+                for xx in x..x + w {
+                    let p = pixels[(yy - y) * w + xx - x];
+                    bits.push(self.window.rgb[yy * WIDTH + xx] == p && self.offscreen.rgb[yy * WIDTH + xx] == p);
+                }
+            }
+            out.push(Line { x: 9.0, baseline: 17.0, size: 12.0, face: Face::Chicago, color: BLACK, text: text.clone(), mask: Some((x, y, w, h, bits)) });
         }
         if game.robot.score_shown >= 0 {
-            out.push(Line { x: 426.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score_shown.to_string() });
+            out.push(Line { x: 426.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score_shown.to_string(), mask: None });
         }
         out
     }
@@ -271,14 +294,14 @@ const YELLOW: [u8; 3] = [255, 255, 0];
 impl Screen {
     /// After a frame of the core: its stamps, then the sprite pass and the
     /// status bar.
-    pub fn update(&mut self, game: &Game, assets: &Assets) -> Result<()> {
+    pub fn update(&mut self, game: &Game, assets: &Assets, fonts: &Fonts) -> Result<()> {
         // a level entered outside a frame (New Game): no `Stamp::Level` then
         let entered = self.serial != Some(game.picture_serial);
         if entered && !game.stamps.contains(&Stamp::Level) {
-            self.enter(game, assets)?;
+            self.enter(game, assets, fonts)?;
         }
         for st in &game.stamps {
-            self.stamp(st, game, assets)?;
+            self.stamp(st, game, assets, fonts)?;
         }
         self.serial = Some(game.picture_serial);
         self.sprite_pass(game, assets);
@@ -286,16 +309,27 @@ impl Screen {
         Ok(())
     }
 
-    fn enter(&mut self, game: &Game, assets: &Assets) -> Result<()> {
+    fn enter(&mut self, game: &Game, assets: &Assets, fonts: &Fonts) -> Result<()> {
         self.offscreen = picture_of(&game.level, &game.picture, assets)?;
+        // seg2:0x428: "Level n  name" in Chicago 12, black, at (9, 17) in a
+        // white box from (4, 4) to its width + 13 and 21, framed black, and
+        // around it a frame in the world's colour (`-0x650`)
+        let text = format!("Level {}  {}", game.level.number, game.level.name);
+        let w = fonts.width(Face::Chicago, 12.0, &text).round() as i16;
+        let r = Rect::set(4, 4, w + 13, 21);
+        self.offscreen.fill(r, [255, 255, 255]);
+        self.offscreen.frame(r, BLACK);
+        self.offscreen.frame(Rect::set(r.left - 1, r.top - 1, r.right + 1, r.bottom + 1), quickdraw_color(game.level.world.frame_color));
+        let pixels = (r.top..r.bottom).flat_map(|y| (r.left..r.right).map(move |x| (x, y))).map(|(x, y)| self.offscreen.get(x, y).unwrap_or(BLACK)).collect();
+        self.name_box = Some((r, pixels, text));
         self.window = self.offscreen.clone();
         self.password = Some(password_line(&self.passwords, game.level.number, game.cheated));
         Ok(())
     }
 
-    fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets) -> Result<()> {
+    fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets, fonts: &Fonts) -> Result<()> {
         match *st {
-            Stamp::Level => self.enter(game, assets)?,
+            Stamp::Level => self.enter(game, assets, fonts)?,
             Stamp::Erase { to, rect } => {
                 let Some(p) = assets.patterns.get(&game.level.world.pattern) else { return Ok(()) };
                 let c = self.surface(to);
@@ -443,11 +477,15 @@ fn pixel(img: &Image, x: i16, y: i16) -> Option<[u8; 4]> {
     Some([img.rgba[o], img.rgba[o + 1], img.rgba[o + 2], img.rgba[o + 3]])
 }
 
-/// The old QuickDraw colours (`ForeColor`) on the 8-bit screen.
+/// The old QuickDraw colours (`ForeColor`) on the 8-bit screen: the
+/// nearest colour of the standard palette (seen for red, green, yellow;
+/// cyan, blue and magenta by the same rule).
 fn quickdraw_color(c: i32) -> [u8; 3] {
     match c {
         30 => [255, 255, 255],
         69 => YELLOW,
+        137 => [255, 0, 153],
+        273 => [0, 153, 255],
         205 => [221, 0, 0],
         341 => GREEN,
         409 => [0, 0, 204],

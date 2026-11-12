@@ -26,6 +26,9 @@ pub struct Line {
     pub face: Face,
     pub color: [u8; 3],
     pub text: String,
+    /// Shown only on the picture pixels marked in this mask (x, y, width,
+    /// height, row by row) - for text that something may cover
+    pub mask: Option<(usize, usize, usize, usize, Vec<bool>)>,
 }
 
 pub struct Fonts {
@@ -80,6 +83,23 @@ impl Fonts {
         }
     }
 
+    /// The width of a text in picture pixels (QuickDraw's `StringWidth`).
+    pub fn width(&self, face: Face, size: f32, text: &str) -> f32 {
+        let Some(font) = self.font(face) else { return 0.0 };
+        let s = font.as_scaled(scale(font, size));
+        let mut w = 0.0;
+        let mut last = None;
+        for c in text.chars() {
+            let id = font.glyph_id(c);
+            if let Some(p) = last {
+                w += s.kern(p, id);
+            }
+            w += s.h_advance(id);
+            last = Some(id);
+        }
+        w
+    }
+
     /// Draw the lines into an RGBA image of `k` window pixels per picture
     /// pixel.
     pub fn draw(&self, lines: &[Line], k: usize) -> Vec<u8> {
@@ -108,6 +128,12 @@ impl Fonts {
                     let y = b.min.y as i32 + gy as i32;
                     if x < 0 || y < 0 || x as usize >= width || y as usize >= height {
                         return;
+                    }
+                    if let Some((mx, my, mw, mh, bits)) = &line.mask {
+                        let (px, py) = ((x as f32 / k) as usize, (y as f32 / k) as usize);
+                        if px < *mx || py < *my || px >= mx + mw || py >= my + mh || !bits[(py - my) * mw + px - mx] {
+                            return;
+                        }
                     }
                     let at = (y as usize * width + x as usize) * 4;
                     let a = (cov.clamp(0.0, 1.0) * 255.0) as u8;

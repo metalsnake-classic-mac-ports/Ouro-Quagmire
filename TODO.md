@@ -64,8 +64,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
 - [ ] Pack: the fixed row of PICT 133 for the platform-edge option; the name box font
-- [ ] Frontend: the name box (seg2:0x428, a font for "Level n name"), settings in
-      SDL's pref folder, the title screen and menus (New Game, Password, Pause,
+- [ ] Frontend: the title screen and menus (New Game, Password, Pause,
       Help pages, keys dialog), the story sequences (`Game::movie`)
 - [ ] Frontend: the teleport's presentation (fades, seg2:0x1222), the dome lights
       (seg3:0x96c), the game over sequence (sound 416, fade, title)
