@@ -709,6 +709,36 @@ seg2:0x1222 (teleporting) calls `seg2:0x14f0(false)` between the two
 level builds, with the lives saved before and restored after it. The
 port: `Game::status_bar` (the rules only; drawing is the frontend's).
 
+**The drawing** (window port; QuickDraw colours: 33 black, 69 yellow,
+205 red, 341 green, 409 blue; `-0x46(a5)` is the `black` pattern):
+- seg2:0x151a (at every level, from seg2:0x12e0): PICT 129 (its
+  offscreen `-0x5a2`) copied to (0, 292)-(512, 344) in the level
+  offscreen and the window; then seg2:0x12ea paints the energy box
+  (76, 305)-(133, 320) in the current colour (black).
+- Energy (seg2:0x16b8): shown -100 → green (76, 305)-(76 + e/2, 320);
+  else when e/2 changed, the difference filled black (less) or painted
+  green (more). Seen: greenColor is (0, 136, 0) on screen.
+- Score (seg2:0x17c8): New York 18; the old number drawn again in black
+  at (426, 324) (baseline; seg1:0x265a = NumToString), the new one in
+  yellow.
+- Projectiles (seg2:0x1988): dot n (seg2:0x1908) at (279 + 12 (n - 1),
+  308), n > 5 at (279 + 12 (n - 6), 321), 4 x 4: more → CopyMask of
+  PICT 132 (0, 0, 4, 4) (kind 2 would take (0, 4, 4, 8), seg2:0x18ae)
+  for each new dot; fewer → only dot `shown` CopyMasked from the mask
+  through itself (black).
+- Lives (seg2:0x15e6): slot n (seg2:0x1560) at left 155, 185, 215, 245,
+  top 302, 25 x 32: more → CopyBits of PICT 132 (4, 0, 29, 32) per new
+  slot; fewer → slot `shown` (at least 1) filled black.
+- Password (seg2:0xfea, from seg2:0x11c6 at every level): Chicago 10,
+  yellow "PASSWORD:" at (8, 312); at (8, 332) the level's password for
+  levels 6, 12, 16, 21, 26, 31, 36, 41, 46 (strings at `-0xf00` ...
+  `-0xec0`, 7 characters, seg2:0xfb8), else "--------" in blue, and
+  "INVALID" in red when "cheated".
+Under the cards and dots PICT 129 is black, so the bar follows from the
+shown values alone (the frontend draws it whole each frame). Compared
+with two screenshots (gamma undone): the energy box, cards, empty slots
+and dots equal pixel for pixel.
+
 ### Aiming (seg5:0x5e7a, every frame)
 
 In state 13, if `-0x10e` (mouse aiming, set at start-up) and `-0xd22`

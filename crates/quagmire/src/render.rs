@@ -8,6 +8,7 @@ use anyhow::{Context, Result, anyhow};
 use quagmire_core::draw::{Blit, ENEMY_SHEETS};
 use quagmire_core::game::{Game, Sheet, Sprite};
 use quagmire_core::level::Level;
+use quagmire_core::rect::Rect;
 use quagmire_data::pack::{Image, decode_png};
 
 /// The play window: 512 x 364 (seg2:0x31f8).
@@ -99,6 +100,30 @@ impl Canvas {
         }
     }
 
+    /// A rect filled with one colour, clipped.
+    pub fn fill(&mut self, r: Rect, c: [u8; 3]) {
+        for y in r.top.max(0)..r.bottom.min(self.height as i16) {
+            for x in r.left.max(0)..r.right.min(self.width as i16) {
+                self.rgb[y as usize * self.width + x as usize] = c;
+            }
+        }
+    }
+
+    /// CopyBits (srcCopy) from a sheet: opaque, same size, clipped.
+    pub fn copy(&mut self, sheet: &Image, src: Rect, dst: Rect) {
+        for y in 0..(src.bottom - src.top).min(dst.bottom - dst.top) {
+            for x in 0..(src.right - src.left).min(dst.right - dst.left) {
+                let (sx, sy) = ((src.left + x) as usize, (src.top + y) as usize);
+                let (dx, dy) = (dst.left + x, dst.top + y);
+                if sx >= sheet.width || sy >= sheet.height || dx < 0 || dy < 0 || dx as usize >= self.width || dy as usize >= self.height {
+                    continue;
+                }
+                let o = (sy * sheet.width + sx) * 4;
+                self.rgb[dy as usize * self.width + dx as usize] = [sheet.rgba[o], sheet.rgba[o + 1], sheet.rgba[o + 2]];
+            }
+        }
+    }
+
     /// CopyMask from a sheet: pixels with alpha copied, clipped to both.
     pub fn blit(&mut self, sheet: &Image, b: &Blit) {
         self.blit_rows(sheet, b, 0..self.height);
@@ -155,6 +180,22 @@ pub fn frame(out: &mut Canvas, level: &Canvas, game: &Game, assets: &Assets) {
     for s in &game.sprites {
         draw_sprite(out, s, game.level.world.set, assets);
     }
+    status_bar(out, game, assets);
+}
+
+/// `greenColor` on the 8-bit screen (seen: the energy bar)
+const GREEN: [u8; 3] = [0, 136, 0];
+const BLACK: [u8; 3] = [0, 0, 0];
+
+/// The status bar as the original leaves it (seg2:0x14f0). It draws only
+/// what changed, but everything it can leave behind follows from the shown
+/// values: the picture (seg2:0x151a, at every level), the energy box black
+/// (seg2:0x12ea) and green up to the energy (seg2:0x16b8), a robot card
+/// per life in four slots - a lost one filled black (seg2:0x15e6) -, a dot
+/// per projectile, two rows of five (seg2:0x1988; one thrown: its dot
+/// painted black through the mask). Under the cards and dots the picture
+/// is black. Not yet: the score (New York 18) and the password (Chicago).
+fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
     if let Some(bar) = assets.pictures.get(&BAR_PICTURE) {
         for y in 0..bar.height.min(BAR_BOTTOM - BAR_TOP) {
             for x in 0..bar.width.min(out.width) {
@@ -162,6 +203,24 @@ pub fn frame(out: &mut Canvas, level: &Canvas, game: &Game, assets: &Assets) {
                 out.rgb[(BAR_TOP + y) * out.width + x] = [bar.rgba[o], bar.rgba[o + 1], bar.rgba[o + 2]];
             }
         }
+    }
+    let r = &game.robot;
+    out.fill(Rect::set(76, 305, 133, 320), BLACK);
+    let e = r.energy_shown.clamp(0, 114) / 2;
+    out.fill(Rect::set(76, 305, 76 + e, 320), GREEN);
+    let Some(sheet) = assets.sheets.get(&PROJECTILE) else { return };
+    // seg2:0x1560: the card slots (a count of 0 names no slot: the
+    // original copies to a stale rect then - BUGS.md)
+    for k in 1..=r.w2a.min(4) {
+        let left = [155, 185, 215, 245][k as usize - 1];
+        out.copy(sheet, Rect::set(4, 0, 29, 32), Rect::set(left, 302, left + 25, 334));
+    }
+    // seg2:0x1908: dot n at (279 + 12 (n - 1), 308), from n = 6 a row lower
+    for n in 1..=r.w8c.min(10) {
+        let (row, k) = if n <= 5 { (308, n) } else { (321, n - 5) };
+        let left = 279 + 12 * (k - 1);
+        let b = Blit { sheet: PROJECTILE, src: Rect::set(0, 0, 4, 4), dst: Rect::set(left, row, left + 4, row + 4) };
+        out.blit(sheet, &b);
     }
 }
 

@@ -39,6 +39,12 @@ port does (kept / fixed / option) and why.
   the shown lives `-0xd06` are below 0 (other than -1 with 3 lives),
   lives and shown lives become 0. Lives are never negative in play, so
   it does not show. Port: kept.
+- **A life card to a stale rect** (seg2:0x15e6): after seg1:0x56f0
+  sets the shown lives to -1, the drawing loop counts up from -1 and
+  draws a card for slot 0 too; seg2:0x1560 sets no rect for 0, so the
+  card goes to whatever `-0xe7e` holds (the last SectRect's result) -
+  in the window over the level, if that rect is not empty. Not seen.
+  Port: fixed (a garbage read) - no card for slot 0.
 - **A dead check for energy -100** (seg2:0x16b8): the energy is not
   clamped to 0 when it is -100, but nothing ever sets the energy to
   -100 (only the shown energy). Port: kept.
