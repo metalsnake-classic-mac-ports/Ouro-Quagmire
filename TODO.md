@@ -28,14 +28,11 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       then (items are not placed when level = `-0x856`)
 - [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
       kind; the dump to cover all state the port keeps (enemy fields, items, score)
-- [ ] Story sequences (seg4) and when they play
 - [ ] The `LSP ` 2000 resource; who reads it
 - [ ] Confirm THINK Pascal (runtime routine shapes) and note its calling convention
       for `machine.py`
 
 ## Port rules (CLAUDE.md, "How every port plays", 2026-11-12)
-- [ ] Password Continue and the password check (seg1:0x6fba ff.) go: the level selection
-      replaces them
 - [ ] Level selection: the same layout in every Ouro port (S.C.Out and Harry to follow
       Quagmire's: list left with ticks, start view and first / best / latest time right)
 - [ ] Fan datasets (CLAUDE.md rule 8): graphics in higher resolution and with more
