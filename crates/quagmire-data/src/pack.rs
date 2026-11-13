@@ -9,7 +9,10 @@
 //!   palette mapped to the screen's), alpha from its mask picture
 //! - `sheets/133-fixed.png`: sheet 133 with the row its region leaves out
 //!   (the red platforms' right end's top edge yellow, not white): the
-//!   platform-edge option
+//!   platform-edge option "Fixed"
+//! - `sheets/133-full.png`: sheet 133 with every pixel its region leaves
+//!   out (also the middle pieces' top edge and 7 px of an item): the
+//!   option "Full"
 //! - `pictures/ID.png`: screens and other opaque pictures, RGB
 //! - `patterns/ID.png`: one tile of each `ppat`, RGB
 //! - `sounds/ID.wav`: the `snd ` resources, 8-bit unsigned mono WAV

@@ -112,7 +112,7 @@ pub struct Menu {
     /// The game's keys and pad buttons
     pub controls: Settings,
     /// The platform-edge option is on (the label shows it)
-    pub fixed_edge: bool,
+    pub edge: crate::settings::Edge,
 }
 
 /// The main box and its row height. Over the title: under the rail
@@ -142,7 +142,7 @@ const LIST_ROWS: usize = 14;
 
 impl Menu {
     pub fn new(names: Vec<String>) -> Menu {
-        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), fixed_edge: false }
+        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), edge: Default::default() }
     }
 
     pub fn open(&mut self, game: bool, saved: bool) {
@@ -199,7 +199,7 @@ impl Menu {
             Item::Sound => format!("Sound: {}", if sound { "On" } else { "Off" }),
             // BUGS.md: the original leaves the red platforms' right ends
             // with a white top edge
-            Item::Edge => format!("Platform Edges: {}", if self.fixed_edge { "Fixed" } else { "Original" }),
+            Item::Edge => format!("Platform Edges: {}", self.edge.name()),
             Item::Quit => "Quit".into(),
         }
     }

@@ -62,7 +62,10 @@ fn image(w: usize, h: usize, rgb: &[[u8; 3]], alpha: impl Fn(usize) -> u8) -> Im
 
 /// PICT 133 (the platform set of levels 1-11): its region leaves out row
 /// 9, columns 0-27, the yellow top edge of the red platforms' right end;
-/// `sheets/133-fixed.png` has it drawn.
+/// `sheets/133-fixed.png` has it drawn. It also leaves out row 17, columns
+/// 0-57 (the middle pieces' top edge) and 7 px of an item (rows 18-19,
+/// columns 109-112): `sheets/133-full.png` has every pixel the region
+/// leaves out drawn.
 const EDGE_SHEET: i16 = 133;
 const EDGE_ROW: usize = 9;
 const EDGE_COLUMNS: std::ops::Range<usize> = 0..28;
@@ -97,6 +100,9 @@ pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
             }
             let img = image(s.width, s.height, &fixed, |i| if m.rgb[i] == [0, 0, 0] { 255 } else { 0 });
             files.insert(format!("sheets/{sheet}-fixed.png"), encode_png(&img, true));
+            let all: Vec<[u8; 3]> = full.rgb.iter().map(|&c| on_screen(c, &pal)).collect();
+            let img = image(s.width, s.height, &all, |i| if m.rgb[i] == [0, 0, 0] { 255 } else { 0 });
+            files.insert(format!("sheets/{sheet}-full.png"), encode_png(&img, true));
         }
     }
     for id in PICTURES {

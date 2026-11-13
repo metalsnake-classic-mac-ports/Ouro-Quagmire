@@ -1970,13 +1970,18 @@ Rust workspace (see README). What is ported and tested:
   133 twice, as the original draws it (its region leaves out row 9,
   columns 0-27: white) and as `sheets/133-fixed.png` with that row
   drawn without the region (`pict::render_with`; exactly those 28
-  pixels differ, yellow like the rest of the edge). The main menu's
-  "Platform Edges: Original / Fixed" picks the sheet (`Assets::
-  set_fixed_edge`; saved as `platform_edge`, default original) and
-  redraws the ends of the level under way (`Screen::refresh_edge`: only
-  their row-9 pixels, from the level drawn anew, so what the game drew
-  since stays). Tested in level 1 (`platform_edge_option`: 56 pixels
-  white → yellow and back, nothing else). The main menu moves up when
+  pixels differ, yellow like the rest of the edge), and as
+  `sheets/133-full.png` drawn wholly without the region (also row 17,
+  columns 0-57, the middles' edge, and the item's pixels at rows 18-19
+  and 27-28, columns 109-112). The main menu's "Platform Edges:
+  Original / Fixed / Full Fixed" picks the sheet (`Assets::set_edge`;
+  saved as `platform_edge = original | fixed | full`, default original)
+  and redraws the platforms of the level under way (`Screen::
+  refresh_edge`: only the pixels the options change, from the level
+  drawn anew, so what the game drew since stays). Tested in level 1
+  (`platform_edge_option`: Fixed 56 pixels white → yellow, Full those
+  and the middles' edge, nothing else; Original again restores all).
+  The screenshot aid takes `--edge original|fixed|full`. The main menu moves up when
   its rows would not fit (9 with a game under way).
 - **Gamepad** (`pad.rs`; the Ouro ports' rule 10, decided for Quagmire
   2026-11-12; the original has none): any SDL gamepad, several at once

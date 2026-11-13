@@ -39,9 +39,47 @@ pub const DEFAULT_PAD: [PadInput; PAD] = [
 pub struct Settings {
     pub keys: [Scancode; KEYS],
     pub pad: [PadInput; PAD],
-    /// The red platforms' right ends with a yellow top edge, not the
-    /// original's white (BUGS.md; `platform_edge = fixed`)
-    pub fixed_edge: bool,
+    /// The platform-edge option (BUGS.md; `platform_edge = original |
+    /// fixed | full`)
+    pub edge: Edge,
+}
+
+/// How sheet 133 is drawn: as the original (its region leaves out some
+/// pixels, drawn white), with the red platforms' right ends' top edge
+/// drawn (Fixed), or with every pixel the region leaves out drawn (Full:
+/// also the middle pieces' top edge and 7 px of an item).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Edge {
+    #[default]
+    Original,
+    Fixed,
+    Full,
+}
+
+impl Edge {
+    pub const ALL: [Edge; 3] = [Edge::Original, Edge::Fixed, Edge::Full];
+
+    /// The next one in the menu (round).
+    pub fn next(self) -> Edge {
+        Edge::ALL[(Edge::ALL.iter().position(|&e| e == self).unwrap() + 1) % Edge::ALL.len()]
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Edge::Original => "Original",
+            Edge::Fixed => "Fixed",
+            Edge::Full => "Full Fixed",
+        }
+    }
+
+    /// In the settings file.
+    pub fn id(self) -> &'static str {
+        match self {
+            Edge::Original => "original",
+            Edge::Fixed => "fixed",
+            Edge::Full => "full",
+        }
+    }
 }
 
 /// The original's defaults (seg1:0x4fbe): A D S W, Space, Q - by
@@ -51,7 +89,7 @@ pub const DEFAULT_KEYS: [Scancode; KEYS] = [Scancode::A, Scancode::D, Scancode::
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, fixed_edge: false }
+        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Original }
     }
 }
 
@@ -88,7 +126,7 @@ impl Settings {
                 s.set_pad(i, p);
             }
             if name.trim() == "platform_edge" {
-                s.fixed_edge = value.trim() == "fixed";
+                s.edge = Edge::ALL.into_iter().find(|e| e.id() == value.trim()).unwrap_or_default();
             }
         }
         s
@@ -98,7 +136,7 @@ impl Settings {
         let Some(p) = path() else { return };
         let mut text: String = KEY_NAMES.iter().zip(self.keys).map(|(n, k)| format!("{n} = {}\n", k.name())).collect();
         text.extend(PAD_NAMES.iter().zip(self.pad).map(|(n, p)| format!("{n} = {}\n", p.id())));
-        text.push_str(&format!("platform_edge = {}\n", if self.fixed_edge { "fixed" } else { "original" }));
+        text.push_str(&format!("platform_edge = {}\n", self.edge.id()));
         if let Err(e) = std::fs::write(&p, text) {
             eprintln!("cannot save the settings to {}: {e}", p.display());
         }

@@ -11,6 +11,7 @@ use quagmire_core::level::Level;
 use quagmire_core::rect::Rect;
 use quagmire_data::pack::{Image, decode_png};
 
+use crate::settings::Edge;
 use crate::text::{Face, Fonts, Line};
 
 /// The play window: 512 x 364 (seg2:0x31f8).
@@ -35,15 +36,19 @@ pub struct Assets {
     pub pictures: BTreeMap<i16, Image>,
     /// PICT 137 mirrored left to right
     pub robot_left: Image,
-    /// Sheet 133 as the original draws it and with its right ends' top
-    /// edge fixed (`sheets/133-fixed.png`), for the platform-edge option
-    edge: Option<(Image, Image)>,
+    /// Sheet 133 as the original draws it, with its right ends' top edge
+    /// fixed (`sheets/133-fixed.png`) and with every pixel its region
+    /// leaves out drawn (`sheets/133-full.png`), for the platform-edge
+    /// option
+    edge: Option<[Image; 3]>,
 }
 
 /// The sheet with the platform-edge fault (BUGS.md, "A white line on the
-/// right end of red platforms") and the part of it the fix changes.
+/// right end of red platforms") and the parts of it the fixes change: the
+/// right ends' top edge, the middles' top edge, an item's 7 px (and their
+/// copy below it, which no platform uses).
 pub const EDGE_SHEET: i16 = 133;
-const EDGE_RECT: Rect = Rect::set(0, 9, 28, 10);
+const EDGE_RECTS: [Rect; 4] = [Rect::set(0, 9, 28, 10), Rect::set(0, 17, 58, 18), Rect::set(109, 18, 113, 20), Rect::set(109, 27, 113, 29)];
 
 impl Assets {
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
@@ -59,8 +64,10 @@ impl Assets {
             };
             map.insert(id, decode_png(data).with_context(|| name.clone())?);
         }
-        if let (Some(orig), Some(fixed)) = (a.sheets.get(&EDGE_SHEET), files.get(&format!("sheets/{EDGE_SHEET}-fixed.png"))) {
-            a.edge = Some((orig.clone(), decode_png(fixed).context("the fixed platform sheet")?));
+        if let (Some(orig), Some(fixed), Some(full)) =
+            (a.sheets.get(&EDGE_SHEET), files.get(&format!("sheets/{EDGE_SHEET}-fixed.png")), files.get(&format!("sheets/{EDGE_SHEET}-full.png")))
+        {
+            a.edge = Some([orig.clone(), decode_png(fixed).context("the fixed platform sheet")?, decode_png(full).context("the fully fixed platform sheet")?]);
         }
         let robot = a.sheets.get(&ROBOT).ok_or_else(|| anyhow!("sheet {ROBOT} missing"))?;
         a.robot_left = mirrored(robot);
@@ -68,11 +75,13 @@ impl Assets {
     }
 
     /// The platform-edge option: sheet 133 as the original draws it (white
-    /// edge) or fixed (yellow). Without the fixed sheet in the pack, the
+    /// edges), fixed (the right ends yellow) or fully fixed (every edge
+    /// yellow, the item blue). Without the fixed sheets in the pack, the
     /// original's.
-    pub fn set_fixed_edge(&mut self, fixed: bool) {
-        if let Some((orig, fix)) = &self.edge {
-            self.sheets.insert(EDGE_SHEET, if fixed { fix.clone() } else { orig.clone() });
+    pub fn set_edge(&mut self, edge: Edge) {
+        if let Some(sheets) = &self.edge {
+            let i = Edge::ALL.iter().position(|&e| e == edge).unwrap();
+            self.sheets.insert(EDGE_SHEET, sheets[i].clone());
         }
     }
 
@@ -390,7 +399,7 @@ impl Screen {
     }
 
     /// After the platform-edge option changed: the level's platform ends
-    /// drawn again (their row 9 from the sheet now in use) in the
+    /// drawn again (the pixels the options change, from the sheet now in use) in the
     /// offscreen and the window - only those pixels, so what the game drew
     /// since the level began stays.
     pub fn refresh_edge(&mut self, game: &Game, assets: &Assets) -> Result<()> {
@@ -398,9 +407,9 @@ impl Screen {
             return Ok(());
         }
         let fresh = picture_of(&game.level, &game.picture, assets)?;
-        for b in game.picture.iter().filter(|b| b.sheet == EDGE_SHEET) {
-            let (l, t) = (b.src.left.max(EDGE_RECT.left), b.src.top.max(EDGE_RECT.top));
-            let (r, bo) = (b.src.right.min(EDGE_RECT.right), b.src.bottom.min(EDGE_RECT.bottom));
+        for (b, e) in game.picture.iter().filter(|b| b.sheet == EDGE_SHEET).flat_map(|b| EDGE_RECTS.iter().map(move |e| (b, e))) {
+            let (l, t) = (b.src.left.max(e.left), b.src.top.max(e.top));
+            let (r, bo) = (b.src.right.min(e.right), b.src.bottom.min(e.bottom));
             for sy in t..bo {
                 for sx in l..r {
                     let (x, y) = (b.dst.left + sx - b.src.left, b.dst.top + sy - b.src.top);
@@ -681,10 +690,11 @@ mod tests {
         assert!(at0.rgb != s.window.rgb);
     }
 
-    /// The platform-edge option in level 1: switched on, the two red
-    /// platforms' right ends get a yellow top edge (56 pixels, as the
-    /// screenshot of the original shows them white), nothing else changes;
-    /// switched off, the original's again.
+    /// The platform-edge option in level 1: Fixed gives the two red
+    /// platforms' right ends a yellow top edge (56 pixels, as the
+    /// screenshot of the original shows them white), Full also every
+    /// middle piece's; nothing else changes; Original again is the
+    /// original's.
     #[test]
     fn platform_edge_option() {
         let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
@@ -696,19 +706,27 @@ mod tests {
         g.frame(&Input { ticks: 1000, ..Input::default() });
         s.update(&g, &assets).unwrap();
         let (off, win) = (s.offscreen.rgb.clone(), s.window.rgb.clone());
-        assets.set_fixed_edge(true);
-        s.refresh_edge(&g, &assets).unwrap();
-        let changed: Vec<usize> = (0..off.len()).filter(|&i| s.offscreen.rgb[i] != off[i]).collect();
-        assert_eq!(changed.len(), 56);
-        for &i in &changed {
-            assert_eq!(off[i], [255, 255, 255]);
-            assert_eq!(s.offscreen.rgb[i], [255, 255, 0]);
-            assert_eq!(s.window.rgb[i], [255, 255, 0]);
+        let mut fixed = Vec::new();
+        for (edge, at_least) in [(Edge::Fixed, 56), (Edge::Full, 57)] {
+            assets.set_edge(edge);
+            s.refresh_edge(&g, &assets).unwrap();
+            let changed: Vec<usize> = (0..off.len()).filter(|&i| s.offscreen.rgb[i] != off[i]).collect();
+            if edge == Edge::Fixed {
+                assert_eq!(changed.len(), 56);
+                fixed = changed.clone();
+            } else {
+                assert!(changed.len() >= at_least && fixed.iter().all(|i| changed.contains(i)), "{}", changed.len());
+            }
+            for &i in &changed {
+                assert_eq!(off[i], [255, 255, 255]);
+                assert_eq!(s.offscreen.rgb[i], [255, 255, 0]);
+                assert_eq!(s.window.rgb[i], [255, 255, 0]);
+            }
+            assert_eq!((0..win.len()).filter(|&i| s.window.rgb[i] != win[i]).count(), changed.len());
+            // a level drawn anew with the sheet is the same
+            assert!(picture_of(&g.level, &g.picture, &assets).unwrap().rgb.iter().zip(&s.offscreen.rgb).all(|(a, b)| a == b));
         }
-        assert_eq!((0..win.len()).filter(|&i| s.window.rgb[i] != win[i]).count(), 56);
-        // a level drawn anew with the fixed sheet is the same
-        assert!(picture_of(&g.level, &g.picture, &assets).unwrap().rgb.iter().zip(&s.offscreen.rgb).all(|(a, b)| a == b));
-        assets.set_fixed_edge(false);
+        assets.set_edge(Edge::Original);
         s.refresh_edge(&g, &assets).unwrap();
         assert!(s.offscreen.rgb == off && s.window.rgb == win);
     }

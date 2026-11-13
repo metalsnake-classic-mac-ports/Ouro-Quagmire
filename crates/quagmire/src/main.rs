@@ -103,6 +103,7 @@ fn main() -> Result<()> {
     let mut frames: Option<u32> = None;
     let mut menu_page: Option<String> = None;
     let mut credits_at: f32 = 2.5;
+    let mut edge = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -112,6 +113,11 @@ fn main() -> Result<()> {
             }
             "--credits" => {
                 credits_at = args.get(i + 1).and_then(|a| a.parse().ok()).ok_or_else(|| anyhow!("--credits SECONDS"))?;
+                i += 1;
+            }
+            "--edge" => {
+                let v = args.get(i + 1).map(|s| s.as_str());
+                edge = Some(settings::Edge::ALL.into_iter().find(|e| Some(e.id()) == v).ok_or_else(|| anyhow!("--edge original|fixed|full"))?);
                 i += 1;
             }
             "--menu" => {
@@ -133,6 +139,9 @@ fn main() -> Result<()> {
     let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let mut assets = Assets::load(&files)?;
+    if let Some(e) = edge {
+        assets.set_edge(e);
+    }
     let movies = movie::load(&files);
     let count = scripts.len() as i16;
     let number = number.map(|n| n.clamp(1, count));
@@ -247,8 +256,8 @@ fn main() -> Result<()> {
     let mut stills: std::collections::BTreeMap<&str, Option<Canvas>> = std::collections::BTreeMap::new();
     let mut menu = menu::Menu::new(names);
     menu.controls = settings;
-    menu.fixed_edge = settings.fixed_edge;
-    assets.set_fixed_edge(settings.fixed_edge);
+    menu.edge = settings.edge;
+    assets.set_edge(settings.edge);
     let mut pad = pad::Pad::new(&sdl);
     menu.saved = save::exists();
     let mut in_menu = number.is_none();
@@ -445,10 +454,10 @@ fn main() -> Result<()> {
             }
             Some(menu::Action::Sound) => audio.on = !audio.on,
             Some(menu::Action::Edge) => {
-                settings.fixed_edge = !settings.fixed_edge;
-                menu.fixed_edge = settings.fixed_edge;
+                settings.edge = settings.edge.next();
+                menu.edge = settings.edge;
                 settings.save();
-                assets.set_fixed_edge(settings.fixed_edge);
+                assets.set_edge(settings.edge);
                 screen.refresh_edge(&game, &assets)?;
                 // the level list's start pictures, made with the old sheet
                 previews.clear();
