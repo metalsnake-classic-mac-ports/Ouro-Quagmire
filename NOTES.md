@@ -1174,18 +1174,21 @@ pattern is 50 % grey (`aa55...`) in all. All colours lie in the standard
 palette (so they are drawn without change on the 8-bit screen). All
 tile seamlessly.
 
-| ppat | Tile | Depth / colours | Look |
-|---|---|---|---|
-| 130 | 128x128 | 8 / 47 | pale turquoise streaks |
-| 134 | 128x128 | 8 / 102 | blue-pink worm texture |
-| 139 | 128x128 | 8 / 28 | red lava rock |
-| 140 | 64x64 | 8 / 19 | orange-yellow flames |
-| 196 "Vines" | 128x128 | 8 / 33 | green vines on black |
-| 200 "Lamark" | 128x128 | 8 / 58 | dark brown-gold rubble |
-| 201 | 128x128 | 8 / 56 | turquoise streaks (level 1) |
-| 202 "White" | 128x128 | 4 / 8 | white-grey marble |
+| ppat | Tile | Depth / colours | Look | Levels (platform set) |
+|---|---|---|---|---|
+| 130 | 128x128 | 8 / 47 | pale turquoise streaks | 41, 43, 45, 47, 49, 50 (set 174) |
+| 134 | 128x128 | 8 / 102 | blue-pink worm texture | 42, 44, 46, 48 (174) |
+| 139 | 128x128 | 8 / 28 | red lava rock | 31, 33, 35, 37, 39 (156) |
+| 140 | 64x64 | 8 / 19 | orange-yellow flames | 32, 34, 36, 38, 40 (156) |
+| 196 "Vines" | 128x128 | 8 / 33 | green vines on black | 12-20 (170) |
+| 200 "Lamark" | 128x128 | 8 / 58 | dark brown-gold rubble | 21-30 (172) |
+| 201 | 128x128 | 8 / 56 | turquoise streaks | 1, 3, 5, 7, 9 (133) |
+| 202 "White" | 128x128 | 4 / 8 | white-grey marble | 2, 4, 6, 8, 10, 11 (133) |
 
-**Level 1 uses ppat 201**, tiled from the top left corner of the play
+The pattern and set of each level come from seg5:0's world switch
+(`levels.txt`'s `world` line): every world alternates two patterns
+level by level, except 12-20 and 21-30 (one each). **Level 1 uses ppat
+201**, tiled from the top left corner of the play
 area (screenshot with the gamma undone: 282 of 348 samples equal, the
 rest are sprites and the name box).
 
