@@ -50,6 +50,17 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       end exactly; up at a ladder's top with no projectiles (the snap without a ladder
       found); a projectile hitting the robot itself
 
+## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)
+- [ ] `re/tools/prepare_work.sh`: unpack Sammy's archive into `re/work/sammy/` as it
+      does Quagmire's (now done by hand)
+- [ ] Watch it in the emulator (System 7, 8-bit colour): the robot's moves, flying,
+      the wires, a few levels; whether it has story sequences
+- [ ] Read its globals (the routine map's global pairs as the start), its main loop
+      and robot states, the new builders (CODE 5 0x3122, 0x2a58, 0x60ba, ...)
+- [ ] Plan the shared core: which of the "same logic" routines move into a shared
+      crate first (each with its differential tests against both originals);
+      the renderer at 640 x 480
+
 ## Later (postponed 2026-11-13: too little gain for the effort for now)
 - [ ] **Input recordings for the differential tests.** An option in the Debug submenu
       records the core's input per frame (`Input`: the original's key codes, mouse,
