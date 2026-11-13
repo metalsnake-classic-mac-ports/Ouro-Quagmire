@@ -958,8 +958,8 @@ The game has **no level resources**: levels are built by code (see
 ### Story sequences (CODE 4)
 
 Six "movies", each a routine of seg4 (called through the jump table):
-the intro 0x342a (New Game seg1:0x6fb6; Review Movies seg1:0x748c plays
-it and the four next), after level 10/11 0x2b6a, 20 0x1fea, 30 0x1938,
+the intro 0x342a (New Game seg1:0x6fb6; Review Movies, see below),
+after level 10/11 0x2b6a, 20 0x1fea, 30 0x1938,
 40 0x1086 (seg2:0x49c8, see "After a level"), the ending 0x48c6 (level
 50). They draw into the play window (512x364): black, a strip framed in
 cyan (FrameRect 106,2,260,510 in colour 273 and 105,1,261,511 in black)
@@ -1020,6 +1020,19 @@ the domes' last step, the pending rect, the mirroring's width. Not
 reached: the sprite pass's status bar band (the movies' sprites stay in
 the strip, y 106-260). `re/tools/movie_scripts.py` was the parser's
 first sketch (straight call chains only).
+
+
+**Review Movies** (File item 5, seg1:0x731a) is enabled whenever no game
+runs (seg2:0x310: with `-0x85c` = 1 it disables New Game, Password
+Continue, Review Movies and Print Registration Form and enables Abort
+Game and Pause; otherwise the other way round). It plays sound 418
+"What's the password?" and asks for a password (seg5:0x5c78, the
+dialog of Password Continue); "nonex" back (Cancel, seg1:0x7538) does
+nothing. The answer is compared with the nine passwords (`-0xf00 + 8 k`,
+levels 5, 10, ..., 45): password k+1 (none matching: 0) decides how far
+it plays (seg1:0x748c): always the intro, then l10 from level 10's
+password on, l20 from level 20's, l30 from 30's, l40 from 40's. The
+ending is never shown. Then the title screen again (seg2:0x3f0, 0x3c8).
 
 ### Pictures
 
@@ -1862,7 +1875,8 @@ Rust workspace (see README). What is ported and tested:
   levels 10/11, 20, 30, 40 (`Game::movie`; then the teleport's fade into
   the next level) and 50 (the ending, then the menu), not after a cheat
   (as the original); the main menu's Review Movies plays the intro and the
-  four others in a row (seg1:0x748c). The engine's events are carried out
+  four others in a row without asking (the original asks for a password
+  and plays only up to its level; see "Story sequences"). The engine's events are carried out
   on three pictures (offscreen, buffer, window) as QuickDraw would; the
   captions are texts over the window in their fonts (Helvetica, Times,
   New York, Geneva; look-alikes where missing) and colours, gone when
