@@ -125,6 +125,19 @@ port does (kept / fixed / option) and why.
   Original" for comparing (saved as `debug_crawler = original`). The
   differential tests run the original's path (test `crawler_frames`).
 
+- **The crawler's holes 1 and others** (seg3:0x3484, kind 6, sub-state
+  1): the hole number (+10) picks the picture stamped into the
+  background: 2 (17, 0, 30, 9) and 3 (31, 3, 37, 9) are holes, but 1 is
+  cut at (0, 10, 8, 14) - the crawler's own first frame, not the 16 x 9
+  hole at (0, 0) of the sheet, which nothing cuts - and any other number
+  leaves the scratch rect as the last routine set it (a garbage picture,
+  of whatever size). Never seen: every crawler of the levels has hole 2.
+  Port: **fixed** outright (2026-11-13, by the user's wish; fan levels
+  may use other numbers; no option, since the original's levels never
+  show it and the differential tests do not reach it): hole 1 is the
+  sheet's hole at (0, 0, 16, 9) (`frames/crawler/hole-1.png`), numbers
+  outside 1-3 take hole 2 (test `crawler_holes`).
+
 - **A white line on the right end of red platforms** (and on every
   platform's middle). PICT 133 (the platform set of levels 1-11) is a
   PackBitsRgn whose mask region leaves out row 9, columns 0-27 - the

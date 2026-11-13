@@ -992,14 +992,17 @@ impl Game {
             }
         }
         if e.sub == 1 {
-            let hole = match e.p10 {
-                1 => Some(Rect::set(0, 10, 8, 14)),
-                2 => Some(Rect::set(17, 0, 30, 9)),
-                3 => Some(Rect::set(31, 3, 37, 9)),
-                _ => None,
+            // Fixed outright (BUGS.md, "The crawler's holes 1 and others"):
+            // the original cuts hole 1 at (0, 10, 8, 14), the crawler's
+            // first frame, and for any other number takes the scratch rect
+            // as the last routine left it. No level of the original uses
+            // anything but 2; fan levels may. Hole 1 is the sheet's unused
+            // hole at (0, 0, 16, 9), other numbers take hole 2.
+            let h = match e.p10 {
+                1 => Rect::set(0, 0, 16, 9),
+                3 => Rect::set(31, 3, 37, 9),
+                _ => Rect::set(17, 0, 30, 9),
             };
-            // (the original leaves the scratch rect as it was for others)
-            let h = hole.unwrap_or(self.scratch);
             self.scratch = h;
             // the hole stamped at the rect's top left, its size (seg3:0x2e7a)
             let r = e.rect;
@@ -1549,5 +1552,37 @@ mod tests {
         };
         assert_eq!(cols(false), [0, 18, 0, 18, 0, 18]);
         assert_eq!(cols(true), [0, 9, 18, 9, 0, 9]);
+    }
+
+    /// Each hole number stamps its own picture, at its size; numbers
+    /// outside 1-3 take hole 2 (BUGS.md, "The crawler's holes 1 and
+    /// others").
+    #[test]
+    fn crawler_holes() {
+        for (p10, src) in [
+            (1, Rect::set(0, 0, 16, 9)),
+            (2, Rect::set(17, 0, 30, 9)),
+            (3, Rect::set(31, 3, 37, 9)),
+            (0, Rect::set(17, 0, 30, 9)),
+            (7, Rect::set(17, 0, 30, 9)),
+        ] {
+            let mut g = Game::new(Vec::new(), 1);
+            g.robot.rect = Rect::set(0, 0, 12, 44);
+            g.scratch = Rect::set(1, 2, 3, 4);
+            let e = &mut g.level.enemies[1];
+            e.active = true;
+            e.kind = 6;
+            e.sub = 1;
+            e.p10 = p10;
+            e.rect = Rect::set(100, 200, 108, 204);
+            g.crawler(1);
+            let zone = Rect::set(100, 200, 100 + src.right - src.left, 200 + src.bottom - src.top);
+            assert_eq!(g.level.enemies[1].zone, zone, "hole {p10}");
+            assert!(
+                g.stamps.iter().any(|s| matches!(*s, Stamp::Mask { src: s, dst, .. } if s == src && dst == zone)),
+                "hole {p10}: {:?}",
+                g.stamps
+            );
+        }
     }
 }

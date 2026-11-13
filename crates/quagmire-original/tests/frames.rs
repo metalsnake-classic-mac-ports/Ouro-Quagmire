@@ -219,8 +219,8 @@ fn frames_cover_the_port() {
 
 /// The frames no run shows: known only from the code (the frontend's own
 /// cuts: the status bar's card, the credits sign), or never drawn at all
-/// (the crawler's middle frames: BUGS.md; hole 3: every crawler of the
-/// levels has hole 2; items 4 and 5 in some worlds: no level there has
+/// (the crawler's middle frames: BUGS.md; holes 1 and 3: every crawler
+/// of the levels has hole 2; items 4 and 5 in some worlds: no level there has
 /// them).
 #[test]
 fn frames_from_the_code_only() {
@@ -243,6 +243,7 @@ fn frames_from_the_code_only() {
     assert_eq!(
         unseen,
         [
+            "crawler/hole-1",
             "crawler/hole-3",
             "crawler/left-2",
             "crawler/right-2",

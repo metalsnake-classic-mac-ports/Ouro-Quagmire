@@ -559,8 +559,9 @@ the rolling frames) - not for the mine's blast.
 - **Crawler (6, seg3:0x3484).** Every frame: the robot's narrowed rect
   (with the arm) meeting it: energy - 4. 500 (shot): score + 50, source
   bottom - 1, top + 1 - a frame, until top > bottom: 10. 1: the hole by
-  +10 (1 (0, 10, 8, 14), 2 (17, 0, 30, 9), 3 (31, 3, 37, 9); all levels
-  use 2) stamped at the rect's top left (seg3:0x2e7a: that size), +38 =
+  +10 (1 (0, 10, 8, 14), 2 (17, 0, 30, 9), 3 (31, 3, 37, 9), others the
+  scratch rect as it is; all levels use 2; the port fixes 1 and others:
+  BUGS.md) stamped at the rect's top left (seg3:0x2e7a: that size), +38 =
   that rect, rect empty; 10. 10: rand(50) = 5 → the flag (1: right) =
   rand(2) = 1, rect (hole left + 2, hole bottom - 4, + 10, hole bottom),
   20, +10 = +6 div 2, +12 = 1. 20-22: source column by sub-state (0 / 9
@@ -1189,7 +1190,7 @@ picture of its own; no two frames of a sheet overlap.
 | 144 | dragon | right 1-6, left 1-6 |
 | 146 | barrier | posts a / b in three steps, beam 1-4 |
 | 148 | witch | left 1-2, right 1-2, broom left / right, pow |
-| 152 | crawler | hole 2-3 (hole 1 is left-1), left 1-3, right 1-3 |
+| 152 | crawler | hole 1-3 (hole 1 as the port fixes it; the original's is left-1), left 1-3, right 1-3 |
 | 154 | bat | hang, wake 1-3, fly 1-4 |
 | 158 | spikes | down, rise 1-7, up |
 | 160 | mine | small, large, boom |
@@ -1207,8 +1208,8 @@ the six movies: 564 distinct cuts; a sprite with an empty destination,
 the robot's first appearing frame, draws nothing and is left out), every
 cut of the movie scripts and every cut of the port playing each level
 with random keys lies in a frame. No run shows: the status bar's card
-and the credits sign (the frontend's), crawler hole 3 (all five crawlers
-of the levels have hole 2),
+and the credits sign (the frontend's), crawler holes 1 and 3 (all five
+crawlers of the levels have hole 2),
 items 4 / 5 in some worlds (no level there has them), and the crawler's
 middle frames - never drawn (BUGS.md, "The crawler's middle frame").
 
@@ -1218,9 +1219,9 @@ sheets): in 137 four robot frames between `roll-3`/`land` and `hang`
 pieces of the unused `-0x8a2` objects (columns 30-56, rows 0-38), a
 second projectile (0, 4, 4, 8: the never used projectile kind 2,
 BUGS.md) and a twelfth scan row (row 44); in 139 a second rocket (104,
-29, 112, 37); in 152 a 16 x 9 picture at (0, 0) that looks like a hole
-(the code's hole 1 is cut at the crawler's first frame instead, 0, 10, 8,
-14 - no level uses hole 1, so it never shows);
+29, 112, 37); in 152 a 16 x 9 hole at (0, 0) (the original cuts its hole 1 at the
+crawler's first frame instead, 0, 10, 8, 14; the port uses this one as
+hole 1, `crawler/hole-1`: BUGS.md);
 in 164 two more Dr. Quagmire heads (134-163 and 321-351, rows 0-40), a
 fourth figure of the woman (160-185, rows 42-93), the balloon "The
 Secretary is Mr. Z!" (290-351, rows 44-93) and two small pieces.
@@ -1902,6 +1903,9 @@ Rust workspace (see README). What is ported and tested:
 - **The crawler's middle frame** shown (BUGS.md): a core switch,
   `Game::fix_crawler`, on in the game, off in the differential tests;
   Debug submenu "Crawler Frames: Original | Fixed".
+- **The crawler's holes 1 and others** (BUGS.md): hole 1 is the sheet's
+  own hole, numbers outside 1-3 take hole 2; fixed in the core without a
+  switch (no level of the original shows it; for fan levels).
 - **Frames as files** (the Ouro ports' rule 8, decided 2026-11-13: a fan
   dataset must be easy to make by hand, one file per animation step, not
   sheets): the pack holds every frame as its own PNG, named by what it
