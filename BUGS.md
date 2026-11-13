@@ -110,15 +110,20 @@ port does (kept / fixed / option) and why.
 
 ## Oddities (seen)
 
-- **A white line on the right end of red platforms.** PICT 133 (the
-  platform set of levels 1-11) is a PackBitsRgn whose mask region leaves
-  out row 9, columns 0-27 - the yellow top edge of the right end piece
-  of type-1 platforms. DrawPicture draws only inside the region, so the
-  offscreen copy of the sheet keeps white there, and the mask (PICT 134)
-  makes those pixels opaque: every red platform's right end has a white
-  instead of a yellow top edge for its last 28 pixels. Probably an
-  accident of how the picture was cut (a lasso selection). Seen in level
-  1's screenshot (both red platforms). Port: **option** (decided
+- **A white line on the right end of red platforms** (and on every
+  platform's middle). PICT 133 (the platform set of levels 1-11) is a
+  PackBitsRgn whose mask region leaves out row 9, columns 0-27 - the
+  yellow top edge of the right end piece of type-1 platforms - and row
+  17, columns 0-57 - the same edge of both middle pieces (and 7 pixels
+  of an item, NOTES.md). DrawPicture draws only inside the region, so
+  the offscreen copy of the sheet keeps white there, and the mask (PICT
+  134) makes those pixels opaque: in levels 1-11 a platform's top edge is
+  yellow on its left end and white from there on (yellow again on a
+  type-0 right end). Probably an accident of how the picture was cut:
+  the data under the region is yellow, and the other four sets (same
+  layout) draw the edge in one colour. Seen in level 1's screenshot.
+  Found 2026-11-13: the option below fixes only the right end so far
+  (row 9); the middles stay white with it. Port: **option** (decided
   2026-11-10): a switch between original (white edge, the default for
   now) and fixed (yellow edge), to compare in play before deciding the
   default. The pack holds the sheet as drawn (`sheets/133.png`) and with

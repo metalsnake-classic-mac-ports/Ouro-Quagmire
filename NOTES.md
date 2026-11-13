@@ -1108,13 +1108,22 @@ colour pixel outside its mask, except 137 (6 pixels), 130 (4), 172 (1),
 are drawn white (opaque). Drawing uses `CopyMask` (A817, 35 calls, 24 of
 them in seg2).
 
-**A region that cuts a sprite row**: PICT 133's region leaves out row 9,
-columns 0-27 (the region's lines 9 and 10 invert that span and back),
-and some pixels of the domes at the right; drawn without the region the
-row would show. **Seen in the original**: that row is the yellow top
-edge of the right end piece of type-1 (red) platforms; level 1's
-screenshot shows white there on both red platforms (56 pixels), as
-`render()` with the region gives (BUGS.md).
+**A region that cuts sprite rows**: PICT 133's region leaves out (all
+pixels a sheet's mask shows; checked over every sheet 2026-11-13, no
+other has any):
+- row 9, columns 0-27: the yellow top edge of the type-1 right end;
+- row 17, columns 0-57: the yellow top edge of both middle pieces;
+- rows 18-19, columns 109-112: 7 pixels of an item (source rect 14, 107,
+  20, 117), blue (0,102,255 / 0,204,255) in the data, white drawn;
+- rows 27-28, columns 109-112: no source rect reaches them.
+
+Drawn without the region, the data shows (yellow edges, blue item).
+**Seen in the original** (level 1's screenshot, row 216 and 221 of the
+window): the platforms' top edge is yellow on the left ends (and type-0
+right ends) and white on every middle piece and the type-1 right ends,
+as `render()` with the region gives. The other four sets (156, 170, 172,
+174, same layout) draw that edge in one colour along the whole platform
+and the item's pixels blue (BUGS.md).
 
 | PICT | Size | Depth | What |
 |---|---|---|---|
