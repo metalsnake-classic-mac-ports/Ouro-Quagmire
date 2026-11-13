@@ -19,10 +19,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Where each sprite sheet is cut into frames (source rects in the code), and
       which `ppat` each level uses
 - [ ] Seed Ghidra with routine starts from `link a6` (seg2 shows only 8 functions)
-- [ ] Level fields still open: platform +8..+12 and types other than 0/1; wall type;
-      moving platform speed (+0x22); teleporter field b; the `-0x8a2` objects
-- [ ] When the level is built again (death, password) and what `-0x856` means
-      then (items are not placed when level = `-0x856`)
 - [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
       kind; the dump to cover all state the port keeps (enemy fields, items, score)
 

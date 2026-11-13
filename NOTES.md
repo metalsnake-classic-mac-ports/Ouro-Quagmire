@@ -1356,20 +1356,29 @@ sprite 152, 7 bats 154, 8 spikes 158, 9 "BOOM!" 160, 10 striped thing
 
 | Routine | Table | Cap. | Arguments → fields |
 |---|---|---|---|
-| 0x496e platform | `-0xc8a` + 18 i | 10 | i, x1 (+2), x2 (+4), y (+6), type (byte +1), +8, +10, +12; +0 = 1 (in use), +14..16 cleared |
+| 0x496e platform | `-0xc8a` + 18 i | 10 | i, x1 (+2), x2 (+4), y (+6), type (byte +1: 0 or 1, the look of the right end; the levels use only these), +8, +10, +12 (trap doors' x, 0 = none: "Losing ground"); +0 = 1 (in use), +14..16 cleared (the doors' "open" flags) |
 | 0x4ea2 teleporter | `-0x8dc` + 18 i | 3 | i, x, platform (+8), dest level (+2), arrival teleporter there (+4), its platform (+6); +1 = 1; rect +10 = (plat.y - 70, x, plat.y - 52, x + 27) |
 | 0x4c28 enemy / hazard | `-0xa5a` + 50 i | 7 | i, kind (+4), +6, +10, x, platform, flag (byte +1), chance; placed only if `rand(100) <= chance` (seg1:0x530e: 1..100); +0 = +2 = 1, +8 = 1 (kind 2: +8 = +10); rect +14 from a size table per kind, relative to the platform (`seg5:0x4bb8`: x .. x + w, plat.y + dy .. + h); copied to +22; pointers `-0x628 + 4 kind` → `-0xd70 + 4 i`, `-0x5f0 + 4 kind` → `-0xd54 + 4 i` (sprite data per kind?) |
 | 0x4ac0 item | `-0xbd0` + 12 i | 6 | i, kind (+2), x, platform; rect +4 relative to the platform (seg5:0x4a50); +0 = 1 only if level ≠ `-0x856` (always during the build: `-0x856` then holds the set PICT id); drawn from the set sheet (seg2:0x82e) |
-| 0x49ca moving platform | `-0xb00` + 36 i | 5 | i, position (+0x20), from (+0x1a), to (+0x1c), fixed coordinate (+0x1e), speed? (+0x22), horizontal (byte +1); seg2:0x53e gives it a 31x6 rect at +0xa and +2: vertical (+1 = 0): left = +0x1e, top = +0x20; horizontal: left = +0x20, top = +0x1e. Level 2: vertical at x 450 between y 75 and 220 (the two platforms); level 35: horizontal at y 240, x 220-340. Drawn each frame, not by seg2:0x5f2 |
-| 0x4a14 wall | `-0xb84` + 8 i | 10 | i, y1 (+2), y2 (+4), x (+6), type (byte +1); drawn like a platform standing up, 4 kinds of pieces (seg2:0xd3e...0xf0c). Level 35 "A-Wall": a vine wall at x 310, y 20-180 |
+| 0x49ca moving platform | `-0xb00` + 36 i | 5 | i, position (+0x20), from (+0x1a), to (+0x1c), fixed coordinate (+0x1e), speed (+0x22: px a frame, its sign the direction, turned at the ends by seg3:0xd38; 1 or 2 in the levels; Option+M), horizontal (byte +1); seg2:0x53e gives it a 31x6 rect at +0xa and +2: vertical (+1 = 0): left = +0x1e, top = +0x20; horizontal: left = +0x20, top = +0x1e. Level 2: vertical at x 450 between y 75 and 220 (the two platforms); level 35: horizontal at y 240, x 220-340. Drawn each frame, not by seg2:0x5f2 |
+| 0x4a14 wall | `-0xb84` + 8 i | 10 | i, y1 (+2), y2 (+4), x (+6), type (byte +1: 0 or 1, 14 walls each - the pieces drawn, and kind 0 lets projectiles through: "Walls"); drawn like a platform standing up, 4 kinds of pieces (seg2:0xd3e...0xf0c). Level 35 "A-Wall": a vine wall at x 310, y 20-180 |
 | 0x4b84 ladder | `-0xb34` + 8 i | 10 | i, from platform (+2), to platform (+4), x (+6); drawn in pieces between the two platforms' heights (seg2:0x99c, 0xa3e). Level 2: x 110 between platforms 2 and 1 |
 
 Byte arguments (`move.b x, -(a7)`) take a word on the stack with the
 value in its high byte: the recorded words show them as value · 256 +
 a leftover low byte (256 = true, 235 = false).
 
-Also cleared by seg1:0x55de, not set by the builder: `-0x8a2` + 14 i
-(4 entries; runtime objects, projectiles?).
+**`-0x8a2` + 14 i** (i 1..4): **an unused feature**. seg1:0x55de clears
++0 of each entry; nothing else in the code writes the table (no builder,
+no other access - the only other use is the drawing). The level drawing
+(seg2:0x83c, after the items) would CopyMask each entry with +0 set from
+the projectile sheet PICT 132 (`-0xd90` / mask `-0xd8c`) to the rect at
++6, one of four 11 x 15 sources chosen by the bytes +1 and +2 (rects as
+left, top, right, bottom): +1 and +2 → (30, 9, 41, 24); else +1 and
+(+2 - 1) → (46, 9, 57, 24); else +2 → (30, 25, 41, 39); else (46, 25,
+57, 39) - the grey cones with red lights in the sheet's right half,
+facing the four diagonals (corner lamps or guns). Since +0 stays 0,
+nothing is ever drawn; the port leaves the table out.
 
 Kinds used: enemies 1-14 (most: 7, 8 = spikes, 9, 10, 11, 4); items
 1-9, 11. Chances below 100 % in 7 calls (50, 80, 90, 95): **those
@@ -1429,6 +1438,17 @@ level (then it stays). The item builder (seg5:0x4ac0) places no items
 when the new level equals `-0x856`: going back into the level just left
 gives no new items; any other way in fills them again. (`-0x856` also
 receives the set id from seg5:0 at New Game, then -5.)
+
+**A life lost** (seg2:0x141e, after state 30 or a fall below the
+window) does **not** build the level again: enemies, items taken, trap
+doors opened and movers stay as they are. Lives - 1; at -1 the game is
+over (the fades above). Else: projectiles 10 (`-0xca6`), all ten slots
+`-0xcd2 + 4 k` reset (+0 byte 1, +2 word 1), the aim 2, sub-state 1,
+state 1 (appearing), energy 114, `-0xd2a` (dying) cleared, and the
+robot placed (seg1:0x5530) at the teleporter it last came out of
+(`-0x858`) on that teleporter's platform. The level is built only by a
+teleporter (seg2:0x1222, through seg2:0x53e) and New Game / Password
+Continue (seg2:0x13ba / 0x1354, both through seg2:0x1222).
 
 **After a level** (seg2:0x49c8): leaving level 10 or 11, 20, 30, 40
 plays a story movie (seg4:0x2b6a, 0x1fea, 0x1938, 0x1086); level 50
