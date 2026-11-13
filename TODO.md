@@ -5,7 +5,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Watch the original
 - [ ] Sound: record a run with `SS_SOUND_FILE` (check it plays, and what
       "LevelClear" 417 does)
-- [ ] Review Movies, Pause, Abort Game, the registration form (⌘P twice in the
+- [ ] Pause, Abort Game, the registration form (⌘P twice in the
       menus?); a level end
 - [ ] Measure a frame in the emulator (a memory read of `-0x5b4` and the
       frame rate) - needs a peek command or a debug build

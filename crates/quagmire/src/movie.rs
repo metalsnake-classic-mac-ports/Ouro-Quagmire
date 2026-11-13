@@ -53,8 +53,16 @@ pub fn after_level(level: i16) -> &'static str {
     }
 }
 
-/// Review Movies (seg1:0x748c): the intro and the four between levels.
-pub const REVIEW: [&str; 5] = ["intro", "l10", "l20", "l30", "l40"];
+/// Review Movies. The original (seg1:0x731a, 0x748c) asks for a password
+/// and plays the intro and the movies up to its level (l10 from level
+/// 10's password on, ... l40 from 40's), never the ending. The port has no
+/// passwords: the intro and the movies `seen` after a level, the ending
+/// too once seen.
+pub fn review(seen: &std::collections::BTreeSet<String>) -> Vec<&'static str> {
+    let mut v = vec!["intro"];
+    v.extend(["l10", "l20", "l30", "l40", "end"].into_iter().filter(|m| seen.contains(*m)));
+    v
+}
 
 enum Fading {
     Out { steps: i16, start: Instant },
@@ -287,6 +295,13 @@ fn clip(r: Rect) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_offers_what_was_seen() {
+        let seen = ["end", "l20"].into_iter().map(String::from).collect();
+        assert_eq!(review(&seen), ["intro", "l20", "end"]);
+        assert_eq!(review(&Default::default()), ["intro"]);
+    }
 
     /// Every movie of the pack plays through with the pack's sheets.
     #[test]

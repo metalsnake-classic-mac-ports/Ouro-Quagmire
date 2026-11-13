@@ -401,7 +401,7 @@ fn main() -> Result<()> {
                 }
             }
             Some(menu::Action::Review) => {
-                player = movie::Player::new(&movie::REVIEW, &movies, &last_view, &last_lines, Instant::now());
+                player = movie::Player::new(&movie::review(&records.movies), &movies, &last_view, &last_lines, Instant::now());
                 after_movie = AfterMovie::Menu;
             }
             Some(menu::Action::Level(n)) => {
@@ -528,7 +528,9 @@ fn main() -> Result<()> {
             // a story sequence after the level left (seg2:0x49c8), then the
             // teleport's fade (or, after level 50, the menu)
             if let Some(level) = game.movie.take() {
-                player = movie::Player::new(&[movie::after_level(level)], &movies, &last_view, &last_lines, Instant::now());
+                let name = movie::after_level(level);
+                records.saw(name);
+                player = movie::Player::new(&[name], &movies, &last_view, &last_lines, Instant::now());
                 after_movie = if game.finished { AfterMovie::Menu } else { AfterMovie::Teleport };
             }
             // teleported (seg2:0x1222): fade out from the picture shown,
