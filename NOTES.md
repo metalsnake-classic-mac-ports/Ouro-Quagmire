@@ -933,10 +933,10 @@ shows only the state changes of a dump.
 | `snd ` | 398-428 | 31 sounds, all format 1, one sampled sound, 8-bit, 11127.27 Hz (rate 0x2B7745D1) |
 | `ppat` | 130, 134, 139, 140, 196 "Vines", 200 "Lamark", 201, 202 "White" | colour pixel patterns: background textures |
 | `clut` | 128 | 256 colours (2056 bytes) |
-| `cicn` | 128-132 | colour icons (dialogs?) |
+| `cicn` | 128-132 | colour icons (32x32, 4 bit) of the dialogs' icon items, drawn by the Dialog Manager (no code loads them: no `GetCIcon`): 128 a punk face in the registration form (DLOG 139 / DITL 133, item 1, next to "Only with your support..."); 129-132 in the About box (DLOG 128, items 9, 10, 8, 11, left to right) over "Mr. MakeMagic  Fist Fighters!  Movod  Movod II" ("Try these other fun programs by CelluSoft..."): a wizard, two fists with "FF", a monitor and chair, a disc with a pipe. `ICON` 129-132 are their black-and-white versions. Not in the port (no About box or registration form) |
 | `DLOG`/`DITL` | 128 About, 139 Registration, 140, 999 Password; ALRT 128 | dialogs |
 | `STR ` | 1000 | the joke text "This, boys and girls, is called an application..." |
-| `LSP ` | 2000 | 18 bytes `0003 2000 0003 2000 0004 0009 1388 0000 0000`; unknown, not yet found in the code |
+| `LSP ` | 2000 | the THINK (formerly Lightspeed) Pascal runtime's settings, 18 bytes `0003 2000 0003 2000 0004 0009 1388 0000 0000`: the init (seg1:0x9c) keeps its pointer in `-0x1328`; +0 the stack size 0x32000 (seg1:0x190: `SetApplLimit(sp - it)`), +4 a second long (0x32000; its reader not found), +8/+0xa/+0xc the Text window's font 4 (Monaco), size 9 and 5000 (seg1:0x85e, the Text window's setup; most likely the characters it keeps), +0xe/+0x10 two echo file refnums (0: none; seg1:0x74e, 0xa6a). The game never opens the Text window. A runtime error looks for `LSP ` 2001 / 2002 (an error handler; not there) and else does `DebugStr("RUNTIME ERROR")`, `ExitToShell` (seg1:0x13a2) |
 | `DDMS` | 808 | 24 bytes each, all identical (`DDIN` 0...0 1 0...); ids 128-440 and scattered up to 32742; no code refers to the type - almost certainly left by a compression utility (DiskDoubler-like), not game data |
 | `ICN#`, `icl8`, `ICON`, `BNDL`, `FREF`, `LtFt`, `hfdr`, `vers`, `SIZE` | | Finder and balloon help |
 
@@ -1191,7 +1191,9 @@ rest are sprites and the name box).
 
 ## The code
 
-- **THINK Pascal** (to be confirmed by the runtime's names): CODE 1
+- **THINK Pascal**, confirmed: the runtime reads its settings from
+  `LSP ` 2000 (Lightspeed Pascal, THINK Pascal's former name; table
+  above) and a runtime error stops with "RUNTIME ERROR". CODE 1
   starts with the Pascal string runtime (`%_CAT` at seg1:0, `%_COPY` at
   seg1:0x48), routines end with `movea.l (sp)+,a0; addq #n,sp; jmp (a0)`
   (Pascal convention: arguments pushed left to right, callee pops,

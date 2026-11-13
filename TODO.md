@@ -18,7 +18,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Reverse engineering
 - [ ] Where each sprite sheet is cut into frames (source rects in the code), and
       which `ppat` each level uses
-- [ ] `cicn` 128-132: decode and find their use
 - [ ] Seed Ghidra with routine starts from `link a6` (seg2 shows only 8 functions)
 - [ ] Name the routines of the main loop (seg2:0x14f0, 0x4cc4, 0x79a4; seg3:0x948,
       0xd38, 0x40ba, 0xbbe, 0xcdc, 0xc28, 0xede, 0x106c, 0x6b8; seg5:0x5e7a)
@@ -28,9 +27,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       then (items are not placed when level = `-0x856`)
 - [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
       kind; the dump to cover all state the port keeps (enemy fields, items, score)
-- [ ] The `LSP ` 2000 resource; who reads it
-- [ ] Confirm THINK Pascal (runtime routine shapes) and note its calling convention
-      for `machine.py`
 
 ## Port rules (CLAUDE.md, "How every port plays", 2026-11-12)
 - [ ] Level selection: the same layout in every Ouro port (S.C.Out and Harry to follow
