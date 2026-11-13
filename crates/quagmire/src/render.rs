@@ -261,6 +261,10 @@ impl Canvas {
     }
 
     /// CopyMask from a sheet: pixels with alpha copied, clipped to both.
+    /// A destination of another size than the source gets the source
+    /// stretched to it, as QuickDraw does (the story sequences' Mr. Z: his
+    /// frames are 23-27 px wide, his moves change the rect's width by
+    /// other amounts; NOTES.md, "Story sequences").
     pub fn blit(&mut self, sheet: &Image, b: &Blit) {
         self.blit_rows(sheet, b, 0..self.height);
     }
@@ -269,12 +273,12 @@ impl Canvas {
     pub fn blit_rows(&mut self, sheet: &Image, b: &Blit, rows: std::ops::Range<usize>) {
         let (sw, sh) = ((b.src.right - b.src.left) as i32, (b.src.bottom - b.src.top) as i32);
         let (dw, dh) = ((b.dst.right - b.dst.left) as i32, (b.dst.bottom - b.dst.top) as i32);
-        if sw <= 0 || sh <= 0 || (sw, sh) != (dw, dh) {
+        if sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 {
             return;
         }
-        for y in 0..sh {
-            for x in 0..sw {
-                let (sx, sy) = (b.src.left as i32 + x, b.src.top as i32 + y);
+        for y in 0..dh {
+            for x in 0..dw {
+                let (sx, sy) = (b.src.left as i32 + x * sw / dw, b.src.top as i32 + y * sh / dh);
                 let (dx, dy) = (b.dst.left as i32 + x, b.dst.top as i32 + y);
                 if sx < 0 || sy < 0 || sx >= sheet.width as i32 || sy >= sheet.height as i32 {
                     continue;
@@ -473,6 +477,20 @@ impl Screen {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// A game just started outside a frame (New Game, a level, after the
+    /// intro): its level and status bar drawn now, as the original does
+    /// before it fades in (seg2:0x1222), so the fade in shows them - the
+    /// game's first frame runs only after the fade.
+    pub fn started(&mut self, game: &Game, assets: &Assets) -> Result<()> {
+        self.enter(game, assets)?;
+        self.serial = Some(game.picture_serial);
+        self.before.clear();
+        self.now.clear();
+        status_bar(&mut self.window, game, assets);
+        self.bare = self.window.clone();
         Ok(())
     }
 
@@ -705,6 +723,55 @@ mod tests {
     use quagmire_core::game::Input;
 
     /// Between frames: at 1 the window as the original shows it; halfway a
+    /// CopyMask into a rect of another size stretches the source (Mr. Z in
+    /// the story sequences: 27 px of his frame into 25), as QuickDraw.
+    #[test]
+    fn blit_stretches() {
+        // a sheet of 4 x 1: red, green, blue, transparent
+        let mut rgba = Vec::new();
+        for p in [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [9, 9, 9, 0]] {
+            rgba.extend_from_slice(&p);
+        }
+        let sheet = Image { width: 4, height: 1, rgba };
+        let row = |dst: Rect| {
+            let mut c = Canvas::new(8, 1);
+            c.blit(&sheet, &Blit { sheet: 0, src: Rect::set(0, 0, 4, 1), dst });
+            c.rgb[..(dst.right as usize)].to_vec()
+        };
+        let (r, g, b, k) = ([255, 0, 0], [0, 255, 0], [0, 0, 255], [0, 0, 0]);
+        assert_eq!(row(Rect::set(0, 0, 4, 1)), [r, g, b, k]);
+        assert_eq!(row(Rect::set(0, 0, 2, 1)), [r, b]);
+        assert_eq!(row(Rect::set(0, 0, 8, 1)), [r, r, g, g, b, b, k, k]);
+    }
+
+    /// A game started from the menu shows its level at once (what the fade
+    /// in brightens), and its first frame gives the same picture as without.
+    #[test]
+    fn a_started_game_shows_its_level() {
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        for start in [None, Some(7)] {
+            let mut g = Game::new(scripts.clone(), 1);
+            match start {
+                None => g.new_game(&Input::default()),
+                Some(n) => g.start_level(n, &Input::default()),
+            }
+            let mut s = Screen::new();
+            s.started(&g, &assets).unwrap();
+            let lit = s.window.rgb.iter().filter(|p| **p != [0, 0, 0]).count();
+            assert!(lit > s.window.rgb.len() / 2, "{start:?}: the level shown ({lit} pixels)");
+            assert_eq!(s.between(0.3, &g, &assets).rgb, s.window.rgb);
+            // after the first frame the same as without (the level drawn
+            // by update then)
+            g.frame(&Input { ticks: 1000, ..Input::default() });
+            s.update(&g, &assets).unwrap();
+            let mut plain = Screen::new();
+            plain.update(&g, &assets).unwrap();
+            assert!(s.offscreen.rgb == plain.offscreen.rgb && s.window.rgb == plain.window.rgb, "{start:?}: the first frame as without");
+        }
+    }
+
     /// moving mover is drawn halfway (level 2's lift, 1 px a frame: at
     /// 0.5 it is the window of the frame before only where nothing moves).
     #[test]

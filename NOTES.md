@@ -2096,6 +2096,31 @@ Rust workspace (see README). What is ported and tested:
   entry (its scene, actors and captions), New Game with the intro skipped by a key (level 1 follows).
   Not seen in the window: a movie after a level (the test aid cannot play
   to level 10); the trigger is the core's `Game::movie`.
+  **Compared with the emulator** (2026-11-13, the user's screen
+  recordings of the intro in Basilisk II and in the port): the timing
+  matches (every caption within 0.1 s of the original's, from "YEAR:
+  2042" to the last line). Two port bugs found and fixed:
+  - Mr. Z was missing in the intro and the ending: his frames are 23-27
+    px wide, but his moves change his rect's width by other amounts, so
+    127 of his CopyMasks (intro; 67 in the ending, none in l10-l40) go
+    into a rect of another size than the source (e.g. 27 px into 25).
+    QuickDraw stretches the source to it; the port's `Canvas::blit` drew
+    nothing then. It stretches now (each destination pixel from source
+    `left + x * sw / dw`; QuickDraw's exact choice of columns not
+    checked; test `blit_stretches`).
+  - A game started outside a frame (New Game after the intro or without
+    it, a level from the selection) faded in a black picture with only
+    the status bar's texts, and the level appeared at once when the fade
+    was over: the level was drawn by the first frame, which waits for the
+    fade. Now `Screen::started` draws the level and the status bar when
+    the game starts, as the original does before its fade in
+    (seg2:0x1222); test `a_started_game_shows_its_level`.
+  Not comparable in that recording: the fonts - the emulator's System
+  7.5 disk (`ouro-tools/systems/system75-sound.dsk`) has an empty Fonts
+  folder, so New York, Helvetica and Times fall back to the scaled
+  bitmaps of the System file (the captions there look like Geneva); and
+  the fades - the recording shows none (the movie cuts to the level), the
+  port fades as the code does (30 steps out, 40 in).
 - **Platform edges** (option, BUGS.md "A white line on the right end
   of red platforms"; decided 2026-11-10): the extract tool writes sheet
   133 twice, as the original draws it (its region leaves out row 9,

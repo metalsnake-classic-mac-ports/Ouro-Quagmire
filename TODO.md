@@ -37,8 +37,11 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
-- [ ] Story sequences: watch one after a level in the window (after level 10) and
-      compare a movie's look with the emulator (fonts, colours, timing)
+- [ ] Story sequences: watch one after a level in the window (after level 10); the
+      intro is compared (NOTES.md, "Story sequences" in the port's part)
+- [ ] The emulator's System 7.5 disk without fonts (empty Fonts folder): add New York,
+      Helvetica, Times (from a System 7.5 install) to compare the captions' fonts;
+      and find out why its recording shows no palette fades (8-bit screen)
 - [ ] Gamepad: try it with a real pad (aim speed, dead zone, the menus); maybe later
       shared by all ports in a common Ouro framework
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -

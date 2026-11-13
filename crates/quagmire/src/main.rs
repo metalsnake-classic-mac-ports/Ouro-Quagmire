@@ -452,6 +452,7 @@ fn main() -> Result<()> {
                     after_movie = AfterMovie::NewGame;
                 } else {
                     start(&mut game, None);
+                    screen.started(&game, &assets)?;
                     fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
                 }
             }
@@ -465,6 +466,7 @@ fn main() -> Result<()> {
             Some(menu::Action::Level(n)) => {
                 timeline.clear();
                 start(&mut game, Some(n));
+                screen.started(&game, &assets)?;
                 in_menu = false;
                 fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
             }
@@ -523,6 +525,7 @@ fn main() -> Result<()> {
                 match after_movie {
                     AfterMovie::NewGame => {
                         start(&mut game, None);
+                        screen.started(&game, &assets)?;
                         fading = Some(fade::Fade::new(black, Vec::new(), fade::START_OUT, Instant::now()));
                     }
                     AfterMovie::Teleport => fading = Some(fade::Fade::new(black, Vec::new(), fade::TELEPORT_OUT, Instant::now())),
