@@ -7,7 +7,8 @@
 //! Continue (with the story sequences in place of Review Movies), no
 //! registration form, and the keys set in a list of the
 //! actions (any key, and a gamepad's buttons) instead of the original's
-//! keys dialog.
+//! keys dialog. With `--debug` a Debug submenu holds options for
+//! comparing (the platform edges).
 
 use quagmire_core::rect::Rect;
 use sdl3::keyboard::Scancode;
@@ -55,6 +56,10 @@ enum Item {
     Help,
     Sound,
     Edge,
+    /// The Debug submenu (shown with `--debug`)
+    Debug,
+    /// Back from the Debug submenu
+    Back,
     Quit,
 }
 
@@ -69,6 +74,8 @@ pub enum Entry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
     Main,
+    /// The Debug submenu, drawn as the main page
+    Debug,
     /// The level selection: the chosen row is `selected`, the first shown
     Levels { first: usize },
     /// A help page (index into `HELP`)
@@ -111,8 +118,10 @@ pub struct Menu {
     names: Vec<String>,
     /// The game's keys and pad buttons
     pub controls: Settings,
-    /// The platform-edge option is on (the label shows it)
+    /// The platform-edge option (the label shows it)
     pub edge: crate::settings::Edge,
+    /// Started with `--debug`: the main page offers the Debug submenu
+    pub debug: bool,
 }
 
 /// The main box and its row height. Over the title: under the rail
@@ -142,7 +151,7 @@ const LIST_ROWS: usize = 14;
 
 impl Menu {
     pub fn new(names: Vec<String>) -> Menu {
-        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), edge: Default::default() }
+        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), edge: Default::default(), debug: false }
     }
 
     pub fn open(&mut self, game: bool, saved: bool) {
@@ -175,7 +184,11 @@ impl Menu {
         }
     }
 
+    /// The rows of the main page or the Debug submenu.
     fn items(&self) -> Vec<Item> {
+        if self.page == Page::Debug {
+            return vec![Item::Edge, Item::Back];
+        }
         let mut v = Vec::new();
         if self.game {
             v.push(Item::Resume);
@@ -183,7 +196,11 @@ impl Menu {
         } else if self.saved {
             v.push(Item::Continue);
         }
-        v.extend([Item::NewGame, Item::Levels, Item::Controls, Item::Help, Item::Sound, Item::Edge, Item::Quit]);
+        v.extend([Item::NewGame, Item::Levels, Item::Controls, Item::Help, Item::Sound]);
+        if self.debug {
+            v.push(Item::Debug);
+        }
+        v.push(Item::Quit);
         v
     }
 
@@ -200,6 +217,8 @@ impl Menu {
             // BUGS.md: the original leaves the red platforms' right ends
             // with a white top edge
             Item::Edge => format!("Platform Edges: {}", self.edge.name()),
+            Item::Debug => "Debug".into(),
+            Item::Back => "Back".into(),
             Item::Quit => "Quit".into(),
         }
     }
@@ -214,6 +233,16 @@ impl Menu {
                     Scancode::Down => self.selected = (self.selected + 1) % items.len(),
                     Scancode::Return | Scancode::KpEnter | Scancode::Space => return self.choose(items[self.selected]),
                     Scancode::Escape if self.game => return Some(Action::Resume),
+                    _ => {}
+                }
+            }
+            Page::Debug => {
+                let items = self.items();
+                match code {
+                    Scancode::Up => self.selected = (self.selected + items.len() - 1) % items.len(),
+                    Scancode::Down => self.selected = (self.selected + 1) % items.len(),
+                    Scancode::Return | Scancode::KpEnter | Scancode::Space => return self.choose(items[self.selected]),
+                    Scancode::Escape => self.back(Item::Debug),
                     _ => {}
                 }
             }
@@ -295,7 +324,7 @@ impl Menu {
     /// chosen; a click there takes it.
     pub fn mouse(&mut self, x: i16, y: i16, click: bool) -> Option<Action> {
         match self.page.clone() {
-            Page::Main => {
+            Page::Main | Page::Debug => {
                 let items = self.items();
                 if let Some(k) = row_at(main_layout(items.len(), !self.game).0, x, y, items.len()) {
                     self.selected = k;
@@ -362,6 +391,15 @@ impl Menu {
             }
             Item::Sound => Some(Action::Sound),
             Item::Edge => Some(Action::Edge),
+            Item::Debug => {
+                self.selected = 0;
+                self.page = Page::Debug;
+                None
+            }
+            Item::Back => {
+                self.back(Item::Debug);
+                None
+            }
             Item::Quit => Some(Action::Quit),
         }
     }
@@ -419,14 +457,14 @@ impl Menu {
             (Some(g), _) => c.rgb.copy_from_slice(&g.rgb),
             (None, Some(t)) => {
                 c.picture(t);
-                if self.page == Page::Main {
+                if matches!(self.page, Page::Main | Page::Debug) {
                     on_title(c);
                 }
             }
             _ => c.fill(Rect::set(0, 0, WIDTH as i16, HEIGHT as i16), BLACK),
         }
         match self.page {
-            Page::Main => {
+            Page::Main | Page::Debug => {
                 let items = self.items();
                 let (r, row) = main_layout(items.len(), !self.game);
                 panel(c, r);
@@ -693,5 +731,26 @@ mod tests {
         assert_eq!(m.key(Scancode::Return), Some(Action::Controls(Settings::default())));
         m.key(Scancode::Escape);
         assert_eq!(m.page, Page::Main);
+    }
+
+    /// The Debug submenu: only with `--debug`; it holds the platform
+    /// edges; Back and Escape return to its row.
+    #[test]
+    fn debug_submenu() {
+        let mut m = Menu::new(vec!["One".into()]);
+        assert!(!m.items().contains(&Item::Debug));
+        assert!(!m.items().contains(&Item::Edge));
+        m.debug = true;
+        let at = m.items().iter().position(|&i| i == Item::Debug).unwrap();
+        m.selected = at;
+        assert_eq!(m.key(Scancode::Return), None);
+        assert_eq!(m.page, Page::Debug);
+        assert_eq!(m.key(Scancode::Return), Some(Action::Edge));
+        m.key(Scancode::Down);
+        m.key(Scancode::Return);
+        assert_eq!((m.page.clone(), m.selected), (Page::Main, at));
+        m.choose(Item::Debug);
+        m.key(Scancode::Escape);
+        assert_eq!((m.page.clone(), m.selected), (Page::Main, at));
     }
 }

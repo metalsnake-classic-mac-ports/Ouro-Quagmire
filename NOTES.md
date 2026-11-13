@@ -1973,9 +1973,13 @@ Rust workspace (see README). What is ported and tested:
   pixels differ, yellow like the rest of the edge), and as
   `sheets/133-full.png` drawn wholly without the region (also row 17,
   columns 0-57, the middles' edge, and the item's pixels at rows 18-19
-  and 27-28, columns 109-112). The main menu's "Platform Edges:
-  Original / Fixed / Full Fixed" picks the sheet (`Assets::set_edge`;
-  saved as `platform_edge = original | fixed | full`, default original)
+  and 27-28, columns 109-112). Full Fixed is the default
+  (decided 2026-11-13). The Debug submenu (shown in the main menu only
+  when started with `--debug`) has "Platform Edges: Original / Fixed /
+  Full Fixed" to compare; it picks the sheet (`Assets::set_edge`; saved
+  as `debug_platform_edge` only when not the default; the old
+  `platform_edge` key, written as `original` while that was the
+  default, is ignored)
   and redraws the platforms of the level under way (`Screen::
   refresh_edge`: only the pixels the options change, from the level
   drawn anew, so what the game drew since stays). Tested in level 1

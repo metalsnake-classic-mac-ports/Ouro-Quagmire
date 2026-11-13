@@ -122,16 +122,17 @@ port does (kept / fixed / option) and why.
   type-0 right end). Probably an accident of how the picture was cut:
   the data under the region is yellow, and the other four sets (same
   layout) draw the edge in one colour. Seen in level 1's screenshot.
-  Port: **option** (decided 2026-11-10, a third value 2026-11-13), to
-  compare in play before deciding the default: Original (white, the
-  default for now), Fixed (only the right end's row 9 drawn, as known
+  Port: **fixed** (decided 2026-11-13: Full Fixed is the default), the
+  other values kept in the Debug submenu (`--debug`) for comparing:
+  Original (white), Fixed (only the right end's row 9 drawn, as known
   until 2026-11-13: yellow, white, yellow along a platform) and Full
   Fixed (every pixel the region leaves out drawn: the whole edge yellow,
   the item's 7 pixels blue). The pack holds the sheet as drawn
   (`sheets/133.png`), with row 9 drawn (`sheets/133-fixed.png`) and with
-  everything drawn (`sheets/133-full.png`); the main menu's "Platform
-  Edges" steps through them, saved as `platform_edge = original | fixed
-  | full`, and redraws the platforms of the level under way at once.
+  everything drawn (`sheets/133-full.png`); the Debug submenu's
+  "Platform Edges" steps through them, saved as `debug_platform_edge =
+  original | fixed` only when not the default (the old `platform_edge`,
+  which every settings file has as `original`, is ignored), and redraws the platforms of the level under way at once.
 - **The keys dialog's arrow leaves black marks** (seg2:0x2b9e): moving to
   another action, the old arrow is drawn over in black through its mask
   instead of the picture being drawn again; at LEFT (7 pixels) and

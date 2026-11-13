@@ -1,13 +1,15 @@
 //! Ouro Quagmire. For now straight into a new game (no title or menus
 //! yet): the level picture, the sprites, the status bar picture, sound.
 //!
-//! Usage: ouro-quagmire [pack] [--level N] [--screenshot out.bmp]
+//! Usage: ouro-quagmire [pack] [--debug] [--level N] [--screenshot out.bmp]
 //! The data pack (`ouro-quagmire-data.zip`, made by ouro-quagmire-extract)
 //! comes from the command line, `QUAGMIRE_DATA`, next to the program or the
 //! current folder; else the one built into the program
 //! (`data/ouro-quagmire-data.zip`). `--level N` starts in level N;
 //! `--screenshot FILE` writes level N's picture and quits, with
 //! `--frames F` the screen after F frames without input. Esc quits.
+//! `--debug` shows the Debug submenu in the main menu (the platform-edge
+//! option).
 
 mod audio;
 mod credits;
@@ -104,6 +106,8 @@ fn main() -> Result<()> {
     let mut menu_page: Option<String> = None;
     let mut credits_at: f32 = 2.5;
     let mut edge = None;
+    // the Debug submenu in the main menu
+    let mut debug = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -115,13 +119,14 @@ fn main() -> Result<()> {
                 credits_at = args.get(i + 1).and_then(|a| a.parse().ok()).ok_or_else(|| anyhow!("--credits SECONDS"))?;
                 i += 1;
             }
+            "--debug" => debug = true,
             "--edge" => {
                 let v = args.get(i + 1).map(|s| s.as_str());
                 edge = Some(settings::Edge::ALL.into_iter().find(|e| Some(e.id()) == v).ok_or_else(|| anyhow!("--edge original|fixed|full"))?);
                 i += 1;
             }
             "--menu" => {
-                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels|levels-intro|levels-locked|controls"))?);
+                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels|levels-intro|levels-locked|controls|debug"))?);
                 i += 1;
             }
             "--frames" => {
@@ -139,9 +144,8 @@ fn main() -> Result<()> {
     let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let mut assets = Assets::load(&files)?;
-    if let Some(e) = edge {
-        assets.set_edge(e);
-    }
+    // the game sets it from the settings; the screenshots from `--edge`
+    assets.set_edge(edge.unwrap_or_default());
     let movies = movie::load(&files);
     let count = scripts.len() as i16;
     let number = number.map(|n| n.clamp(1, count));
@@ -161,6 +165,8 @@ fn main() -> Result<()> {
     if let (Some(out), Some(page)) = (&screenshot, &menu_page) {
         let fonts = text::Fonts::load();
         let mut m = menu::Menu::new(scripts.iter().map(|s| s.name.clone()).collect());
+        m.debug = debug || page == "debug";
+        m.edge = edge.unwrap_or_default();
         // levels: level 15; levels-intro: the intro; levels-locked: the
         // movie after level 10 (locked: no records here)
         let downs = match page.as_str() {
@@ -175,6 +181,13 @@ fn main() -> Result<()> {
             for _ in 0..downs {
                 m.key(Scancode::Down);
             }
+        }
+        if page == "debug" {
+            // New Game, Levels, Set Controls, Help, Sound, Debug
+            for _ in 0..5 {
+                m.key(Scancode::Down);
+            }
+            m.key(Scancode::Return);
         }
         if page == "controls" {
             // Set Controls, jump on the up arrow
@@ -257,6 +270,7 @@ fn main() -> Result<()> {
     let mut menu = menu::Menu::new(names);
     menu.controls = settings;
     menu.edge = settings.edge;
+    menu.debug = debug;
     assets.set_edge(settings.edge);
     let mut pad = pad::Pad::new(&sdl);
     menu.saved = save::exists();
@@ -456,6 +470,7 @@ fn main() -> Result<()> {
             Some(menu::Action::Edge) => {
                 settings.edge = settings.edge.next();
                 menu.edge = settings.edge;
+    menu.debug = debug;
                 settings.save();
                 assets.set_edge(settings.edge);
                 screen.refresh_edge(&game, &assets)?;

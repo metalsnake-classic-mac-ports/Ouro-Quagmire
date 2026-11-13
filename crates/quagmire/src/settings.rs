@@ -39,8 +39,8 @@ pub const DEFAULT_PAD: [PadInput; PAD] = [
 pub struct Settings {
     pub keys: [Scancode; KEYS],
     pub pad: [PadInput; PAD],
-    /// The platform-edge option (BUGS.md; `platform_edge = original |
-    /// fixed | full`)
+    /// The platform-edge option (BUGS.md; Debug submenu; saved as
+    /// `debug_platform_edge = original | fixed` only when not the default)
     pub edge: Edge,
 }
 
@@ -48,11 +48,12 @@ pub struct Settings {
 /// pixels, drawn white), with the red platforms' right ends' top edge
 /// drawn (Fixed), or with every pixel the region leaves out drawn (Full:
 /// also the middle pieces' top edge and 7 px of an item).
+/// Full Fixed is the default (decided 2026-11-13).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Edge {
-    #[default]
     Original,
     Fixed,
+    #[default]
     Full,
 }
 
@@ -89,7 +90,7 @@ pub const DEFAULT_KEYS: [Scancode; KEYS] = [Scancode::A, Scancode::D, Scancode::
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Original }
+        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full }
     }
 }
 
@@ -125,7 +126,9 @@ impl Settings {
             {
                 s.set_pad(i, p);
             }
-            if name.trim() == "platform_edge" {
+            // the old `platform_edge` (saved by everyone while Original
+            // was the default) is not read: Full Fixed applies to all
+            if name.trim() == "debug_platform_edge" {
                 s.edge = Edge::ALL.into_iter().find(|e| e.id() == value.trim()).unwrap_or_default();
             }
         }
@@ -136,7 +139,9 @@ impl Settings {
         let Some(p) = path() else { return };
         let mut text: String = KEY_NAMES.iter().zip(self.keys).map(|(n, k)| format!("{n} = {}\n", k.name())).collect();
         text.extend(PAD_NAMES.iter().zip(self.pad).map(|(n, p)| format!("{n} = {}\n", p.id())));
-        text.push_str(&format!("platform_edge = {}\n", self.edge.id()));
+        if self.edge != Edge::default() {
+            text.push_str(&format!("debug_platform_edge = {}\n", self.edge.id()));
+        }
         if let Err(e) = std::fs::write(&p, text) {
             eprintln!("cannot save the settings to {}: {e}", p.display());
         }
