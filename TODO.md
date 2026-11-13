@@ -53,7 +53,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its
       end exactly; up at a ladder's top with no projectiles (the snap without a ladder
       found); a projectile hitting the robot itself
-- [ ] Scenario dumps from other levels than via New Game (start_level) in diff_frames
 
 ## Later (postponed 2026-11-13: too little gain for the effort for now)
 - [ ] **Input recordings for the differential tests.** An option in the Debug submenu
