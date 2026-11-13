@@ -1899,6 +1899,9 @@ Rust workspace (see README). What is ported and tested:
 
 ## Port improvements
 
+- **The crawler's middle frame** shown (BUGS.md): a core switch,
+  `Game::fix_crawler`, on in the game, off in the differential tests;
+  Debug submenu "Crawler Frames: Original | Fixed".
 - **Frames as files** (the Ouro ports' rule 8, decided 2026-11-13: a fan
   dataset must be easy to make by hand, one file per animation step, not
   sheets): the pack holds every frame as its own PNG, named by what it

@@ -117,8 +117,13 @@ port does (kept / fixed / option) and why.
   the picture and the crawler alternates between its first and third
   frame (columns 0-7 and 18-25); the middle one (9-16) is never drawn.
   Seen in the original's recorded runs (no cut of columns 9-16 in
-  thousands of crawler frames). Port: kept (the frames list has
-  `crawler/left-2` and `right-2` for a later option).
+  thousands of crawler frames). Port: **fixed** (2026-11-13, by the
+  user's wish; only the picture changes, not where the crawler is or
+  what it does): the core switch `Game::fix_crawler` goes on from 21 only
+  when the frame began with 21, so the crawler shows 1, 2, 3, 2, 1. On
+  by default; the Debug submenu (`--debug`) has "Crawler Frames:
+  Original" for comparing (saved as `debug_crawler = original`). The
+  differential tests run the original's path (test `crawler_frames`).
 
 - **A white line on the right end of red platforms** (and on every
   platform's middle). PICT 133 (the platform set of levels 1-11) is a

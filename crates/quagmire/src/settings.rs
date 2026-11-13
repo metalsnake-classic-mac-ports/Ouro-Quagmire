@@ -42,6 +42,9 @@ pub struct Settings {
     /// The platform-edge option (BUGS.md; Debug submenu; saved as
     /// `debug_platform_edge = original | fixed` only when not the default)
     pub edge: Edge,
+    /// The crawler's middle frame shown (BUGS.md; Debug submenu; saved as
+    /// `debug_crawler = original` only when not the default, fixed)
+    pub fix_crawler: bool,
 }
 
 /// How sheet 133 is drawn: as the original (its region leaves out some
@@ -90,7 +93,7 @@ pub const DEFAULT_KEYS: [Scancode; KEYS] = [Scancode::A, Scancode::D, Scancode::
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full }
+        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full, fix_crawler: true }
     }
 }
 
@@ -131,6 +134,9 @@ impl Settings {
             if name.trim() == "debug_platform_edge" {
                 s.edge = Edge::ALL.into_iter().find(|e| e.id() == value.trim()).unwrap_or_default();
             }
+            if name.trim() == "debug_crawler" {
+                s.fix_crawler = value.trim() != "original";
+            }
         }
         s
     }
@@ -141,6 +147,9 @@ impl Settings {
         text.extend(PAD_NAMES.iter().zip(self.pad).map(|(n, p)| format!("{n} = {}\n", p.id())));
         if self.edge != Edge::default() {
             text.push_str(&format!("debug_platform_edge = {}\n", self.edge.id()));
+        }
+        if !self.fix_crawler {
+            text.push_str("debug_crawler = original\n");
         }
         if let Err(e) = std::fs::write(&p, text) {
             eprintln!("cannot save the settings to {}: {e}", p.display());

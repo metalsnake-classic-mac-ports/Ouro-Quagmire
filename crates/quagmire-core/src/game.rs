@@ -284,6 +284,11 @@ pub struct Game {
     /// deaths are counted instead of lives taken, no game over. Off for
     /// the differential tests (the original's lives).
     pub count_deaths: bool,
+    /// A port fix (BUGS.md, "The crawler's middle frame"): the crawler
+    /// crawls through all three of its frames. Off for the differential
+    /// tests; a setting, not part of a saved state.
+    #[serde(skip)]
+    pub fix_crawler: bool,
     /// Deaths so far (with `count_deaths`).
     pub deaths: u32,
     /// Frames played in this level (since the robot came in through a
@@ -339,6 +344,7 @@ impl Game {
             picture_serial: 0,
             stamps: Vec::new(),
             count_deaths: false,
+            fix_crawler: false,
             deaths: 0,
             level_frames: 0,
             level_deaths: 0,

@@ -9,7 +9,7 @@
 //! `--screenshot FILE` writes level N's picture and quits, with
 //! `--frames F` the screen after F frames without input. Esc quits.
 //! `--debug` shows the Debug submenu in the main menu (the platform-edge
-//! option).
+//! and crawler options).
 
 mod audio;
 mod credits;
@@ -157,6 +157,7 @@ fn main() -> Result<()> {
         game.paused = false;
         // the Ouro ports' rules: deaths counted instead of lives
         game.count_deaths = true;
+        game.fix_crawler = true;
         match level {
             Some(n) => game.start_level(n, &input),
             None => game.new_game(&input),
@@ -270,6 +271,7 @@ fn main() -> Result<()> {
     let mut menu = menu::Menu::new(names);
     menu.controls = settings;
     menu.edge = settings.edge;
+    menu.fix_crawler = settings.fix_crawler;
     menu.debug = debug;
     assets.set_edge(settings.edge);
     let mut pad = pad::Pad::new(&sdl);
@@ -477,6 +479,11 @@ fn main() -> Result<()> {
                 // the level list's start pictures, made with the old sheet
                 previews.clear();
             }
+            Some(menu::Action::Crawler) => {
+                settings.fix_crawler = !settings.fix_crawler;
+                menu.fix_crawler = settings.fix_crawler;
+                settings.save();
+            }
             Some(menu::Action::Controls(c)) => {
                 settings.keys = c.keys;
                 settings.pad = c.pad;
@@ -586,6 +593,8 @@ fn main() -> Result<()> {
                 ticks: ticks(),
             };
             let before = game.ticks_per_frame;
+            // a setting, not saved with the game (rewind, Continue)
+            game.fix_crawler = settings.fix_crawler;
             game.frame(&input);
             // the level's run first: it may unlock the movie
             if let Some(run) = game.run

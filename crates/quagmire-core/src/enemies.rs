@@ -1021,10 +1021,12 @@ impl Game {
             e.p10 = e.p6 / 2;
             e.p12 = 1;
         }
+        let fix = self.fix_crawler;
         let e = &mut self.level.enemies[i];
         if !matches!(e.sub, 20..=22) {
             return;
         }
+        let was = e.sub;
         let right = e.flag == 1;
         let row = if right { (15, 19) } else { (10, 14) };
         let col = match e.sub {
@@ -1044,7 +1046,9 @@ impl Game {
             e.p12 = 2;
             e.sub = 21;
         }
-        if e.sub == 21 {
+        // the original goes on from 21 at once, so 21 never reaches the
+        // picture above (BUGS.md); fixed, only a 21 the frame began with
+        if e.sub == 21 && (!fix || was == 21) {
             e.sub = if e.p12 == 1 { 22 } else { 20 };
         }
         // turning: at the end of its range or at random (both draws made)
@@ -1509,5 +1513,41 @@ impl Game {
                 self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: p, dst: p });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The crawler's pictures (columns of sheet 152) over some frames: the
+    /// original alternates its first and third frame; fixed it goes
+    /// 1, 2, 3, 2, 1 (BUGS.md, "The crawler's middle frame").
+    #[test]
+    fn crawler_frames() {
+        let cols = |fix: bool| {
+            let mut g = Game::new(Vec::new(), 1);
+            g.fix_crawler = fix;
+            g.robot.rect = Rect::set(0, 0, 12, 44);
+            let e = &mut g.level.enemies[1];
+            e.active = true;
+            e.kind = 6;
+            e.sub = 20;
+            e.flag = 1;
+            e.p6 = 1000;
+            e.zone = Rect::set(400, 300, 413, 309);
+            e.rect = Rect::set(200, 305, 208, 309);
+            e.old_rect = e.rect;
+            (0..6)
+                .map(|_| {
+                    g.crawler(1);
+                    let e = &mut g.level.enemies[1];
+                    e.old_rect = e.rect;
+                    e.source.left
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(cols(false), [0, 18, 0, 18, 0, 18]);
+        assert_eq!(cols(true), [0, 9, 18, 9, 0, 9]);
     }
 }

@@ -8,7 +8,7 @@
 //! registration form, and the keys set in a list of the
 //! actions (any key, and a gamepad's buttons) instead of the original's
 //! keys dialog. With `--debug` a Debug submenu holds options for
-//! comparing (the platform edges).
+//! comparing (the platform edges, the crawler's frames).
 
 use quagmire_core::rect::Rect;
 use sdl3::keyboard::Scancode;
@@ -40,6 +40,8 @@ pub enum Action {
     Sound,
     /// The platform-edge option toggled
     Edge,
+    /// The crawler option toggled
+    Crawler,
     Quit,
     /// A key or pad binding changed (saved at once)
     Controls(Settings),
@@ -56,6 +58,7 @@ enum Item {
     Help,
     Sound,
     Edge,
+    Crawler,
     /// The Debug submenu (shown with `--debug`)
     Debug,
     /// Back from the Debug submenu
@@ -120,6 +123,8 @@ pub struct Menu {
     pub controls: Settings,
     /// The platform-edge option (the label shows it)
     pub edge: crate::settings::Edge,
+    /// The crawler option (the label shows it)
+    pub fix_crawler: bool,
     /// Started with `--debug`: the main page offers the Debug submenu
     pub debug: bool,
 }
@@ -151,7 +156,7 @@ const LIST_ROWS: usize = 14;
 
 impl Menu {
     pub fn new(names: Vec<String>) -> Menu {
-        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), edge: Default::default(), debug: false }
+        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), edge: Default::default(), fix_crawler: true, debug: false }
     }
 
     pub fn open(&mut self, game: bool, saved: bool) {
@@ -187,7 +192,7 @@ impl Menu {
     /// The rows of the main page or the Debug submenu.
     fn items(&self) -> Vec<Item> {
         if self.page == Page::Debug {
-            return vec![Item::Edge, Item::Back];
+            return vec![Item::Edge, Item::Crawler, Item::Back];
         }
         let mut v = Vec::new();
         if self.game {
@@ -217,6 +222,8 @@ impl Menu {
             // BUGS.md: the original leaves the red platforms' right ends
             // with a white top edge
             Item::Edge => format!("Platform Edges: {}", self.edge.name()),
+            // BUGS.md: the original never shows the crawler's middle frame
+            Item::Crawler => format!("Crawler Frames: {}", if self.fix_crawler { "Fixed" } else { "Original" }),
             Item::Debug => "Debug".into(),
             Item::Back => "Back".into(),
             Item::Quit => "Quit".into(),
@@ -391,6 +398,7 @@ impl Menu {
             }
             Item::Sound => Some(Action::Sound),
             Item::Edge => Some(Action::Edge),
+            Item::Crawler => Some(Action::Crawler),
             Item::Debug => {
                 self.selected = 0;
                 self.page = Page::Debug;
@@ -734,7 +742,7 @@ mod tests {
     }
 
     /// The Debug submenu: only with `--debug`; it holds the platform
-    /// edges; Back and Escape return to its row.
+    /// edges and the crawler; Back and Escape return to its row.
     #[test]
     fn debug_submenu() {
         let mut m = Menu::new(vec!["One".into()]);
@@ -746,6 +754,8 @@ mod tests {
         assert_eq!(m.key(Scancode::Return), None);
         assert_eq!(m.page, Page::Debug);
         assert_eq!(m.key(Scancode::Return), Some(Action::Edge));
+        m.key(Scancode::Down);
+        assert_eq!(m.key(Scancode::Return), Some(Action::Crawler));
         m.key(Scancode::Down);
         m.key(Scancode::Return);
         assert_eq!((m.page.clone(), m.selected), (Page::Main, at));
