@@ -23,6 +23,46 @@ once and checked against both originals. Quagmire's own notes stay in
 - Read Me: needs System 7, runs best in 8-bit colour and switches the
   monitor to it.
 
+## Seen in the emulator (2026-11-13)
+
+Basilisk II (System 7.5, 68040, 8 bit, 640 x 480; `re/work/sammy/emu/`:
+its own copy of the system disk, the original's HFS image as a second
+disk, the monitor on port 19841; screenshots in `re/work/sammy/shots/`).
+
+- Start: a splash picture (Sammy, a wizard, a pelican; "By Tony Small"),
+  a click, then the title (picture 128, 640 x 480) with the high score
+  list "Super Cyclebots" (ten names and scores, the `FONT` "Star Trek").
+- Menus as Quagmire's: File (New Game ⌘N, Abort Game ⌘W, Password
+  Continue... ⌘C, Print Registration Form... ⌘P, Quit ⌘Q), Game (Pause
+  ⌘P, Sound ⌘S, Set Controls..., Erase High Scores, Help..., How to
+  contact the author...).
+- **No story sequence**: New Game goes straight to level 1 "Easy Street"
+  (the "World is in CHAOS!" page, picture 840, is a text page). The
+  passwords list names an ending scene.
+- Play: the whole 640 x 480 screen; the level's name boxed at the top
+  left as in Quagmire; platforms thin coloured lines; a status bar
+  (y ≈ 398-445): "PASSWORD:" and its box, energy (red, a heart), fuel
+  (green, "Gas"), three robot cards (lives), projectile dots, SCORE.
+- Default keys as Quagmire's (D moves right; the arrows do nothing);
+  rolling shows a jet flame.
+
+**What the help pages say** (pictures 301-309, 840): Sammy fires (aim
+by the mouse), runs, jumps, ducks, climbs; flies with helicopter fuel
+(Special key on and off); hooks onto coloured wires (Special during a
+jump); picks things up (Special); reads notes (Special); uses
+teleporters (Special; one-way ones only by password); decodes
+combination locks (Special; trial and error; they open walls or remove
+monsters, maybe in another level); trap doors (shoot the floor ahead);
+up to five projectiles at a time; potions good and bad, invincibility
+potions. "100 levels". The enemies: Eyeball, Gopher, Bat, Cocker
+Spaniel (shooting it is penalised), Spikes, Hopper ("Macintosh clones"),
+Electric Iodes (upper and lower), Cannon, Mines, Guardian (weakened by
+projectiles), Slug, Launcher (limited ammunition), Robo-Killer (vulnerable
+while moving), Falling Ice, Laser (shielded), Wendy the Witch (afraid of
+projectiles), Pelican (needs fuel for its young), Larry the Leaf
+(harmless, may hold something), Stealth Bomber, Slicer, Knight (a shot
+disrupts it), Wizard (the bosses: vulnerable only fully expanded).
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈
@@ -92,3 +132,34 @@ Sammy's own 81 routines (106 KB): the level scripts (4:0x0, 4:0x2d9c,
 Similarity is of the instruction sequences, not of behaviour: "same"
 pairs still need their differential tests against both originals before
 the port shares them.
+
+## Plan for the shared core (proposed 2026-11-13)
+
+The routine map says what looks the same; only a differential test says
+it is. So, in order:
+
+1. **Sammy's work folder and harness**: `prepare_work.sh` unpacks Sammy
+   too; `thinkc_globals.py` and `machine.py` set Sammy's application up
+   in Unicorn as Quagmire's (`re/tools/` gains Sammy's side where it is
+   the game's own); the routine map's global pairs give Sammy's globals
+   their Quagmire names.
+2. **Prove the "same logic" routines** (19): run each in Sammy's code
+   with the inputs the Quagmire tests use and compare with the port's
+   routine as it is - rand, aim, aim_group, the ladder's, the sprite
+   queue's, spikes, launcher, barrier, crawler, death_check, anim,
+   robot_sprite, bomb, stamp_enemy. Those that pass are the first shared
+   part.
+3. **The shared crate**: those routines move out of `quagmire-core`
+   into a crate both cores use; the parts of the state they read (an
+   enemy's record, the sprite queue, the level's tables) become shared
+   types, their sizes (10 platforms, 7 enemies...) a parameter per game.
+   Quagmire's tests must pass unchanged at every step.
+4. **The near-same routines** (24 at ≥ 0.9: most enemies, movers, the
+   status bar): diff each pair's code, port the difference as Sammy's
+   variant (a parameter or a hook where small, Sammy's own function where
+   not), each tested against both originals.
+5. **Sammy's own**: the level scripts (the level reader for the jump
+   table calls and the four switches), the robot (input, actions,
+   flying, wires), the new enemies, 640 x 480 in the renderer.
+
+Quagmire's movie engine, credits sign and keys page stay Quagmire's.
