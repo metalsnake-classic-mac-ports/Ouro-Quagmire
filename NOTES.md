@@ -1166,6 +1166,65 @@ find in the code.
 
 The play screen is **512x364** (title and full-screen pictures).
 
+### Frames (where the sheets are cut)
+
+Every picture the game cuts from a sprite sheet is listed, named, in
+`crates/quagmire-data/frames.txt` (the full list: 21 sheets, 323 names,
+the five world sheets sharing one list): the source rects of the code
+(robot states, enemy kinds, the level drawing seg2:0x5f2, the dome
+lights seg3:0x96c, the story sequences' costumes, the credits sign, the
+status bar), each with its routine. A cut inside a frame (a ladder's last
+piece, a platform's or wall's rest, the robot appearing row by row from
+`stand`, the slicer rising from `spin-1`, the guard sinking from `stand`,
+a dome's scan line from `dome-scan`) is a part of that frame, never a
+picture of its own; no two frames of a sheet overlap.
+
+| Sheet | Group | Frames |
+|---|---|---|
+| 137 | robot | stand, idle 1-6, turn 1-3, roll 1-3, stop 1-2, land, land-rolling, aim 1-5 (by aim group, 1 high), throw (3 per group), hang, climb 1-3, duck 1-6, pick-up 1-9, beam 1-5 (into the dome), die 1-8; facing left drawn mirrored |
+| 132 | small | projectile (also the status bar's dots), burst 1-4, card (status bar), dome, dome-scan (11 rows), light 1-3 |
+| 133, 170, 172, 156, 174 | world-1 .. world-5 | platform ends and middles (red, green), wall pieces (a, b), ladder, mover, bottle a / b, item 3-5 |
+| 135 | eyeball | look, blink 1-4, hop 1-10, burst |
+| 139 | launcher | launcher left / right, fire 1-2 each way, rocket |
+| 144 | dragon | right 1-6, left 1-6 |
+| 146 | barrier | posts a / b in three steps, beam 1-4 |
+| 148 | witch | left 1-2, right 1-2, broom left / right, pow |
+| 152 | crawler | hole 2-3 (hole 1 is left-1), left 1-3, right 1-3 |
+| 154 | bat | hang, wake 1-3, fly 1-4 |
+| 158 | spikes | down, rise 1-7, up |
+| 160 | mine | small, large, boom |
+| 162 | piston | base, piston 1-4 |
+| 166 | bomb | launcher, fuse (also the bomb) |
+| 168 | red-robot | left 1-4, right 1-4, shot left / right, stunned |
+| 176 | slicer | base, spin 1-7 |
+| 178 | guard | stand, strike, bob 1-2 |
+| 164 | story | Dr. Quagmire (doctor 1-6, red / pink, the empty chair 1-4), shadow 1-3, coat 1-5 / aim, woman 1-2 / aim, suit 1-4, robot, armchair 1-2, door, sign-home, line, lights, screens, tubes, bars |
+| 130 | credits | board, puller right / left |
+
+Checked (`tests/frames.rs`): every cut of the original's recorded runs
+(`re/tools/frames_used.py` over the 155 scenarios, the level drawing and
+the six movies: 564 distinct cuts; a sprite with an empty destination,
+the robot's first appearing frame, draws nothing and is left out), every
+cut of the movie scripts and every cut of the port playing each level
+with random keys lies in a frame. No run shows: the status bar's card
+and the credits sign (the frontend's), crawler hole 3 (all five crawlers
+of the levels have hole 2),
+items 4 / 5 in some worlds (no level there has them), and the crawler's
+middle frames - never drawn (BUGS.md, "The crawler's middle frame").
+
+Never cut at all (opaque art outside every frame, by a scan of the
+sheets): in 137 four robot frames between `roll-3`/`land` and `hang`
+(columns 127-151 and 171-205, rows 4-45); in 132 the six corner-lamp
+pieces of the unused `-0x8a2` objects (columns 30-56, rows 0-38), a
+second projectile (0, 4, 4, 8: the never used projectile kind 2,
+BUGS.md) and a twelfth scan row (row 44); in 139 a second rocket (104,
+29, 112, 37); in 152 a 16 x 9 picture at (0, 0) that looks like a hole
+(the code's hole 1 is cut at the crawler's first frame instead, 0, 10, 8,
+14 - no level uses hole 1, so it never shows);
+in 164 two more Dr. Quagmire heads (134-163 and 321-351, rows 0-40), a
+fourth figure of the woman (160-185, rows 42-93), the balloon "The
+Secretary is Mr. Z!" (290-351, rows 44-93) and two small pieces.
+
 ### Patterns (`ppat`)
 
 `ouro-tools/re/ppat.py` decodes them: PixPat type 1 (full colour), an
@@ -1569,7 +1628,12 @@ Rust workspace (see README). What is ported and tested:
   pack` / `ouro-quagmire-extract`): `ouro-quagmire-data.zip` with
   `levels.txt`, 24 sprite sheets (RGBA, alpha from the mask picture,
   colours outside the screen palette mapped to the nearest one), 11
-  pictures, 8 patterns, 31 sounds (WAV).
+  pictures, 8 patterns, 31 sounds (WAV), and every frame of
+  `frames.txt` as its own file `frames/GROUP/NAME.png` (world-1 cut from
+  `133-full.png`, the default look). On loading, the frontend draws each
+  frame file over its place in its sheet (`render::paste_frames`), so a
+  frame file replaced changes what is drawn; the platform-edge variants
+  then put back the pixels they differ in.
 - **The game frame** (`quagmire-core::game`, `robot`): New Game
   (seg2:0x13ba), teleporting into a level (seg2:0x1222: the level is
   **built twice** - seg5:0 directly and again by seg2:0x53e after
@@ -1834,6 +1898,14 @@ Rust workspace (see README). What is ported and tested:
     quiet) and the end of the game start a new game.
 
 ## Port improvements
+
+- **Frames as files** (the Ouro ports' rule 8, decided 2026-11-13: a fan
+  dataset must be easy to make by hand, one file per animation step, not
+  sheets): the pack holds every frame as its own PNG, named by what it
+  shows (`frames/robot/climb-2.png`), listed with its place in
+  `frames.txt`; the game draws from the frames. Replacing a file
+  replaces that picture; for now a frame must keep its size (higher
+  resolutions and more animation steps: TODO.md).
 
 - The red robot's shot no longer divides by zero with the robot 1-4 px
   ahead (the original crashes): the slope's limit, ±5 (BUGS.md). Not in

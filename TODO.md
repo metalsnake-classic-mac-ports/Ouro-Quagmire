@@ -16,8 +16,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       standard colours QuickDraw picks (only the yellow is seen: index 5)
 
 ## Reverse engineering
-- [ ] Where each sprite sheet is cut into frames (source rects in the code): a list per
-      sheet in NOTES.md (the port has them in its code), as a base for fan datasets
 - [ ] Seed Ghidra with routine starts from `link a6` (seg2 shows only 8 functions)
 - [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
       kind; the dump to cover all state the port keeps (enemy fields, items, score)
@@ -28,8 +26,13 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Fan datasets (CLAUDE.md rule 8): graphics in higher resolution and with more
       animation steps, sounds, levels with higher limits (10 platforms, 7 enemies, 6 items,
       5 movers, 3 teleporters, 50 levels...), a config file in the format shared by the
-      ports; loading from the pack library later. Until then keep the renderer free of
-      the 512 × 364 size and the sheets' frame rects where it can be
+      ports; loading from the pack library later. Done: every frame a file of its own
+      (`frames.txt`, `frames/GROUP/NAME.png`), drawn from on loading. Next: frames in a
+      whole multiple of their size (a renderer above 512 × 364), frames for facing left
+      (`robot/stand-left.png`, else mirrored), more animation steps between two of the
+      game's (`roll-1+1.png`, `roll-1+2.png`... shown between game frames, rule 7), the
+      dataset's config file, a dataset folder or zip loaded over the pack; then the sheets
+      can leave the pack
 
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared

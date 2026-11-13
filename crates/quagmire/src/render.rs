@@ -9,6 +9,7 @@ use quagmire_core::draw::{Blit, ENEMY_SHEETS};
 use quagmire_core::game::{Game, Sheet, Source, Sprite, Stamp, Surface};
 use quagmire_core::level::Level;
 use quagmire_core::rect::Rect;
+use quagmire_data::frames::Frames;
 use quagmire_data::pack::{Image, decode_png};
 
 use crate::settings::Edge;
@@ -64,10 +65,25 @@ impl Assets {
             };
             map.insert(id, decode_png(data).with_context(|| name.clone())?);
         }
-        if let (Some(orig), Some(fixed), Some(full)) =
-            (a.sheets.get(&EDGE_SHEET), files.get(&format!("sheets/{EDGE_SHEET}-fixed.png")), files.get(&format!("sheets/{EDGE_SHEET}-full.png")))
-        {
-            a.edge = Some([orig.clone(), decode_png(fixed).context("the fixed platform sheet")?, decode_png(full).context("the fully fixed platform sheet")?]);
+        let raw = match (a.sheets.get(&EDGE_SHEET), files.get(&format!("sheets/{EDGE_SHEET}-fixed.png")), files.get(&format!("sheets/{EDGE_SHEET}-full.png"))) {
+            (Some(orig), Some(fixed), Some(full)) => {
+                Some([orig.clone(), decode_png(fixed).context("the fixed platform sheet")?, decode_png(full).context("the fully fixed platform sheet")?])
+            }
+            _ => None,
+        };
+        paste_frames(&mut a.sheets, files)?;
+        // the platform-edge variants: the sheet with its frames, the parts
+        // the fixes change as each variant has them
+        if let (Some(raw), Some(sheet)) = (raw, a.sheets.get(&EDGE_SHEET)) {
+            a.edge = Some(raw.map(|v| {
+                let mut img = sheet.clone();
+                for r in EDGE_RECTS {
+                    copy_rect(&v, &mut img, r, (r.left, r.top));
+                }
+                img
+            }));
+            // as before any set_edge: the original's
+            a.set_edge(Edge::Original);
         }
         let robot = a.sheets.get(&ROBOT).ok_or_else(|| anyhow!("sheet {ROBOT} missing"))?;
         a.robot_left = mirrored(robot);
@@ -93,6 +109,41 @@ impl Assets {
             Sheet::Mover => self.sheets.get(&set),
             Sheet::Projectile => self.sheets.get(&PROJECTILE),
             Sheet::Enemy(k) => ENEMY_SHEETS.get(k as usize).and_then(|id| self.sheets.get(id)),
+        }
+    }
+}
+
+/// Each frame's file (`frames/GROUP/NAME.png`, quagmire_data::frames)
+/// drawn over its place in its sheet: the frames are the pack's unit a fan
+/// dataset replaces, the sheets only where the frames are cut from. A frame
+/// must have its size in the original (higher resolutions: not yet).
+fn paste_frames(sheets: &mut BTreeMap<i16, Image>, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    for f in Frames::list().frames {
+        let path = f.path();
+        let Some(data) = files.get(&path) else { continue };
+        let img = decode_png(data).with_context(|| path.clone())?;
+        let r = f.rect;
+        let (w, h) = ((r.right - r.left) as usize, (r.bottom - r.top) as usize);
+        if (img.width, img.height) != (w, h) {
+            return Err(anyhow!("{path}: {}x{}, the frame is {w}x{h}", img.width, img.height));
+        }
+        let sheet = sheets.get_mut(&f.sheet).ok_or_else(|| anyhow!("{path}: sheet {} missing", f.sheet))?;
+        copy_rect(&img, sheet, Rect::set(0, 0, w as i16, h as i16), (r.left, r.top));
+    }
+    Ok(())
+}
+
+/// The part `r` of `from` into `to` at `at` (alpha too).
+fn copy_rect(from: &Image, to: &mut Image, r: Rect, at: (i16, i16)) {
+    for y in 0..(r.bottom - r.top) as usize {
+        for x in 0..(r.right - r.left) as usize {
+            let (sx, sy) = (r.left as usize + x, r.top as usize + y);
+            let (dx, dy) = (at.0 as usize + x, at.1 as usize + y);
+            if sx < from.width && sy < from.height && dx < to.width && dy < to.height {
+                let o = (sy * from.width + sx) * 4;
+                let d = (dy * to.width + dx) * 4;
+                to.rgba[d..d + 4].copy_from_slice(&from.rgba[o..o + 4]);
+            }
         }
     }
 }
@@ -695,6 +746,32 @@ mod tests {
     /// screenshot of the original shows them white), Full also every
     /// middle piece's; nothing else changes; Original again is the
     /// original's.
+    #[test]
+    fn frames_replace_their_part_of_the_sheet() {
+        let mut files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        // the pack's frames are cut from its sheets: loading changes nothing
+        let a = Assets::load(&files).unwrap();
+        for (id, img) in &a.sheets {
+            let raw = decode_png(&files[&format!("sheets/{id}.png")]).unwrap();
+            assert!(img.rgba == raw.rgba, "sheet {id}");
+        }
+        // a frame replaced (as a fan dataset would): its part of the sheet,
+        // mirrored for the robot facing left
+        let red = Image { width: 12, height: 44, rgba: [255, 0, 0, 255].repeat(12 * 44) };
+        files.insert("frames/robot/stand.png".into(), quagmire_data::pack::encode_png(&red, true));
+        let a = Assets::load(&files).unwrap();
+        let px = |img: &Image, x: usize, y: usize| img.rgba[(y * img.width + x) * 4..][..4].to_vec();
+        assert_eq!(px(&a.sheets[&137], 78, 49), [255, 0, 0, 255]);
+        assert_eq!(px(&a.sheets[&137], 89, 92), [255, 0, 0, 255]);
+        assert_ne!(px(&a.sheets[&137], 90, 92), [255, 0, 0, 255]);
+        assert_eq!(px(&a.robot_left, 397 - 79, 49), [255, 0, 0, 255]);
+        // the wrong size is an error naming the file
+        let small = Image { width: 6, height: 22, rgba: vec![0; 6 * 22 * 4] };
+        files.insert("frames/robot/stand.png".into(), quagmire_data::pack::encode_png(&small, true));
+        let err = Assets::load(&files).err().unwrap().to_string();
+        assert!(err.contains("frames/robot/stand.png"), "{err}");
+    }
+
     #[test]
     fn platform_edge_option() {
         let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();

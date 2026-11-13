@@ -1,0 +1,356 @@
+# Every picture the game cuts from its sprite sheets: one line per frame,
+# its name and where it lies in the sheet (left top right bottom, pixels,
+# right and bottom exclusive). The extract tool writes each frame as its own
+# file, frames/GROUP/NAME.png; a fan dataset replaces single files (the same
+# path; any whole multiple of the size).
+#
+# A section is [GROUP SHEET] (the PICT id; its mask is the sheet's alpha), or
+# several of them sharing one list. A cut the code makes inside a frame (a
+# ladder's last piece, a platform's rest, the robot appearing row by row)
+# takes the same part of the frame's file. Facing left, the robot's frames
+# are drawn mirrored (and the story sheet's for the mirrored figures).
+#
+# Where the frames come from: the source rects in the original's code
+# (addresses below; the port's names in quagmire-core), checked against
+# every cut the original makes in its recorded runs (test
+# frames_cover_the_original in quagmire-original).
+
+[robot 137]
+# standing; idling (state 0, seg2:0x5a22: sub-states 2-8 look left and back)
+stand            78  49  90  93
+idle-1            0  49  12  93
+idle-2           13  49  25  93
+idle-3           26  49  38  93
+idle-4           39  49  51  93
+idle-5           52  49  64  93
+idle-6           65  49  77  93
+# turning (states 3 / 4) and turning on a ladder
+turn-1            0   4  11  48
+turn-2           12   4  22  48
+turn-3           23   4  34  48
+# rolling (state 5), stopping (state 6, seg2:0x7078), the running jump
+roll-1           60   4  77  48
+roll-2           78   4  95  48
+roll-3           96   4 113  48
+stop-1           35   4  46  48
+stop-2           47   4  59  48
+land            114   4 126  47
+land-rolling    153   4 170  47
+# the arm by aim group (seg2:0x6ed0 / 0x6fa4): 1 high .. 5 low; aim-5 is
+# also bending down (picking up)
+aim-1           139  49 150  93
+aim-2           323  49 338  93
+aim-3           187  49 204  93
+aim-4           259  49 274  93
+aim-5            91  49 102  93
+# throwing (state 14, seg2:0x689e): the arm swinging out, by aim group
+throw-1-1       151  49 162  93
+throw-1-2       163  49 174  93
+throw-1-3       175  49 186  93
+throw-2-1       339  49 354  93
+throw-2-2       355  49 370  93
+throw-2-3       371  49 386  93
+throw-3-1       205  49 222  93
+throw-3-2       223  49 240  93
+throw-3-3       241  49 258  93
+throw-4-1       275  49 290  93
+throw-4-2       291  49 306  93
+throw-4-3       307  49 322  93
+throw-5-1       103  49 114  93
+throw-5-2       115  49 126  93
+throw-5-3       127  49 138  93
+# on a ladder (states 20-26)
+hang            207   4 218  48
+climb-1         219   4 230  47
+climb-2         231   4 242  46
+climb-3         243   4 254  44
+# ducking (state 40, seg2:0x539a)
+duck-1           99  94 111 136
+duck-2          111  94 123 133
+duck-3          123  94 135 129
+duck-4          135  94 147 124
+duck-5          147  94 159 120
+duck-6          159  94 171 117
+# picking up (state 45, seg2:0x5022)
+pick-up-1         0  94  11 138
+pick-up-2        11  94  22 138
+pick-up-3        22  94  33 138
+pick-up-4        33  94  44 138
+pick-up-5        44  94  55 138
+pick-up-6        55  94  66 138
+pick-up-7        66  94  77 138
+pick-up-8        77  94  88 138
+pick-up-9        88  94  99 138
+# into the dome (state 50, seg2:0x4dc2)
+beam-1          345   0 356  44
+beam-2          356   0 367  45
+beam-3          367   0 378  48
+beam-4          386   0 397  51
+beam-5          386  52 397 106
+# disintegrating (state 30, seg2:0x570e)
+die-1           255   0 267  46
+die-2           268   0 280  48
+die-3           281   0 295  45
+die-4           296   0 311  39
+die-5           312   0 328  28
+die-6           329   0 345  21
+die-7           329  22 345  39
+die-8           312  29 328  46
+
+[small 132]
+# the projectile (and a dot per projectile in the status bar)
+projectile        0   0   4   4
+# its burst (seg2:0x4524)
+burst-1          28  46  37  53
+burst-2          38  46  45  51
+burst-3          46  46  51  50
+burst-4          52  46  54  48
+# a robot card per life in the status bar (seg2:0x1560)
+card              4   0  29  32
+# the teleporter dome; while the robot appears (seg3:0x96c) a scan line
+# (one row of dome-scan a frame) and two blinking lights
+dome              0  46  27  64
+dome-scan         0  33  25  44
+light-1          34  40  37  45
+light-2          30  40  33  45
+light-3          26  40  29  45
+
+[world-1 133] [world-2 170] [world-3 172] [world-4 156] [world-5 174]
+# the level parts (seg2:0x5f2); world-1 levels 1-11, world-2 12-20,
+# world-3 21-30, world-4 31-40, world-5 41-50. Platforms: the left end, the
+# right end, the middle repeated (the rest cut from it)
+platform-red-left     0   0  29   8
+platform-red-right    0   8  29  16
+platform-red-middle   0  16  29  24
+platform-green-left  29   0  58   8
+platform-green-right 29   8  58  16
+platform-green-middle 29 16  58  24
+# walls: top, bottom, the middle repeated (the rest cut from it)
+wall-a-top           58   0  66  29
+wall-a-middle        66   0  74  29
+wall-a-bottom        74   0  82  29
+wall-b-top           82   0  90  29
+wall-b-middle        90   0  98  29
+wall-b-bottom        98   0 106  29
+# a ladder piece, repeated (the last one cut from it)
+ladder                0  24  18  32
+# a mover (lift)
+mover                19  24  50  30
+# the items by kind (NOTES.md, "Items")
+bottle-a            107   0 112  14
+bottle-b            113   0 118  14
+item-3              107  14 117  20
+item-4              107  21 117  26
+item-5              107  26 117  29
+
+[eyeball 135]
+# kind 1 (seg3:0x38de)
+look              0   0  19  10
+blink-1           0 180  19 190
+blink-2           0 191  19 201
+blink-3           0 202  19 212
+blink-4           0 213  19 223
+hop-1             0  11  19  23
+hop-2             0  24  18  38
+hop-3             0  39  16  56
+hop-4             0  57  14  75
+hop-5             0  76  12  95
+hop-6             0  96  11 115
+hop-7             0 116  14 134
+hop-8             0 135  17 151
+hop-9             0 152  18 166
+hop-10            0 167  19 179
+burst             0 224  21 240
+
+[launcher 139]
+# kind 2 (seg3:0x1f42), the launcher drawn into the level (seg2:0x5f2)
+launcher-left     0   0  50  24
+launcher-right    0  29  50  53
+fire-left-1      51   0  77  28
+fire-left-2      78   0 103  28
+fire-right-1     51  29  77  57
+fire-right-2     78  29 103  57
+rocket          104   0 112   8
+
+[dragon 144]
+# kind 3 (seg3:0x2118): facing right, facing left 32 px further right
+right-1           0   0  31  27
+right-2           0  27  31  54
+right-3           0  54  31  81
+right-4           0  81  31 108
+right-5           0 108  31 135
+right-6           0 135  31 162
+left-1           32   0  63  27
+left-2           32  27  63  54
+left-3           32  54  63  81
+left-4           32  81  63 108
+left-5           32 108  63 135
+left-6           32 135  63 162
+
+[barrier 146]
+# kind 4 (seg3:0x245e): the two posts in three steps, the beam between
+post-a-1         47   0  58  44
+post-b-1         13   0  24  44
+post-a-2         36   2  47  46
+post-b-2         24   2  35  46
+post-a-3         58   0  69  46
+post-b-3          2   0  13  46
+beam-1            0   0   2   9
+beam-2            0  10   2  19
+beam-3            0  20   2  29
+beam-4            0  30   2  39
+
+[witch 148]
+# kind 5 (seg3:0x2bea)
+left-1            0   0  33  37
+left-2           33   0  66  37
+right-1           0  37  33  74
+right-2          33  37  66  74
+broom-left       33  74  66  80
+broom-right       0  74  33  80
+pow               0  80  36 108
+
+[crawler 152]
+# kind 6 (seg3:0x3484): the hole by +10, the crawler
+hole-2           17   0  30   9
+hole-3           31   3  37   9
+left-1            0  10   8  14
+left-2            9  10  17  14
+left-3           18  10  26  14
+right-1           0  15   8  19
+right-2           9  15  17  19
+right-3          18  15  26  19
+
+[bat 154]
+# kind 7 (seg3:0x2eec): hanging, waking, flying
+hang             26   5  33  14
+wake-1           16   0  29   5
+wake-2           16   6  25  11
+wake-3           16  11  25  17
+fly-1             0   0  15   4
+fly-2             0   5  15   9
+fly-3             0  10  15  14
+fly-4             0  15  15  19
+
+[spikes 158]
+# kind 8 (seg3:0x1530): down, rising, up
+down              0 104  25 107
+rise-1            0  98  25 103
+rise-2            0  90  25  97
+rise-3            0  80  25  89
+rise-4            0  68  25  79
+rise-5            0  54  25  67
+rise-6            0  38  25  53
+rise-7            0  20  25  37
+up                0   0  25  19
+
+[mine 160]
+# kind 9 (seg3:0x1944)
+small            79   0  91   5
+large            79   6  97  11
+boom              0   0  79  47
+
+[piston 162]
+# kind 10 (seg1:0x6c14)
+base              0   0  11   3
+piston-1          0   3  17   9
+piston-2          0   9  17  15
+piston-3          0  15  17  21
+piston-4          0  21  17  27
+
+[bomb 166]
+# kind 11 (seg1:0x6842): the launcher, a fuse piece (also the bomb)
+launcher          0   0  24  32
+fuse             24   0  31   7
+
+[red-robot 168]
+# kind 12 (seg1:0x622c)
+left-1            0   0  18  32
+left-2           19   0  37  32
+left-3           38   0  56  32
+left-4           57   0  75  32
+right-1           0  33  18  65
+right-2          19  33  37  65
+right-3          38  33  56  65
+right-4          57  33  75  65
+shot-left        76   0  92   5
+shot-right       76   6  92  11
+stunned          76  12  94  44
+
+[slicer 176]
+# kind 13 (seg1:0x5d32): the base; the blade turning (spin-1 also rising)
+base              0   0  42  12
+spin-1           43   0  56  16
+spin-2           56   0  65  16
+spin-3           65   0  71  16
+spin-4           71   0  73  16
+spin-5           73   0  79  16
+spin-6           79   0  88  16
+spin-7           88   0 101  16
+
+[guard 178]
+# kind 14 (seg1:0x5806); stand also sinking away
+stand            48   0  61  43
+strike            0   0  47  43
+bob-1            62   0  75  48
+bob-2            76   0  89  53
+
+[credits 130]
+# the title screen's credits sign (seg3:0x0)
+board             0   0 155  52
+puller-right    156   0 173  44
+puller-left     174   0 191  44
+
+[story 164]
+# the story sequences' actors and still parts (CODE 4; the mirrored ones
+# drawn from the sheet's mirror): Dr. Quagmire in his wheelchair, the
+# kidnappers, the robot
+doctor-1        102   1 133  41
+doctor-2        165   0 195  41
+doctor-3        196   0 226  41
+doctor-4        227   0 257  41
+doctor-5        258   0 288  41
+doctor-6        289   0 320  41
+doctor-red       25  98  55 139
+doctor-pink      56  98  86 139
+chair-1          87  98 117 125
+chair-2         118  98 148 125
+chair-3         149  98 179 125
+chair-4         180  98 210 125
+shadow-1         25   1  49  39
+shadow-2         50   1  77  39
+shadow-3         78   1 101  39
+coat-1            0  42  16  97
+coat-2           17  42  33  97
+coat-3           34  42  50  97
+coat-4           51  42  67  97
+coat-5           68  42  84  97
+coat-aim         85  42 113  97
+woman-1         114  42 125  94
+woman-2         126  42 137  94
+woman-aim       138  42 159  94
+suit-1          187  42 203  95
+suit-2          204  42 220  95
+suit-3          221  42 237  95
+suit-4          238  42 254  95
+robot             0  98  24 136
+armchair-1      211 113 255 153
+armchair-2      256 113 300 153
+door            255  42 288  95
+sign-home       211  96 311 112
+line             25  40  75  41
+light-a-1         0   1  10  14
+light-a-2         0  15  10  28
+light-b-1        11   1  24  11
+light-b-2        11  12  24  22
+screen-1         87 126 102 145
+screen-2        103 126 118 145
+screen-3        119 126 134 145
+tube-1          135 126 143 153
+tube-2          144 126 152 153
+tube-3          153 126 161 153
+tube-4          162 126 170 153
+tube-5          171 126 179 153
+bar-1           180 126 197 130
+bar-2           180 131 197 135
+bar-3           180 136 197 140

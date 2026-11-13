@@ -110,6 +110,16 @@ port does (kept / fixed / option) and why.
 
 ## Oddities (seen)
 
+- **The crawler's middle frame** (seg3:0x3484, kind 6): the crawl cycle
+  is meant as 20 → 21 → 22 → 21 → 20 (frames left/right 1, 2, 3, 2), but
+  the routine turns sub-state 21 into 22 or 20 in the same pass that
+  sets it, after the picture was chosen; so sub-state 21 never reaches
+  the picture and the crawler alternates between its first and third
+  frame (columns 0-7 and 18-25); the middle one (9-16) is never drawn.
+  Seen in the original's recorded runs (no cut of columns 9-16 in
+  thousands of crawler frames). Port: kept (the frames list has
+  `crawler/left-2` and `right-2` for a later option).
+
 - **A white line on the right end of red platforms** (and on every
   platform's middle). PICT 133 (the platform set of levels 1-11) is a
   PackBitsRgn whose mask region leaves out row 9, columns 0-27 - the

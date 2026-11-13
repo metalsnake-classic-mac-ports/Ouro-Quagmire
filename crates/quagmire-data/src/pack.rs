@@ -13,6 +13,9 @@
 //! - `sheets/133-full.png`: sheet 133 with every pixel its region leaves
 //!   out (also the middle pieces' top edge and 7 px of an item): the
 //!   option "Full"
+//! - `frames/GROUP/NAME.png`: every frame of [`crate::frames`] cut from
+//!   its sheet (sheet 133 from `133-full.png`), RGBA; the game draws from
+//!   these, a fan dataset replaces them one by one
 //! - `pictures/ID.png`: screens and other opaque pictures, RGB
 //! - `patterns/ID.png`: one tile of each `ppat`, RGB
 //! - `sounds/ID.wav`: the `snd ` resources, 8-bit unsigned mono WAV

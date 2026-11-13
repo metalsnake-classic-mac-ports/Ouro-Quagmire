@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use quagmire_core::rect::Rect;
+use quagmire_data::frames::Frames;
 use quagmire_data::pack::{FORMAT, Image, encode_png, encode_wav};
 
 use crate::bytes::be16;
@@ -70,6 +72,17 @@ const EDGE_SHEET: i16 = 133;
 const EDGE_ROW: usize = 9;
 const EDGE_COLUMNS: std::ops::Range<usize> = 0..28;
 
+/// The part `r` of `img`.
+pub fn crop(img: &Image, r: Rect) -> Image {
+    let (w, h) = ((r.right - r.left) as usize, (r.bottom - r.top) as usize);
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in r.top as usize..r.bottom as usize {
+        let o = (y * img.width + r.left as usize) * 4;
+        rgba.extend_from_slice(&img.rgba[o..o + w * 4]);
+    }
+    Image { width: w, height: h, rgba }
+}
+
 pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let mut files = BTreeMap::new();
     files.insert("pack.txt".to_string(), format!("{FORMAT}\n").into_bytes());
@@ -80,6 +93,8 @@ pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let movies = movies::extract(&code4[4..], res.get(b"CODE", 0)?)?;
     files.insert("movies.txt".to_string(), quagmire_data::movies::write(&movies).into_bytes());
     let pal = screen_palette(res)?;
+    // the sheets as the frames are cut from them (133: every pixel drawn)
+    let mut cut_from: BTreeMap<i16, Image> = BTreeMap::new();
     for (sheet, mask) in SHEETS {
         let s = pict::render(res.get(b"PICT", sheet)?)?;
         let m = pict::render(res.get(b"PICT", mask)?)?;
@@ -89,6 +104,7 @@ pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
         let rgb: Vec<[u8; 3]> = s.rgb.iter().map(|&c| on_screen(c, &pal)).collect();
         let img = image(s.width, s.height, &rgb, |i| if m.rgb[i] == [0, 0, 0] { 255 } else { 0 });
         files.insert(format!("sheets/{sheet}.png"), encode_png(&img, true));
+        cut_from.insert(sheet, img);
         if sheet == EDGE_SHEET {
             // the platform-edge option: the row the region leaves out,
             // drawn (BUGS.md, "A white line on the right end")
@@ -103,7 +119,12 @@ pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
             let all: Vec<[u8; 3]> = full.rgb.iter().map(|&c| on_screen(c, &pal)).collect();
             let img = image(s.width, s.height, &all, |i| if m.rgb[i] == [0, 0, 0] { 255 } else { 0 });
             files.insert(format!("sheets/{sheet}-full.png"), encode_png(&img, true));
+            cut_from.insert(sheet, img);
         }
+    }
+    for f in Frames::list().frames {
+        let sheet = cut_from.get(&f.sheet).ok_or_else(|| Error::Other(format!("{}: sheet {} not in the pack", f.path(), f.sheet)))?;
+        files.insert(f.path(), encode_png(&crop(sheet, f.rect), true));
     }
     for id in PICTURES {
         let p = pict::render(res.get(b"PICT", id)?)?;
