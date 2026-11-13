@@ -44,10 +44,15 @@ DRAWING = ("CopyMask", "CopyBits", "SetPort", "EraseRect", "PaintRect", "FrameRe
            "LineTo", "PenSize", "PenMode", "PenNormal", "ForeColor", "RGBForeColor")
 
 
-def _sites(name):
+def _sites(name, dis=None):
+    """Call sites of a trap, from the disassembly in `dis` (default
+    Quagmire's re/work/dis; Sammy's: re/work/sammy/dis)."""
     out = []
-    for seg in range(1, 6):
-        for line in open(os.path.join(DIS, f"seg{seg}.s")):
+    dis = dis or DIS
+    seg = 0
+    while os.path.exists(os.path.join(dis, f"seg{seg + 1}.s")):
+        seg += 1
+        for line in open(os.path.join(dis, f"seg{seg}.s")):
             m = re.match(r"\s*([0-9a-f]+) _" + name + r"\b", line)
             if m:
                 out.append((seg, int(m.group(1), 16)))
@@ -224,7 +229,12 @@ def _stub(m, seg, off, handler):
         m.stub_trap(seg, off, handler)
 
 
-def install(m, inp):
+def install(m, inp, dis=None):
+    """Stub every trap call site of the application in m (its disassembly
+    in `dis`, default Quagmire's)."""
+    def sites(name):
+        return _sites(name, dis)
+
     rd = lambda a: _rect(m, a)
 
     def set_rect(r, left, top, right, bottom):
@@ -311,13 +321,13 @@ def install(m, inp):
         args, result, fn = table[name]
         table[name] = (args, result, lambda *a, n=name, f=fn: (DRAW(m, n, a) if DRAW else None, f(*a))[1])
     for name, (args, result, fn) in table.items():
-        for seg, off in _sites(name):
+        for seg, off in sites(name):
             _stub(m, seg, off, lambda mm, a=args, r=result, f=fn: pascal(mm, a, r, f))
-    for seg, off in _sites("Pack4"):
+    for seg, off in sites("Pack4"):
         _stub(m, seg, off, lambda mm: _sane(mm, inp))
     # OS traps with register arguments
     for name in ("FlushEvents", "HUnlock", "HLock"):
-        for seg, off in _sites(name):
+        for seg, off in sites(name):
             _stub(m, seg, off, lambda mm: None)
     def pack7(mm):
         """Pack7 selector 0 NumToString (D0 number, A0 string) / 1 StringToNum."""
@@ -334,9 +344,9 @@ def install(m, inp):
             t = bytes(mm.uc.mem_read(a0, 256))
             mm.uc.reg_write(UC_M68K_REG_D0, int(t[1:1 + t[0]] or b"0") & 0xFFFFFFFF)
         mm.uc.reg_write(UC_M68K_REG_A7, sp + 2)
-    for seg, off in _sites("Pack7"):
+    for seg, off in sites("Pack7"):
         _stub(m, seg, off, pack7)
-    for seg, off in _sites("ReleaseResource"):
+    for seg, off in sites("ReleaseResource"):
         _stub(m, seg, off, lambda mm: pascal(mm, "I", 0, lambda h: None))
 
 

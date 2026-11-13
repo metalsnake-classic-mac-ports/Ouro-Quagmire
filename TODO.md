@@ -51,14 +51,16 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       found); a projectile hitting the robot itself
 
 ## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)
-- [ ] `re/tools/prepare_work.sh`: unpack Sammy's archive into `re/work/sammy/` as it
-      does Quagmire's (now done by hand)
 - [ ] Play it further in the emulator (`re/work/sammy/emu/`, made by hand: a script
-      like make_emu_disk.sh): flying, the wires, locks, a few levels, the ending
+      like make_emu_disk.sh, and copy the system disk): flying, the wires, locks, a
+      few levels, the ending
 - [ ] Read its globals (the routine map's global pairs as the start), its main loop
       and robot states, the new builders (CODE 5 0x3122, 0x2a58, 0x60ba, ...)
-- [ ] The shared core, steps 1-5 of NOTES-Sammy.md "Plan for the shared core"
-      (first: Sammy in Unicorn, the 19 "same logic" routines proved against it)
+- [ ] The shared core, steps 3-5 of NOTES-Sammy.md "Plan for the shared core" (1 and 2
+      done: 17 routines the same, the sprite queue's size a parameter); next: the
+      shared crate with those routines, Quagmire's tests unchanged
+- [ ] lockstep coverage: barrier reaches 316 of 512 instructions (sub-states the fill
+      does not hit); seed it with values from a recorded run
 
 ## Later (postponed 2026-11-13: too little gain for the effort for now)
 - [ ] **Input recordings for the differential tests.** An option in the Debug submenu

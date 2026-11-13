@@ -1,6 +1,8 @@
 #!/bin/sh
 # Build the work folder re/work from the original archive.
-# Usage: re/tools/prepare_work.sh /path/to/Quagmire.sit
+# Usage: re/tools/prepare_work.sh /path/to/Quagmire.sit [/path/to/SammyTheCyclebot.img_.sit]
+#   (with the second archive also Sammy the Cyclebot's work folder,
+#   re/work/sammy/: see the end of this script)
 #
 # Writes (all gitignored):
 #   re/work/orig/      a copy of the archive and what unar extracts
@@ -40,3 +42,35 @@ done
 $PY "$T/re/macsbug_syms.py" "$W/app" > "$W/dis/syms.txt"
 $PY "$T/re/ghidra/patch_traps.py" "$W/app" >/dev/null
 PATH="$W/.venv/bin:$PATH" sh "$T/re/ghidra/decompile_all.sh" "$W/app"
+
+# --- Sammy the Cyclebot (NOTES-Sammy.md) -----------------------------------
+# re/work/sammy/  sit/ the archive, unpacked/ its HFS image, files/ the
+#                 application (MacBinary) and the texts, app/ (unpack_app),
+#                 png/ every picture (tPIC = PICT), dis/ the disassembly,
+#                 map.md / map.json the routine map against Quagmire
+# Needs hfsutils (brew); the image is read from a copy.
+[ -n "$2" ] || exit 0
+SAMMY="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+S="$W/sammy"
+rm -rf "$S/sit" "$S/unpacked" && mkdir -p "$S/sit" "$S/unpacked" "$S/files" "$S/png" "$S/dis"
+cp "$SAMMY" "$S/sit/"
+unar -q -o "$S/unpacked" "$S/sit/$(basename "$SAMMY")"
+IMG="$(ls "$S"/unpacked/*.img | head -1)"
+cp "$IMG" "$S/copy.img"
+hmount "$S/copy.img" >/dev/null
+hcopy -m ":Sammy The Cyclebot" "$S/files/Sammy.bin"
+hcopy -t ":Sammy Read Me" "$S/files/readme.txt"
+hcopy -t ":Sammy Codes" "$S/files/codes.txt"
+hcopy -m ":Cyclebot Sammy 1.1 Prefs" "$S/files/prefs.bin"
+humount >/dev/null
+rm -f "$S/copy.img"
+$PY "$T/re/unpack_app.py" "$S/files/Sammy.bin" "$S/app"
+for f in "$S"/app/rsrc/tPIC_*.bin "$S"/app/rsrc/PICT_*.bin; do
+    [ -e "$f" ] && $PY "$T/re/pict.py" "$f" "$S/png/$(basename "$f" .bin).png" >/dev/null
+done
+for f in "$S"/app/code/seg*.bin; do
+    n=$(basename "$f" .bin | sed 's/seg0*//')
+    $PY "$T/re/disasm.py" "$S/app" "$n" 0 "$(printf %x "$(wc -c < "$f")")" > "$S/dis/seg$n.s"
+done
+(cd "$ROOT" && $PY re/tools/routine_names.py > "$W/routine_names.tsv")
+$PY "$T/re/routine_map.py" "$W/app" "$S/app" --names "$W/routine_names.tsv" --out "$S/map.md" --json "$S/map.json"

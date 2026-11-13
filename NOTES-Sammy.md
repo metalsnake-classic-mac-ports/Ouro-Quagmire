@@ -133,6 +133,52 @@ Similarity is of the instruction sequences, not of behaviour: "same"
 pairs still need their differential tests against both originals before
 the port shares them.
 
+## The "same logic" routines checked (2026-11-14)
+
+Step 1 and 2 of the plan below. `re/tools/prepare_work.sh` with Sammy's
+archive as a second argument builds `re/work/sammy/` (application,
+pictures, disassembly, the routine map). `re/tools/sammy_shared.py` runs
+each pair in lockstep in both originals (`ouro-tools/re/lockstep.py`):
+instruction by instruction, every byte read for the first time random in
+Quagmire's run and the same value at Sammy's address of the same access,
+so other table addresses and record sizes are covered by the pairing;
+compared: the instructions taken and every value written. Toolbox traps by
+`re/tools/toolbox.py` (a copy per machine), its reads and writes in the
+same fill and comparison. Callees the map calls changed are skipped in
+both (returned from at once; they get their own checks), so the runs go on
+past them. 2000 runs per routine:
+
+| routine | Quagmire → Sammy | result | instructions reached |
+|---|---|---|---|
+| rand | 1:0x530e → 1:0x5f56 | same | 24/24 |
+| round_real | 1:0x1a8 → 1:0x1a8 | same | all |
+| bomb (fuse helper) | 1:0x4b9c → 1:0x54ee | same | 38/38 |
+| ladder grow | 1:0x54ec → 1:0x6134 | same | 20/21 |
+| stamp_enemy | 1:0x6efe → 7:0x36fe | same | 42/42 |
+| ladder_up | 2:0x3b4c → 2:0x6926 | same | 158/169 |
+| death_check | 2:0x4cc4 → 6:0x4192 | same | 28/28 |
+| anim | 2:0x7a10 → 6:0x727c | same | 29/29 |
+| robot_sprite (the mirror) | 3:0xb88 → 3:0x104c | same | 16/16 |
+| spikes | 3:0x1530 → 3:0x2452 | same (feet_for_landing, enemy_anim skipped) | 324/324 |
+| launcher | 3:0x1f42 → 3:0x2e80 | same; its callee rocket differs (record size coded as `asl` / `muls`) | 138/141 |
+| barrier | 3:0x245e → 3:0x339c | same (feet_for_landing skipped) | 316/512 |
+| crawler | 3:0x3484 → 3:0x4420 | same (feet_for_landing skipped) - with its frame bug | 318/337 |
+| enemy builder helpers | 5:0x4944 → 5:0x285e, 5:0x4bb8 → 5:0x2d10 | same | all |
+| aim_group, aim | 5:0x5e0c → 5:0x62c8, 5:0x5e7a → 5:0x6336 | same | all |
+| enqueue, clear_queue | 3:0x8b0 → 3:0x9a4, 3:0x948 → 3:0xa3c | **differ: the sprite queue has 18 slots in Sammy, 15 in Quagmire** (first free of 1..17, else 18) | all |
+
+So 17 routines behave the same; the sprite queue differs by its size, a
+parameter. Runs not counted as differences: a random index past a table
+in one layout but not the other ("layout"), both sides faulting on a
+random pointer, a long word saved whose upper bytes are a layout's address
+rest (crawler, 1 run in 2000: only its low byte is used). The checker's
+evidence: three planted bugs in Sammy's code (aim_group's group 3 → 4,
+rand's 0x8000 → 0x8001, the crawler's +4 → +6) were caught.
+
+The callees found changed on the way, for step 4: feet_for_landing
+(2:0x3516 → 2:0x5b7c), enemy_anim (1:0x6ea8 → 7:0x36a8), rocket (3:0x1b7a
+→ 3:0x2ab6).
+
 ## Plan for the shared core (proposed 2026-11-13)
 
 The routine map says what looks the same; only a differential test says
