@@ -1,6 +1,6 @@
 //! Text in the original's Mac fonts: Chicago (the password), New York
-//! (the score), and for the story sequences' captions Helvetica, Times and
-//! Geneva. When the system has a font of that name it is used (macOS
+//! (the score), for the story sequences' captions Helvetica, Times and
+//! Geneva, and Courier on a credits sign. When the system has a font of that name it is used (macOS
 //! has an outline New York; Chicago only if the user installed one);
 //! otherwise a font that looks alike and comes with the system. QuickDraw's
 //! point size is the em in pixels of the 512 × 364 picture; text is drawn
@@ -17,6 +17,7 @@ pub enum Face {
     Helvetica,
     Times,
     Geneva,
+    Courier,
 }
 
 impl Face {
@@ -28,6 +29,7 @@ impl Face {
             "New York" => Face::NewYork,
             "Helvetica" => Face::Helvetica,
             "Times" => Face::Times,
+            "Courier" => Face::Courier,
             _ => Face::Geneva,
         }
     }
@@ -52,6 +54,7 @@ pub struct Fonts {
     helvetica: Option<FontVec>,
     times: Option<FontVec>,
     geneva: Option<FontVec>,
+    courier: Option<FontVec>,
 }
 
 /// The first of `families` the system has (else its default of that kind).
@@ -87,7 +90,8 @@ impl Fonts {
         let helvetica = find(&["Helvetica", "Arial", "Liberation Sans", "DejaVu Sans"], fontdb::Weight::NORMAL, fontdb::Family::SansSerif);
         let times = find(&["Times", "Times New Roman", "Liberation Serif", "DejaVu Serif"], fontdb::Weight::NORMAL, fontdb::Family::Serif);
         let geneva = find(&["Geneva", "Verdana", "DejaVu Sans"], fontdb::Weight::NORMAL, fontdb::Family::SansSerif);
-        for (what, f) in [("Chicago", &chicago), ("New York", &new_york), ("Helvetica", &helvetica), ("Times", &times), ("Geneva", &geneva)] {
+        let courier = find(&["Courier", "Courier New", "Liberation Mono", "DejaVu Sans Mono"], fontdb::Weight::NORMAL, fontdb::Family::Monospace);
+        for (what, f) in [("Chicago", &chicago), ("New York", &new_york), ("Helvetica", &helvetica), ("Times", &times), ("Geneva", &geneva), ("Courier", &courier)] {
             match f {
                 Some((_, name)) if name.trim_start_matches('.') != what => eprintln!("font {what} not installed: {name} instead"),
                 None => eprintln!("font {what} not found: its texts are not shown"),
@@ -95,7 +99,7 @@ impl Fonts {
             }
         }
         let f = |x: Option<(FontVec, String)>| x.map(|f| f.0);
-        Fonts { chicago: f(chicago), new_york: f(new_york), helvetica: f(helvetica), times: f(times), geneva: f(geneva) }
+        Fonts { chicago: f(chicago), new_york: f(new_york), helvetica: f(helvetica), times: f(times), geneva: f(geneva), courier: f(courier) }
     }
 
     fn font(&self, face: Face) -> Option<&FontVec> {
@@ -105,6 +109,7 @@ impl Fonts {
             Face::Helvetica => self.helvetica.as_ref(),
             Face::Times => self.times.as_ref(),
             Face::Geneva => self.geneva.as_ref(),
+            Face::Courier => self.courier.as_ref(),
         }
     }
 

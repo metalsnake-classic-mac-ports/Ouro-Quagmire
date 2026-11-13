@@ -46,7 +46,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
 - [ ] Story sequences: watch one after a level in the window (after level 10) and
       compare a movie's look with the emulator (fonts, colours, timing)
-- [ ] Frontend: the title's moving credits sign (PICT 130 on its cart, seg3:0x228?)
 - [ ] Gamepad: try it with a real pad (aim speed, dead zone, the menus); maybe later
       shared by all ports in a common Ouro framework
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -

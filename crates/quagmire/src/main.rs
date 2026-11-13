@@ -10,6 +10,7 @@
 //! `--frames F` the screen after F frames without input. Esc quits.
 
 mod audio;
+mod credits;
 mod fade;
 mod keys;
 mod menu;
@@ -101,11 +102,16 @@ fn main() -> Result<()> {
     let mut screenshot = None;
     let mut frames: Option<u32> = None;
     let mut menu_page: Option<String> = None;
+    let mut credits_at: f32 = 2.5;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--level" => {
                 number = Some(args.get(i + 1).and_then(|s| s.parse().ok()).ok_or_else(|| anyhow!("--level N"))?);
+                i += 1;
+            }
+            "--credits" => {
+                credits_at = args.get(i + 1).and_then(|a| a.parse().ok()).ok_or_else(|| anyhow!("--credits SECONDS"))?;
                 i += 1;
             }
             "--menu" => {
@@ -179,7 +185,17 @@ fn main() -> Result<()> {
             Some(menu::Entry::Movie(name)) => movie::still(name, &movies, &assets),
             None => None,
         };
-        let lines = m.draw(&mut c, &assets, &fonts, None, true, &records::Records::default(), preview.as_ref());
+        // main: the credits sign as it is after `--credits SECONDS` (2.5)
+        let mut credits = credits::Credits::new();
+        let t = Instant::now();
+        let end = t + Duration::from_secs_f32(credits_at);
+        let mut at = t;
+        while at < end {
+            credits.update(at);
+            at += Duration::from_millis(100);
+        }
+        credits.update(end);
+        let lines = m.draw(&mut c, &assets, &fonts, None, true, &records::Records::default(), preview.as_ref(), |c| credits.draw(c, end, &assets, &fonts));
         return write_bmp(out, &with_text(&c, &fonts, &lines));
     }
     if let Some(out) = screenshot {
@@ -226,6 +242,7 @@ fn main() -> Result<()> {
     // straight into a level with --level, else the menu over the title
     let all_scripts = game.scripts.clone();
     let mut records = records::Records::load();
+    let mut credits = credits::Credits::new();
     let mut previews: std::collections::BTreeMap<i16, Canvas> = std::collections::BTreeMap::new();
     let mut stills: std::collections::BTreeMap<&str, Option<Canvas>> = std::collections::BTreeMap::new();
     let mut menu = menu::Menu::new(names);
@@ -509,7 +526,11 @@ fn main() -> Result<()> {
                     Some(menu::Entry::Movie(name)) => stills.entry(name).or_insert_with(|| movie::still(name, &movies, &assets)).as_ref(),
                     None => None,
                 };
-                let l = menu.draw(&mut c, &assets, &fonts, behind, audio.on, &records, preview);
+                let now = Instant::now();
+                let l = menu.draw(&mut c, &assets, &fonts, behind, audio.on, &records, preview, |c| {
+                    credits.update(now);
+                    credits.draw(c, now, &assets, &fonts);
+                });
                 menu_canvas = c;
                 l
             };

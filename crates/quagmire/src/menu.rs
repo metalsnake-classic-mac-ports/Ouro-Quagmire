@@ -115,13 +115,22 @@ pub struct Menu {
     pub fixed_edge: bool,
 }
 
-/// The main box: centred, under the title's sign; moved up when it would
-/// not fit above the picture's bottom.
-fn main_rect(rows: usize) -> Rect {
+/// The main box and its row height. Over the title: under the rail
+/// (y 236 on), where the credits sign does not pass, in rows of 14; over
+/// the game: centred low, in rows of 18, moved up when it would not fit.
+fn main_layout(rows: usize, title: bool) -> (Rect, i16) {
+    if title {
+        let h = rows as i16 * TITLE_ROW + 16;
+        let top = (RAIL + (HEIGHT as i16 - RAIL - h) / 2).max(RAIL).min(HEIGHT as i16 - h);
+        return (Rect::set(150, top, 362, top + h), TITLE_ROW);
+    }
     let h = rows as i16 * ROW + 16;
     let top = 200.min(HEIGHT as i16 - 8 - h);
-    Rect::set(150, top, 362, top + h)
+    (Rect::set(150, top, 362, top + h), ROW)
 }
+/// The title's rail ends here (the credits sign runs on it, y 180..232).
+const RAIL: i16 = 236;
+const TITLE_ROW: i16 = 14;
 const ROW: i16 = 18;
 /// The level list: 14 rows.
 const LIST: Rect = Rect::set(8, 20, 504, 20 + LIST_ROWS as i16 * 16 + 32);
@@ -288,7 +297,7 @@ impl Menu {
         match self.page.clone() {
             Page::Main => {
                 let items = self.items();
-                if let Some(k) = row_at(main_rect(items.len()), x, y, items.len()) {
+                if let Some(k) = row_at(main_layout(items.len(), !self.game).0, x, y, items.len()) {
                     self.selected = k;
                     if click {
                         return self.choose(items[k]);
@@ -384,9 +393,20 @@ impl Menu {
     /// Draw the menu into `c` (the picture behind it is drawn first:
     /// the title, a help page, or the game when `game_picture` is given) and
     /// return its texts. `preview`: the chosen level's start picture or the
-    /// chosen movie's still (level selection).
+    /// chosen movie's still (level selection). `on_title` draws onto the
+    /// title under the main page's box (the credits sign).
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&self, c: &mut Canvas, assets: &Assets, fonts: &Fonts, game_picture: Option<&Canvas>, sound: bool, records: &Records, preview: Option<&Canvas>) -> Vec<Line> {
+    pub fn draw(
+        &self,
+        c: &mut Canvas,
+        assets: &Assets,
+        fonts: &Fonts,
+        game_picture: Option<&Canvas>,
+        sound: bool,
+        records: &Records,
+        preview: Option<&Canvas>,
+        on_title: impl FnOnce(&mut Canvas),
+    ) -> Vec<Line> {
         let mut lines = Vec::new();
         if let Page::Help(k) = self.page {
             if let Some(p) = assets.pictures.get(&HELP[k]) {
@@ -397,24 +417,29 @@ impl Menu {
         }
         match (game_picture, assets.pictures.get(&TITLE)) {
             (Some(g), _) => c.rgb.copy_from_slice(&g.rgb),
-            (None, Some(t)) => c.picture(t),
+            (None, Some(t)) => {
+                c.picture(t);
+                if self.page == Page::Main {
+                    on_title(c);
+                }
+            }
             _ => c.fill(Rect::set(0, 0, WIDTH as i16, HEIGHT as i16), BLACK),
         }
         match self.page {
             Page::Main => {
                 let items = self.items();
-                let r = main_rect(items.len());
+                let (r, row) = main_layout(items.len(), !self.game);
                 panel(c, r);
                 for (k, &item) in items.iter().enumerate() {
-                    let top = r.top + 8 + k as i16 * ROW;
+                    let top = r.top + 8 + k as i16 * row;
                     let chosen = k == self.selected;
                     if chosen {
-                        c.fill(Rect::set(r.left + 4, top, r.right - 4, top + ROW), YELLOW);
+                        c.fill(Rect::set(r.left + 4, top, r.right - 4, top + row), YELLOW);
                     }
                     let text = self.label(item, sound);
                     let w = fonts.width(Face::Chicago, 12.0, &text);
                     let x = (r.left + r.right) as f32 / 2.0 - w / 2.0;
-                    lines.push(Line { x, baseline: (top + 13) as f32, size: 12.0, face: Face::Chicago, color: if chosen { BLACK } else { YELLOW }, text });
+                    lines.push(Line { x, baseline: (top + row / 2 + 4) as f32, size: 12.0, face: Face::Chicago, color: if chosen { BLACK } else { YELLOW }, text });
                 }
             }
             Page::Levels { first } => {

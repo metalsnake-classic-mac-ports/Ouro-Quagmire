@@ -955,6 +955,48 @@ The game has **no level resources**: levels are built by code (see
 `snd ` 417 "LevelClear" has **0 sample frames** (50 bytes, loop end
 0xFFFFFFFE) - a silent sound. To check what the game does when it plays it.
 
+### Title screen credits (seg3:0x0, 0x228)
+
+While no game runs, the main loop (seg5:0x6c40) calls seg3:0x228 once a
+tick (it waits until TickCount moved on). seg2:0x3c8 (title shown)
+clears the counters `-0x57a` (ticks of the sign) and `-0x57c` (the next
+sign). Each call: seg3:0x948 (the sprite queue cleared); when `-0x57a` is
+0 the next sign is made from a table of ten (seg3:0x23e ff., a jump
+table on `-0x57c`) with seg3:0x0(next, size, line 1, line 2, font name,
+from the right, colour):
+
+- the sign's offscreen `-0x574` and its mask `-0x56c` erased, then from
+  PICT 130 (`-0x578`) and its mask PICT 150 (`-0x570`) with CopyBits
+  (seg1:0x4c1c): the board (0, 0, 155, 52) to x 17 (from the right) or
+  0, the robot (17 x 44 from 174 facing left, or 156 facing right) to
+  (0, 8) or (155, 8): 172 x 52 in all (`-0x584`);
+- its rect `-0x58c`: (520, 183, 675, 235) from the right, (-165, 183,
+  -10, 235) from the left, then 3 px up (seg1:0x54ec adds to left, top,
+  right, bottom);
+- the two lines with GetFNum(font), TextSize, ForeColor at (26, 19) and
+  (26, 36) with the robot on the left, else (9, 19), (9, 36);
+- `-0x568` := from the right, `-0x57c` := next, `-0x57a` := 1.
+
+Then `-0x594` := the rect, `-0x57a` + 1; past 20 the rect moves 3 px
+(left from the right, else right); when its left is past 522, or its
+right before -10 with `-0x57a` past 60, `-0x57a` := 0 (the next call
+makes the next sign); past 20 its right := left + 172 and it is queued
+(seg3:0x8b0: the sign, its mask, the old rect) for the sprite pass
+(seg3:0x6b8). A sign from the left is shown for 230 ticks and lasts 249,
+one from the right 254.
+
+The table (next, size, from the right, colour, font, lines; centred by
+spaces): Produced By / CelluSoft (Times 12); Created By Tony Small /
+America Online - TonyS33 (Times 12, right); Sound Tool ©1993 by / Andrew
+Welch/Ambrosia (Geneva 10); Background Textures by / Synesthesia (Geneva
+10, right); Monitor Tool ©1993 by / Andrew Welch/Ambrosia (Geneva 10);
+Title Screen Created by / Trevor Powell in Infini-D (Geneva 9, right); BE
+HONEST! / PAY SHAREWARE! (Times 12); ONLY $10 Registration! / Type
+Command/P to Register! (Geneva 9, right); Quagmire© 1993 Tony Small / All
+Rights Reserved WorldWide (Geneva 9); S T A N F O R D / B E A T  C A L
+(Courier 15, red 205, right); then the first again. Recorded by
+`re/tools/emu_credits.py`.
+
 ### Story sequences (CODE 4)
 
 Six "movies", each a routine of seg4 (called through the jump table):
@@ -1786,8 +1828,24 @@ Rust workspace (see README). What is ported and tested:
   one - in place of Password Continue), Set Controls (below), Help (PICT 180, 151, 181, a key
   or click for the next page), Sound, Quit. Keys and mouse; Command-Q /
   -S / -A as in the original (Abort Game goes to the menu). Left out:
-  Print Registration Form. Not yet: the
-  title's moving credits sign, the level selection's marks and counters.
+  Print Registration Form. Over the title the box sits under the rail
+  (y 236 on, rows of 14 px), so the credits sign passes above it; over
+  the game it stays in rows of 18.
+- **Credits sign** (`credits.rs`; "Title screen credits" above): as the
+  original, a tick every 60th of a second while the title's main page is
+  shown, drawn between ticks for smooth movement. The two shareware
+  signs ("BE HONEST! PAY SHAREWARE!", "ONLY $10 Registration! Type
+  Command/P to Register!") are left out: the port plays as registered
+  and has no Command-P (`Credits::shareware`, on in the test). The texts
+  are drawn into the sign at the picture's resolution (smoothed) in the
+  port's fonts (Times, Geneva, Courier or look-alikes), as the original
+  drew them into the sign's offscreen. Checked against Unicorn (test
+  `credits_as_the_original`, 2600 ticks, every sign from its side: the
+  signs made, their texts and places, the counters and the rect per
+  tick); 4 of 5 planted bugs caught, the fifth (`timer > 60` in the end
+  test) is equivalent: a sign from the right is past -10 only after
+  about 250 ticks, one from the left never. Not compared: the pixels
+  (board, robot, text, the sprite pass).
 - **Level selection and records** (decided by the user 2026-11-12): a
   level is done when the robot leaves it through a teleporter to a
   higher level (`Run::done`; level 50's exit leads to "51"); a run's time
