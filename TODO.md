@@ -54,3 +54,21 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       end exactly; up at a ladder's top with no projectiles (the snap without a ladder
       found); a projectile hitting the robot itself
 - [ ] Scenario dumps from other levels than via New Game (start_level) in diff_frames
+
+## Later (postponed 2026-11-13: too little gain for the effort for now)
+- [ ] **Input recordings for the differential tests.** An option in the Debug submenu
+      records the core's input per frame (`Input`: the original's key codes, mouse,
+      button, `ticks`; with the seed, start level or snapshot and the core switches; a
+      rewind cuts the recording and goes on as a branch) into a small text file. Gain:
+      the frame tests run with random keys or short hand-made scenarios and rarely get
+      far; real play reaches every enemy kind, items, teleporters, deaths, level ends
+      and later levels. A recording replayed through the port and through the
+      original's frame routine in Unicorn is compared frame by frame; branching off at
+      many frames (random input from there) makes hundreds of scenarios from one
+      recording at places a player really reaches. The key settings do not matter:
+      the frontend maps them to the original's keys before the core. Limit: the
+      player adapts to the port, so after the first difference (= the bug found) the
+      rest of the recording is useless until it is fixed. Replaying it in the emulator
+      by sending keys does not work (not in step with the game's frames, clock-seeded
+      random); recordings made in the original need a hook in ouro-macemu
+      (ouro-tools/TODO.md). Same file format for both.
