@@ -1882,10 +1882,10 @@ Rust workspace (see README). What is ported and tested:
   The level selection lists the movies at their places (the intro before
   level 1, one after every tenth level) with a still (the wait with the
   most actors on screen) and plays them on Return; a locked one shows
-  "Locked" and which levels unlock it. Review Movies plays every unlocked
-  movie in order, without asking, the ending included (the original asks
-  for a password and plays the intro and the movies up to its level,
-  never the ending; see "Story sequences"). The engine's events are carried out
+  "Locked" and which levels unlock it. This replaces the original's
+  Review Movies (it asks for a password and plays the intro and the
+  movies up to its level, never the ending; see "Story sequences"); the
+  main menu has no such entry (decided 2026-11-13). The engine's events are carried out
   on three pictures (offscreen, buffer, window) as QuickDraw would; the
   captions are texts over the window in their fonts (Helvetica, Times,
   New York, Geneva; look-alikes where missing) and colours, gone when
@@ -1894,11 +1894,10 @@ Rust workspace (see README). What is ported and tested:
   game's speed). Skipping: the original takes the mouse button; the port
   also any key and any pad button. A skip goes to the movie's last fade
   out (seg4:0x5c80): after a skip the original draws nothing more. Checked
-  in the running window: Review Movies (the intro's scene, actors and
-  captions), New Game with the intro skipped by a key (level 1 follows).
+  in the running window: the intro from the (since removed) Review Movies
+  entry (its scene, actors and captions), New Game with the intro skipped by a key (level 1 follows).
   Not seen in the window: a movie after a level (the test aid cannot play
   to level 10); the trigger is the core's `Game::movie`.
-- **Main menu**: Review Movies after Levels.
 - **Platform edges** (option, BUGS.md "A white line on the right end
   of red platforms"; decided 2026-11-10): the extract tool writes sheet
   133 twice, as the original draws it (its region leaves out row 9,

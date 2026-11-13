@@ -4,7 +4,8 @@
 //! Game, Abort Game, Password Continue, Review Movies, Print Registration
 //! Form, Quit; Game: Pause, Sound, Set Controls, Help) by the Ouro ports'
 //! rules: Resume / Continue first, a level selection instead of Password
-//! Continue, no registration form, and the keys set in a list of the
+//! Continue (with the story sequences in place of Review Movies), no
+//! registration form, and the keys set in a list of the
 //! actions (any key, and a gamepad's buttons) instead of the original's
 //! keys dialog.
 
@@ -35,8 +36,6 @@ pub enum Action {
     Level(i16),
     /// A movie chosen in the level selection (played if unlocked)
     Movie(&'static str),
-    /// Review Movies: the story sequences
-    Review,
     Sound,
     /// The platform-edge option toggled
     Edge,
@@ -52,7 +51,6 @@ enum Item {
     Timeline,
     NewGame,
     Levels,
-    Review,
     Controls,
     Help,
     Sound,
@@ -176,7 +174,7 @@ impl Menu {
         } else if self.saved {
             v.push(Item::Continue);
         }
-        v.extend([Item::NewGame, Item::Levels, Item::Review, Item::Controls, Item::Help, Item::Sound, Item::Edge, Item::Quit]);
+        v.extend([Item::NewGame, Item::Levels, Item::Controls, Item::Help, Item::Sound, Item::Edge, Item::Quit]);
         v
     }
 
@@ -187,7 +185,6 @@ impl Menu {
             Item::Timeline => "Timeline".into(),
             Item::NewGame => "New Game".into(),
             Item::Levels => "Levels".into(),
-            Item::Review => "Review Movies".into(),
             Item::Controls => "Set Controls".into(),
             Item::Help => "Help".into(),
             Item::Sound => format!("Sound: {}", if sound { "On" } else { "Off" }),
@@ -355,7 +352,6 @@ impl Menu {
                 None
             }
             Item::Sound => Some(Action::Sound),
-            Item::Review => Some(Action::Review),
             Item::Edge => Some(Action::Edge),
             Item::Quit => Some(Action::Quit),
         }

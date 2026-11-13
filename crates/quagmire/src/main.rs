@@ -413,10 +413,6 @@ fn main() -> Result<()> {
                     fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
                 }
             }
-            Some(menu::Action::Review) => {
-                player = movie::Player::new(&movie::review(|n| records.done(n)), &movies, &last_view, &last_lines, Instant::now());
-                after_movie = AfterMovie::Menu;
-            }
             Some(menu::Action::Movie(name)) => {
                 // from the level selection, if unlocked; back to it after
                 if movie::unlocked(name, |n| records.done(n)) {
@@ -648,7 +644,7 @@ enum AfterMovie {
     NewGame,
     /// After a level: the teleport's fade into the next
     Teleport,
-    /// Review Movies, the ending: the menu
+    /// A movie from the level selection, the ending: the menu
     Menu,
 }
 

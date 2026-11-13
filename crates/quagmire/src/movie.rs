@@ -6,7 +6,9 @@
 //!
 //! The original skips a movie when the mouse button is down (it then
 //! draws nothing more and fades out); the port also takes a key or a
-//! gamepad button. Review Movies plays several in a row.
+//! gamepad button. The original's Review Movies (seg1:0x731a, 0x748c:
+//! asks for a password, plays the intro and the movies up to its level,
+//! never the ending) is replaced by the movies in the level selection.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -73,18 +75,10 @@ pub fn needs(name: &str) -> Option<(i16, i16)> {
 }
 
 /// Whether `name` may be played, by the levels `done`. A movie after a
-/// level plays only when unlocked, as Review Movies and the level
-/// selection offer only those.
+/// level plays only when unlocked, and the level selection plays only
+/// those.
 pub fn unlocked(name: &str, done: impl Fn(i16) -> bool) -> bool {
     needs(name).is_none_or(|(a, b)| (a..=b).all(done))
-}
-
-/// Review Movies. The original (seg1:0x731a, 0x748c) asks for a password
-/// and plays the intro and the movies up to its level (l10 from level
-/// 10's password on, ... l40 from 40's), never the ending. The port has no
-/// passwords: every movie unlocked (`unlocked`), the ending included.
-pub fn review(done: impl Fn(i16) -> bool) -> Vec<&'static str> {
-    ALL.iter().map(|m| m.0).filter(|m| unlocked(m, &done)).collect()
 }
 
 /// A still of a movie for the level selection: the window at the wait
@@ -352,13 +346,13 @@ mod tests {
 
     #[test]
     fn unlocking() {
-        let upto = |n: i16| move |k: i16| k <= n;
-        assert_eq!(review(upto(0)), ["intro"]);
-        assert_eq!(review(upto(9)), ["intro"]);
-        assert_eq!(review(upto(25)), ["intro", "l10", "l20"]);
-        assert_eq!(review(upto(50)), ["intro", "l10", "l20", "l30", "l40", "end"]);
+        let open = |done: &dyn Fn(i16) -> bool| ALL.iter().map(|m| m.0).filter(|m| unlocked(m, done)).collect::<Vec<_>>();
+        assert_eq!(open(&|_| false), ["intro"]);
+        assert_eq!(open(&|k| k <= 9), ["intro"]);
+        assert_eq!(open(&|k| k <= 25), ["intro", "l10", "l20"]);
+        assert_eq!(open(&|k| k <= 50), ["intro", "l10", "l20", "l30", "l40", "end"]);
         // levels 11-20 without 1-10: only l20
-        assert_eq!(review(|k| (11..=20).contains(&k)), ["intro", "l20"]);
+        assert_eq!(open(&|k| (11..=20).contains(&k)), ["intro", "l20"]);
         assert_eq!(needs("end"), Some((41, 50)));
         assert_eq!(title("l30"), "Movie: After Level 30");
     }
