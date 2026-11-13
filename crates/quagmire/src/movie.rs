@@ -53,15 +53,61 @@ pub fn after_level(level: i16) -> &'static str {
     }
 }
 
+/// The movies in the game's order, each after the level it follows (the
+/// intro before level 1: 0).
+pub const ALL: [(&str, i16); 6] = [("intro", 0), ("l10", 10), ("l20", 20), ("l30", 30), ("l40", 40), ("end", 50)];
+
+/// A movie's title in the level selection.
+pub fn title(name: &str) -> String {
+    match name {
+        "intro" => "Movie: The Beginning".into(),
+        "end" => "Movie: The End".into(),
+        _ => format!("Movie: After Level {}", &name[1..]),
+    }
+}
+
+/// The levels to have done for a movie (decided 2026-11-13): the ten it
+/// follows (l10: 1-10, ..., the ending: 41-50); the intro needs none.
+pub fn needs(name: &str) -> Option<(i16, i16)> {
+    ALL.iter().find(|m| m.0 == name).filter(|m| m.1 > 0).map(|m| (m.1 - 9, m.1))
+}
+
+/// Whether `name` may be played, by the levels `done`. A movie after a
+/// level plays only when unlocked, as Review Movies and the level
+/// selection offer only those.
+pub fn unlocked(name: &str, done: impl Fn(i16) -> bool) -> bool {
+    needs(name).is_none_or(|(a, b)| (a..=b).all(done))
+}
+
 /// Review Movies. The original (seg1:0x731a, 0x748c) asks for a password
 /// and plays the intro and the movies up to its level (l10 from level
 /// 10's password on, ... l40 from 40's), never the ending. The port has no
-/// passwords: the intro and the movies `seen` after a level, the ending
-/// too once seen.
-pub fn review(seen: &std::collections::BTreeSet<String>) -> Vec<&'static str> {
-    let mut v = vec!["intro"];
-    v.extend(["l10", "l20", "l30", "l40", "end"].into_iter().filter(|m| seen.contains(*m)));
-    v
+/// passwords: every movie unlocked (`unlocked`), the ending included.
+pub fn review(done: impl Fn(i16) -> bool) -> Vec<&'static str> {
+    ALL.iter().map(|m| m.0).filter(|m| unlocked(m, &done)).collect()
+}
+
+/// A still of a movie for the level selection: the window at the wait
+/// (of a third of a second or more) with the most colour (actors, not
+/// the white strip or the black around it), before the
+/// movie's last fade out.
+pub fn still(name: &str, movies: &BTreeMap<String, Script>, assets: &Assets) -> Option<Canvas> {
+    let blank = Canvas::new(WIDTH, HEIGHT);
+    let mut p = Player::new(&[name], movies, &blank, &[], Instant::now())?;
+    let end = p.events.iter().rposition(|e| matches!(e, Event::FadeOut(_))).unwrap_or(p.events.len());
+    let mut best: Option<(usize, Canvas)> = None;
+    for k in 0..end {
+        match p.events[k].clone() {
+            Event::Wait(t) if t >= 20 => {
+                let lit = p.w.rgb.iter().filter(|c| **c != [0, 0, 0] && **c != [255, 255, 255]).count();
+                if best.as_ref().is_none_or(|b| lit > b.0) {
+                    best = Some((lit, p.w.clone()));
+                }
+            }
+            e => p.draw(e, assets).ok()?,
+        }
+    }
+    best.map(|b| b.1)
 }
 
 enum Fading {
@@ -176,6 +222,14 @@ impl Player {
                 Event::FadeOut(steps) => self.fading = Some(Fading::Out { steps, start: self.due.max(now - Duration::from_millis(250)) }),
                 Event::FadeIn(steps) => self.fading = Some(Fading::In { steps, start: self.due.max(now - Duration::from_millis(250)) }),
                 Event::Sound { id, priority } => audio.play(id, priority),
+                e => self.draw(e, assets)?,
+            }
+        }
+    }
+
+    /// Carry out a drawing event.
+    fn draw(&mut self, e: Event, assets: &Assets) -> Result<()> {
+        match e {
                 Event::Fill { port, rect, pattern } => {
                     let c = if pattern == -0x46 { [0, 0, 0] } else { [255, 255, 255] };
                     self.port(port)?.fill(clip(rect), c);
@@ -211,9 +265,9 @@ impl Player {
                         self.lines.push(Line { x: h as f32, baseline: v as f32, size: size as f32, face: Face::named(&font), color: quickdraw_color(color), text });
                     }
                 }
-                Event::Text { .. } => {}
-            }
+                Event::Text { .. } | Event::Wait(_) | Event::FadeOut(_) | Event::FadeIn(_) | Event::Sound { .. } => {}
         }
+        Ok(())
     }
 
     /// What to show: the window and its captions at the screen's
@@ -297,10 +351,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn review_offers_what_was_seen() {
-        let seen = ["end", "l20"].into_iter().map(String::from).collect();
-        assert_eq!(review(&seen), ["intro", "l20", "end"]);
-        assert_eq!(review(&Default::default()), ["intro"]);
+    fn unlocking() {
+        let upto = |n: i16| move |k: i16| k <= n;
+        assert_eq!(review(upto(0)), ["intro"]);
+        assert_eq!(review(upto(9)), ["intro"]);
+        assert_eq!(review(upto(25)), ["intro", "l10", "l20"]);
+        assert_eq!(review(upto(50)), ["intro", "l10", "l20", "l30", "l40", "end"]);
+        // levels 11-20 without 1-10: only l20
+        assert_eq!(review(|k| (11..=20).contains(&k)), ["intro", "l20"]);
+        assert_eq!(needs("end"), Some((41, 50)));
+        assert_eq!(title("l30"), "Movie: After Level 30");
+    }
+
+    #[test]
+    fn stills() {
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let movies = load(&files);
+        let assets = Assets::load(&files).unwrap();
+        for (name, _) in ALL {
+            let c = still(name, &movies, &assets).unwrap_or_else(|| panic!("no still for {name}"));
+            assert!(c.rgb.iter().filter(|c| **c != [0, 0, 0] && **c != [255, 255, 255]).count() > 500, "{name}: no actors");
+        }
     }
 
     /// Every movie of the pack plays through with the pack's sheets.

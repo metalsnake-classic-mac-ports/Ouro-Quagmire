@@ -5,11 +5,8 @@
 //! again starts a new run. Per level the first, the best and the latest
 //! done run, each with its deaths. Runs with a cheat (Option keys) are not
 //! recorded. Kept in SDL's pref folder (`Ouro Quagmire/records.json`).
-//!
-//! Also kept: the story sequences seen after a level, which Review
-//! Movies then offers (in place of the original's password).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use quagmire_core::game::Run;
@@ -34,9 +31,6 @@ pub struct Record {
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Records {
     pub levels: BTreeMap<i16, Record>,
-    /// The movies seen after a level (`movie::after_level`)
-    #[serde(default)]
-    pub movies: BTreeSet<String>,
 }
 
 fn path() -> Option<PathBuf> {
@@ -67,11 +61,9 @@ impl Records {
         }
     }
 
-    /// A story sequence played after a level: Review Movies offers it.
-    pub fn saw(&mut self, movie: &str) {
-        if self.movies.insert(movie.to_string()) {
-            self.save();
-        }
+    /// Level `n` was done at least once.
+    pub fn done(&self, n: i16) -> bool {
+        self.levels.contains_key(&n)
     }
 
     /// Record a done run (true if it was one).
@@ -112,12 +104,6 @@ mod tests {
         assert_eq!(clock(1830), "1:01");
     }
 
-    /// Records written before the movies were kept still load.
-    #[test]
-    fn old_records_load() {
-        let r: Records = serde_json::from_str(r#"{"levels":{}}"#).unwrap();
-        assert!(r.movies.is_empty());
-    }
 
     /// Through level 1's exit (as the scenario teleport_l1: the robot put
     /// under teleporter 2, the special key): the core reports the run.

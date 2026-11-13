@@ -33,6 +33,8 @@ pub enum Action {
     Timeline,
     NewGame,
     Level(i16),
+    /// A movie chosen in the level selection (played if unlocked)
+    Movie(&'static str),
     /// Review Movies: the story sequences
     Review,
     Sound,
@@ -58,10 +60,18 @@ enum Item {
     Quit,
 }
 
+/// A row of the level selection: a level (1-based) or a story sequence,
+/// at its place in the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    Level(i16),
+    Movie(&'static str),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
     Main,
-    /// The level selection: the chosen level (0-based) and the first shown
+    /// The level selection: the chosen row is `selected`, the first shown
     Levels { first: usize },
     /// A help page (index into `HELP`)
     Help(usize),
@@ -135,6 +145,29 @@ impl Menu {
         self.selected = 0;
     }
 
+    /// The level selection's rows: the intro, the levels, a movie after
+    /// each tenth.
+    fn entries(&self) -> Vec<Entry> {
+        let mut v = Vec::new();
+        for (name, after) in crate::movie::ALL {
+            if after == 0 {
+                v.push(Entry::Movie(name));
+            }
+        }
+        for n in 1..=self.names.len() as i16 {
+            v.push(Entry::Level(n));
+            v.extend(crate::movie::ALL.iter().filter(|m| m.1 == n).map(|m| Entry::Movie(m.0)));
+        }
+        v
+    }
+
+    fn take(entry: Entry) -> Action {
+        match entry {
+            Entry::Level(n) => Action::Level(n),
+            Entry::Movie(m) => Action::Movie(m),
+        }
+    }
+
     fn items(&self) -> Vec<Item> {
         let mut v = Vec::new();
         if self.game {
@@ -179,7 +212,8 @@ impl Menu {
                 }
             }
             Page::Levels { first } => {
-                let n = self.names.len();
+                let entries = self.entries();
+                let n = entries.len();
                 let mut sel = self.selected;
                 match code {
                     Scancode::Up => sel = (sel + n - 1) % n,
@@ -188,7 +222,7 @@ impl Menu {
                     Scancode::PageDown => sel = (sel + LIST_ROWS).min(n - 1),
                     Scancode::Home => sel = 0,
                     Scancode::End => sel = n - 1,
-                    Scancode::Return | Scancode::KpEnter | Scancode::Space => return Some(Action::Level(sel as i16 + 1)),
+                    Scancode::Return | Scancode::KpEnter | Scancode::Space => return Some(Self::take(entries[sel])),
                     Scancode::Escape => {
                         self.back(Item::Levels);
                         return None;
@@ -267,10 +301,11 @@ impl Menu {
             Page::Levels { first } => {
                 if let Some(k) = row_at(Rect::set(LIST.left, LIST.top + 8, LIST.left + COLUMN, LIST.bottom), x, y, LIST_ROWS) {
                     let sel = first + k;
-                    if sel < self.names.len() {
+                    let entries = self.entries();
+                    if sel < entries.len() {
                         self.selected = sel;
                         if click {
-                            return Some(Action::Level(sel as i16 + 1));
+                            return Some(Self::take(entries[sel]));
                         }
                     }
                 }
@@ -293,7 +328,7 @@ impl Menu {
     /// The mouse wheel in the level list.
     pub fn wheel(&mut self, dy: f32) {
         if let Page::Levels { first } = self.page {
-            let max = self.names.len().saturating_sub(LIST_ROWS);
+            let max = self.entries().len().saturating_sub(LIST_ROWS);
             let first = (first as i32 - dy.round() as i32).clamp(0, max as i32) as usize;
             self.page = Page::Levels { first };
         }
@@ -345,15 +380,15 @@ impl Menu {
         self.selected = self.items().iter().position(|&i| i == to).unwrap_or(0);
     }
 
-    /// Draw the menu into `c` (the picture behind it is drawn first:
-    /// the title, a help page, or the game when `game_picture` is given) and
-    /// return its texts.
-    /// The level chosen in the level selection (1-based).
-    pub fn chosen_level(&self) -> Option<i16> {
-        matches!(self.page, Page::Levels { .. }).then_some(self.selected as i16 + 1)
+    /// The row chosen in the level selection.
+    pub fn chosen(&self) -> Option<Entry> {
+        matches!(self.page, Page::Levels { .. }).then(|| self.entries().get(self.selected).copied()).flatten()
     }
 
-    /// `preview`: the chosen level's start picture (level selection).
+    /// Draw the menu into `c` (the picture behind it is drawn first:
+    /// the title, a help page, or the game when `game_picture` is given) and
+    /// return its texts. `preview`: the chosen level's start picture or the
+    /// chosen movie's still (level selection).
     #[allow(clippy::too_many_arguments)]
     pub fn draw(&self, c: &mut Canvas, assets: &Assets, fonts: &Fonts, game_picture: Option<&Canvas>, sound: bool, records: &Records, preview: Option<&Canvas>) -> Vec<Line> {
         let mut lines = Vec::new();
@@ -388,11 +423,11 @@ impl Menu {
             }
             Page::Levels { first } => {
                 panel(c, LIST);
+                let entries = self.entries();
+                let done = |n: i16| records.done(n);
                 for k in 0..LIST_ROWS {
                     let n = first + k;
-                    if n >= self.names.len() {
-                        break;
-                    }
+                    let Some(&entry) = entries.get(n) else { break };
                     let top = LIST.top + 16 + k as i16 * 16;
                     let chosen = n == self.selected;
                     if chosen {
@@ -400,44 +435,77 @@ impl Menu {
                     }
                     let color = if chosen { BLACK } else { YELLOW };
                     let base = (top + 10) as f32;
-                    let num = (n + 1).to_string();
-                    lines.push(Line { x: (LIST.left + 30) as f32 - fonts.width(Face::Chicago, 10.0, &num), baseline: base, size: 10.0, face: Face::Chicago, color, text: num });
-                    // done: a tick before the name
-                    if records.levels.contains_key(&(n as i16 + 1)) {
-                        tick(c, LIST.left + 36, top + 1, if chosen { BLACK } else { YELLOW });
-                    }
-                    let name = &self.names[n];
+                    let name = match entry {
+                        Entry::Level(level) => {
+                            let num = level.to_string();
+                            lines.push(Line { x: (LIST.left + 30) as f32 - fonts.width(Face::Chicago, 10.0, &num), baseline: base, size: 10.0, face: Face::Chicago, color, text: num });
+                            // done: a tick before the name
+                            if done(level) {
+                                tick(c, LIST.left + 36, top + 1, color);
+                            }
+                            self.names[level as usize - 1].clone()
+                        }
+                        Entry::Movie(m) => {
+                            // a play mark, dim while locked
+                            let open = crate::movie::unlocked(m, done);
+                            play_mark(c, LIST.left + 22, top + 1, if chosen { BLACK } else if open { YELLOW } else { DIM });
+                            crate::movie::title(m)
+                        }
+                    };
+                    let color = match entry {
+                        Entry::Movie(m) if !chosen && !crate::movie::unlocked(m, done) => DIM,
+                        _ => color,
+                    };
                     let room = (COLUMN - 56) as f32;
-                    let w = fonts.width(Face::Chicago, 10.0, name);
+                    let w = fonts.width(Face::Chicago, 10.0, &name);
                     let size = if w > room { 10.0 * room / w } else { 10.0 };
-                    lines.push(Line { x: (LIST.left + 50) as f32, baseline: base, size, face: Face::Chicago, color, text: name.clone() });
+                    lines.push(Line { x: (LIST.left + 50) as f32, baseline: base, size, face: Face::Chicago, color, text: name });
                 }
-                // the chosen level: its start picture and records
+                // the chosen level: its start picture and records; the
+                // chosen movie: a still, or what unlocks it
                 let (px, py) = PREVIEW;
                 c.fill(Rect::set(px - 1, py - 1, px + 257, py + 183), YELLOW);
-                if let Some(p) = preview {
+                c.fill(Rect::set(px, py, px + 256, py + 182), BLACK);
+                let entry = entries.get(self.selected).copied().unwrap_or(Entry::Level(1));
+                let open = match entry {
+                    Entry::Movie(m) => crate::movie::unlocked(m, done),
+                    Entry::Level(_) => true,
+                };
+                if let (Some(p), true) = (preview, open) {
                     for y in 0..182 {
                         for x in 0..256 {
                             c.rgb[(py + y) as usize * WIDTH + (px + x) as usize] = p.rgb[(2 * y as usize) * WIDTH + 2 * x as usize];
                         }
                     }
                 }
-                let n = self.selected as i16 + 1;
                 let row = |k: i16, text: String| Line { x: px as f32, baseline: (py + 196 + 13 * k) as f32, size: 10.0, face: Face::Chicago, color: YELLOW, text };
-                match records.levels.get(&n) {
-                    Some(r) => {
-                        let t = |t: crate::records::Time| format!("{}  ({} {})", clock(t.frames), t.deaths, if t.deaths == 1 { "death" } else { "deaths" });
-                        lines.push(row(0, format!("Best:     {}", t(r.best))));
-                        lines.push(row(1, format!("First:    {}", t(r.first))));
-                        lines.push(row(2, format!("Latest:  {}", t(r.latest))));
-                    }
-                    None => lines.push(row(0, "Not done yet".into())),
+                match entry {
+                    Entry::Level(n) => match records.levels.get(&n) {
+                        Some(r) => {
+                            let t = |t: crate::records::Time| format!("{}  ({} {})", clock(t.frames), t.deaths, if t.deaths == 1 { "death" } else { "deaths" });
+                            lines.push(row(0, format!("Best:     {}", t(r.best))));
+                            lines.push(row(1, format!("First:    {}", t(r.first))));
+                            lines.push(row(2, format!("Latest:  {}", t(r.latest))));
+                        }
+                        None => lines.push(row(0, "Not done yet".into())),
+                    },
+                    Entry::Movie(m) => match crate::movie::needs(m) {
+                        Some((a, b)) if !open => {
+                            let have = (a..=b).filter(|&k| done(k)).count();
+                            let locked = "Locked";
+                            let w = fonts.width(Face::Chicago, 12.0, locked);
+                            lines.push(Line { x: px as f32 + 128.0 - w / 2.0, baseline: (py + 95) as f32, size: 12.0, face: Face::Chicago, color: DIM, text: locked.into() });
+                            lines.push(row(0, format!("Finish levels {a} to {b} to unlock")));
+                            lines.push(row(1, format!("this story sequence ({have} of 10 done).")));
+                        }
+                        _ => lines.push(row(0, "Story sequence: Return plays it".into())),
+                    },
                 }
                 // more above / below: small triangles at the right
                 if first > 0 {
                     triangle(c, LIST.left + COLUMN - 14, LIST.top + 6, false);
                 }
-                if first + LIST_ROWS < self.names.len() {
+                if first + LIST_ROWS < entries.len() {
                     triangle(c, LIST.left + COLUMN - 14, LIST.bottom - 12, true);
                 }
                 lines.push(hint(fonts, "↑ ↓ choose   Return: play   Esc: back"));
@@ -505,6 +573,14 @@ fn triangle(c: &mut Canvas, x: i16, y: i16, down: bool) {
     }
 }
 
+/// A play mark (a triangle pointing right), 7 x 9.
+fn play_mark(c: &mut Canvas, x: i16, y: i16, color: [u8; 3]) {
+    for k in 0..5 {
+        c.fill(Rect::set(x, y + k, x + 2 + k * 3 / 2, y + 1 + k), color);
+        c.fill(Rect::set(x, y + 8 - k, x + 2 + k * 3 / 2, y + 9 - k), color);
+    }
+}
+
 /// A tick mark, 9 x 8.
 fn tick(c: &mut Canvas, x: i16, y: i16, color: [u8; 3]) {
     for k in 0..4 {
@@ -533,6 +609,22 @@ fn hint(fonts: &Fonts, text: &str) -> Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The level selection: the intro first, a movie after every tenth
+    /// level; Return on a row takes it.
+    #[test]
+    fn level_selection_has_the_movies() {
+        let mut m = Menu::new((1..=50).map(|n| format!("L{n}")).collect());
+        let e = m.entries();
+        assert_eq!(e.len(), 56);
+        assert_eq!((e[0], e[1], e[11], e[12], e[55]), (Entry::Movie("intro"), Entry::Level(1), Entry::Movie("l10"), Entry::Level(11), Entry::Movie("end")));
+        m.choose(Item::Levels);
+        assert_eq!(m.key(Scancode::Return), Some(Action::Movie("intro")));
+        m.key(Scancode::Down);
+        assert_eq!(m.key(Scancode::Return), Some(Action::Level(1)));
+        m.key(Scancode::End);
+        assert_eq!(m.chosen(), Some(Entry::Movie("end")));
+    }
 
     /// Set Controls: jump onto the up arrow, then left onto D (right
     /// gets left's key); reserved keys are not taken; Defaults.

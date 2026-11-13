@@ -109,7 +109,7 @@ fn main() -> Result<()> {
                 i += 1;
             }
             "--menu" => {
-                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels|controls"))?);
+                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels|levels-intro|levels-locked|controls"))?);
                 i += 1;
             }
             "--frames" => {
@@ -146,10 +146,18 @@ fn main() -> Result<()> {
     if let (Some(out), Some(page)) = (&screenshot, &menu_page) {
         let fonts = text::Fonts::load();
         let mut m = menu::Menu::new(scripts.iter().map(|s| s.name.clone()).collect());
-        if page == "levels" {
+        // levels: level 15; levels-intro: the intro; levels-locked: the
+        // movie after level 10 (locked: no records here)
+        let downs = match page.as_str() {
+            "levels" => Some(16),
+            "levels-intro" => Some(0),
+            "levels-locked" => Some(11),
+            _ => None,
+        };
+        if let Some(downs) = downs {
             m.key(Scancode::Down);
             m.key(Scancode::Return);
-            for _ in 0..16 {
+            for _ in 0..downs {
                 m.key(Scancode::Down);
             }
         }
@@ -166,7 +174,11 @@ fn main() -> Result<()> {
             m.key(Scancode::Up);
         }
         let mut c = Canvas::new(WIDTH, HEIGHT);
-        let preview = m.chosen_level().map(|n| start_view(&scripts, n, &assets)).transpose()?;
+        let preview = match m.chosen() {
+            Some(menu::Entry::Level(n)) => Some(start_view(&scripts, n, &assets)?),
+            Some(menu::Entry::Movie(name)) => movie::still(name, &movies, &assets),
+            None => None,
+        };
         let lines = m.draw(&mut c, &assets, &fonts, None, true, &records::Records::default(), preview.as_ref());
         return write_bmp(out, &with_text(&c, &fonts, &lines));
     }
@@ -215,6 +227,7 @@ fn main() -> Result<()> {
     let all_scripts = game.scripts.clone();
     let mut records = records::Records::load();
     let mut previews: std::collections::BTreeMap<i16, Canvas> = std::collections::BTreeMap::new();
+    let mut stills: std::collections::BTreeMap<&str, Option<Canvas>> = std::collections::BTreeMap::new();
     let mut menu = menu::Menu::new(names);
     menu.controls = settings;
     menu.fixed_edge = settings.fixed_edge;
@@ -401,8 +414,15 @@ fn main() -> Result<()> {
                 }
             }
             Some(menu::Action::Review) => {
-                player = movie::Player::new(&movie::review(&records.movies), &movies, &last_view, &last_lines, Instant::now());
+                player = movie::Player::new(&movie::review(|n| records.done(n)), &movies, &last_view, &last_lines, Instant::now());
                 after_movie = AfterMovie::Menu;
+            }
+            Some(menu::Action::Movie(name)) => {
+                // from the level selection, if unlocked; back to it after
+                if movie::unlocked(name, |n| records.done(n)) {
+                    player = movie::Player::new(&[name], &movies, &last_view, &last_lines, Instant::now());
+                    after_movie = AfterMovie::Menu;
+                }
             }
             Some(menu::Action::Level(n)) => {
                 timeline.clear();
@@ -483,13 +503,14 @@ fn main() -> Result<()> {
                 let behind = menu.game.then_some(&screen.window);
                 let pic = menu_canvas.clone();
                 let mut c = pic;
-                let preview = match menu.chosen_level() {
-                    Some(n) => {
+                let preview = match menu.chosen() {
+                    Some(menu::Entry::Level(n)) => {
                         if !previews.contains_key(&n) {
                             previews.insert(n, start_view(&all_scripts, n, &assets)?);
                         }
                         previews.get(&n)
                     }
+                    Some(menu::Entry::Movie(name)) => stills.entry(name).or_insert_with(|| movie::still(name, &movies, &assets)).as_ref(),
                     None => None,
                 };
                 let l = menu.draw(&mut c, &assets, &fonts, behind, audio.on, &records, preview);
@@ -525,12 +546,19 @@ fn main() -> Result<()> {
             };
             let before = game.ticks_per_frame;
             game.frame(&input);
-            // a story sequence after the level left (seg2:0x49c8), then the
-            // teleport's fade (or, after level 50, the menu)
-            if let Some(level) = game.movie.take() {
-                let name = movie::after_level(level);
-                records.saw(name);
-                player = movie::Player::new(&[name], &movies, &last_view, &last_lines, Instant::now());
+            // the level's run first: it may unlock the movie
+            if let Some(run) = game.run
+                && !game.cheated
+            {
+                records.add(&run);
+            }
+            // a story sequence after the level left (seg2:0x49c8), when
+            // unlocked (its ten levels done), then the teleport's fade (or,
+            // after level 50, the menu)
+            if let Some(level) = game.movie.take()
+                && movie::unlocked(movie::after_level(level), |n| records.done(n))
+            {
+                player = movie::Player::new(&[movie::after_level(level)], &movies, &last_view, &last_lines, Instant::now());
                 after_movie = if game.finished { AfterMovie::Menu } else { AfterMovie::Teleport };
             }
             // teleported (seg2:0x1222): fade out from the picture shown,
@@ -540,11 +568,6 @@ fn main() -> Result<()> {
             }
             screen.update(&game, &assets)?;
             timeline.tick(&game, &screen);
-            if let Some(run) = game.run
-                && !game.cheated
-            {
-                records.add(&run);
-            }
             speed.after_frame(&mut game, before, now);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);

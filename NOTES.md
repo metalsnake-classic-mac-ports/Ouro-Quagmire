@@ -1874,13 +1874,18 @@ Rust workspace (see README). What is ported and tested:
   after New Game (the intro, then the game fades in from black), after
   levels 10/11, 20, 30, 40 (`Game::movie`; then the teleport's fade into
   the next level) and 50 (the ending, then the menu), not after a cheat
-  (as the original); the main menu's Review Movies plays, without asking, the
-  intro and every movie seen after a level, in order, the ending
-  included once seen (decided 2026-11-13; the original asks for a
-  password and plays the intro and the movies up to its level, never the
-  ending; see "Story sequences"). The movies seen are kept with the level
-  records (`records.json`, `movies`); a cheated game shows none, so
-  unlocks none. The engine's events are carried out
+  (as the original). **Unlocking** (decided 2026-11-13): a movie after a
+  level plays, and can be watched again, only when the ten levels it
+  follows are done (level records: l10 levels 1-10, l20 11-20, l30
+  21-30, l40 31-40, the ending 41-50; the intro always); the run is
+  recorded before the check, so finishing the tenth unlocks and plays it.
+  The level selection lists the movies at their places (the intro before
+  level 1, one after every tenth level) with a still (the wait with the
+  most actors on screen) and plays them on Return; a locked one shows
+  "Locked" and which levels unlock it. Review Movies plays every unlocked
+  movie in order, without asking, the ending included (the original asks
+  for a password and plays the intro and the movies up to its level,
+  never the ending; see "Story sequences"). The engine's events are carried out
   on three pictures (offscreen, buffer, window) as QuickDraw would; the
   captions are texts over the window in their fonts (Helvetica, Times,
   New York, Geneva; look-alikes where missing) and colours, gone when
