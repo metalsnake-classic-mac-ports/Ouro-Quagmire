@@ -1251,30 +1251,57 @@ rest are sprites and the name box).
 
 ### Main program (seg5:0x6c70)
 
-Runtime init (seg1:0x9c, 0x1fd0, 0x164, 0x17a); `OpenMonitorTool`
-(seg1:0x30e6, depth 8); `OpenSoundTool` (seg1:0x266c); flags; init
-routines (seg1:0x4a64, 0x510e); `HideCursor`; seg2:0x1d38 (window:
-`NewCWindow`); `-0x558(a5)` = 0xBAA? (a low-memory address); seg2:0x32be,
-seg2:0x31f8, seg1:0x7ca8, seg2:0x3f0; cursor; seg2:0x3c8; then the main
-loop seg5:0x6b4c; on exit `FlushEvents`, `CloseSoundTool`,
-`CloseMonitorTool`, `ExitToShell`.
+In order:
+
+| Routine | What |
+|---|---|
+| seg1:0x9c, 0x1fd0, 0x164, 0x17a | THINK Pascal runtime init (`LSP ` 2000, Toolbox init, `SetApplLimit`) |
+| seg1:0x30e6 `OpenMonitorTool` | screen depth 8 |
+| seg1:0x266c `OpenSoundTool` | |
+| seg1:0x4a64 | every sound loaded (`LoadSound` seg1:0x2afa for `snd ` 398..428, handles at `-0x1452 + 4 id`) |
+| seg1:0x510e | "Quagmire Prefs" read (keys, section below) |
+| `HideCursor` | |
+| seg2:0x1d38 | the start screens: a window (`NewCWindow`), PICT 183 "Logo" and 185 (the robot with the title), each shown for a while or until the mouse button (`TickCount`, `Button`) |
+| `-0x558` := 0xBAA | a low-memory address |
+| seg2:0x32be | loading: the sprite sheets and masks into their offscreens (seg1:0x4c96 / 0x4d7a make them, 0x4ace links mask and sheet), a progress dot after each step (seg2:0x3298 draws ". ") |
+| seg2:0x31f8 | the game window `-0xd34` (`NewCWindow`, `ShowWindow`) |
+| seg1:0x7ca8 | the menu bar (Apple, File, Game; `AddResMenu` for the desk accessories) |
+| seg2:0x3f0 | the title picture (PICT 128) into the window |
+| cursor, seg2:0x3c8 | title shown: the credits sign's counters cleared |
+| seg5:0x6b4c | the main loop |
+| `FlushEvents`, `CloseSoundTool`, `CloseMonitorTool`, `ExitToShell` | on quit |
 
 ### Main loop (seg5:0x6b4c)
 
 - `-0x110(a5)` = WaitNextEvent available (trap 0x60 address ≠ unimplemented
   0x9F, via `NGetTrapAddress` at seg1:0x237a).
-- Loops until `-0xe88(a5)` (quit) is 1. Each pass: seg5:0x645a (events,
-  `GetKeys`). Then by state `-0x85c(a5)` (0 = not playing?, 1 = playing,
-  other values?) and `-0x596(a5)`:
-  - **game frame**: `TickCount` → `-0x52c`; seg2:0x14f0(true);
-    seg3:0x948; if `-0xd26` = 13 and `-0xd2a` ≠ 0 then `-0xd26` := 15;
-    seg2:0x4cc4; seg2:0x79a4(&-0xd30); if still playing: seg3:0xd38,
-    seg3:0x40ba(&-0xc7c), seg3:0xbbe(&-0xd30), seg3:0xcdc, seg3:0xc28,
-    seg3:0xede, seg3:0x106c, seg3:0x6b8; if the current port is
-    `-0xd34` then seg5:0x5e7a (draw to the window?); then wait until
-    `TickCount - start >= -0x5b4(a5)` (**ticks per frame**, 2 = 30 fps,
-    see "Speed and hidden keys").
-  - other state: seg3:0x228 and wait one tick.
+- Loops until `-0xe88(a5)` (quit) is 1. Each pass: seg5:0x645a (events
+  and input, `GetKeys`; "Input in play"). Then by `-0x85c(a5)` (1 =
+  playing) and `-0x596(a5)` (paused):
+  - **game frame** (the port's `Game::frame`):
+
+    | Routine | What | Port |
+    |---|---|---|
+    | `TickCount` → `-0x52c` | the frame's start | |
+    | seg2:0x14f0(true) | the status bar (energy, score with extra lives, lives, time), with sounds | `status_bar` |
+    | seg3:0x948 | the sprite queue cleared | `sprites.clear()` |
+    | | robot state `-0xd26` 13 (aiming) while dying (`-0xd2a`) → 15 (the aim lowered, then state 0, where the death check takes it) | in `frame` |
+    | seg2:0x4cc4 | the death check: energy ≤ 0 → state 30, sound 410 | `death_check` |
+    | seg2:0x79a4(&-0xd30) | the robot's frame: its states, walls, energy | `robot_frame` |
+    | | if still playing: | |
+    | seg3:0xd38 | the movers move and turn | `movers` |
+    | seg3:0x40ba(&-0xc7c) | the enemies' frames by kind | `enemies` |
+    | seg3:0xbbe(&-0xd30) | the robot into the sprite queue | `robot_sprite` |
+    | seg3:0xcdc | the movers into the sprite queue | in `frame` |
+    | seg3:0xc28 | the enemies shown into the sprite queue | `enemy_sprites` |
+    | seg3:0xede | the projectile hitting enemies | `projectile_hits` |
+    | seg3:0x106c | the projectile's flight | `projectile` |
+    | seg3:0x6b8 | the sprite pass: restore, draw, copy to the window | the frontend (`render.rs`) |
+    | seg5:0x5e7a | aiming by the mouse (only when the current port is the window `-0xd34`) | `aim` |
+
+    Then it waits until `TickCount - start >= -0x5b4(a5)` (**ticks per
+    frame**, 2 = 30 fps, see "Speed and hidden keys").
+  - otherwise (title): seg3:0x228 (the credits sign) and one tick.
 
 ### Levels (seg5:0)
 

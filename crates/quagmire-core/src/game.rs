@@ -522,8 +522,8 @@ impl Game {
         self.robot_frame();
         if self.playing {
             // seg3:0xd38 movers, 0x40ba enemies, 0xbbe/0xcdc/0xc28 sprite
-            // queue, 0xede enemies against the robot, 0x106c projectile,
-            // 0x6b8 drawing
+            // queue, 0xede the projectile hitting enemies, 0x106c
+            // projectile, 0x6b8 drawing (the frontend's)
             self.movers();
             self.enemies();
             self.robot_sprite();

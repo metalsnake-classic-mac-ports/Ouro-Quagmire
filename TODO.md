@@ -19,8 +19,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Where each sprite sheet is cut into frames (source rects in the code), and
       which `ppat` each level uses
 - [ ] Seed Ghidra with routine starts from `link a6` (seg2 shows only 8 functions)
-- [ ] Name the routines of the main loop (seg2:0x14f0, 0x4cc4, 0x79a4; seg3:0x948,
-      0xd38, 0x40ba, 0xbbe, 0xcdc, 0xc28, 0xede, 0x106c, 0x6b8; seg5:0x5e7a)
 - [ ] Level fields still open: platform +8..+12 and types other than 0/1; wall type;
       moving platform speed (+0x22); teleporter field b; the `-0x8a2` objects
 - [ ] When the level is built again (death, password) and what `-0x856` means
