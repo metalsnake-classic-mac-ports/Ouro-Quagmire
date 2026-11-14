@@ -52,9 +52,11 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       found); a projectile hitting the robot itself
 
 ## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)
-- [ ] Play it further in the emulator (`re/work/sammy/emu/`, made by hand: a script
-      like make_emu_disk.sh, and copy the system disk): flying, the wires, locks, a
-      few levels, the ending
+- [ ] Play it further in MAME (`re/tools/make_mame_disk.sh sammy`, NOTES-Sammy.md
+      "Running it in MAME"): flying, the wires, locks, a few levels by their codes,
+      the ending; the Basilisk II setup in `re/work/sammy/emu/` is still by hand
+- [ ] Every level's build against MAME (`sammy_levels.py` with dumps; level 1:
+      equal), with the chance enemies seeded alike or left out
 - [ ] Read its globals (the routine map's global pairs as the start), its main loop
       and robot states, the new builders (CODE 5 0x3122, 0x2a58, 0x60ba, ...)
 - [ ] The shared core, steps 3-5 of NOTES-Sammy.md "Plan for the shared core" (1 and 2

@@ -63,6 +63,40 @@ projectiles), Pelican (needs fuel for its young), Larry the Leaf
 (harmless, may hold something), Stealth Bomber, Slicer, Knight (a shot
 disrupts it), Wizard (the bosses: vulnerable only fully expanded).
 
+## Running it in MAME (2026-11-14)
+
+`re/tools/make_mame_disk.sh sammy` writes `re/work/sammy/mame/boot.hd`:
+ouro-tools' System 7.5.5 volume with Sammy in Startup Items and its
+prefs file (the one that makes `codes.txt`'s level codes valid) in
+Preferences, as a SCSI disk for MAME's Quadra 700 (8 MB). Without
+window it runs at about 6.5 times real time: Sammy's title at about 100
+emulated seconds, Cmd+N at 106 starts level 1 (no story sequence),
+which is up by 109. Learned on the way:
+- the built-in video starts in 1 bit; Sammy then switches to 8 bit
+  **grays** (its SetDepth, CODE 1 0x356e and 0x4312, passes no device
+  type flags and keeps the mode). The script sets 8 bit colour in the
+  PRAM (byte 0x48 = 0x83) after a first boot of 40 s - after a 5 s run
+  the ROM found the PRAM invalid at the next boot and reset it;
+- every run on a fresh copy of boot.hd: `exit` leaves the disk not shut
+  down properly, and the next boot waits in that alert.
+
+**The level build checked against the running original.** New Game
+(seg2:0x50d0) clears the level (CODE 1 0x622a with -0x1678), the robot
+(0x6446 with -0x1818), sets -0x8ca, puts the level number into
+**-0x1648** and calls **CODE 4 0x2d9c**(VAR -0x8c4) - Quagmire's seg5:0:
+a world switch (-0x1644, -0x1646, the set id into the VAR, -0x6be) and
+the level by range (1-25 in CODE 4, 26-50 CODE 5 0x3258, 51-75 CODE 4
+0x0, 76-110 CODE 5 0x0); afterwards -0x8c4 = -5. `re/tools/sammy_levels.py
+LEVEL [DUMP]` runs that in Unicorn and compares every global it writes
+with a dump from MAME (`dump -0x2000,8192,FILE`, drive.lua). Level 1,
+dumped at 109 s: **2339 bytes equal**; the 25 that differ are the robot
+record after three seconds of play (-0x17de .., -0x172a ..), handles
+(-0x1854, -0x1838: addresses of the Mac's heap), -0xe88 (set in play)
+and -0x8c4 (-5 after the build). So the harness builds level 1 as the
+original does, and the tables are where the build writes them:
+platforms at -0x1600 + 34 i (34 bytes; Quagmire 18), the name at -0x7be
+("Easy Street"), and the rest still to name.
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈
