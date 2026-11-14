@@ -1227,7 +1227,9 @@ BUGS.md) and a twelfth scan row (row 44); in 139 a second rocket (104,
 29, 112, 37); in 152 a 16 x 9 hole at (0, 0) (the original cuts its hole 1 at the
 crawler's first frame instead, 0, 10, 8, 14; the port uses this one as
 hole 1, `crawler/hole-1`: BUGS.md);
-in 164 two more Dr. Quagmire heads (134-163 and 321-351, rows 0-40), a
+in 164 two more Dr. Quagmire poses (134-163: `doctor-5` but for 7
+pixels of the spokes; 321-351: facing the viewer like `doctor-6`, mouth
+open), a
 fourth figure of the woman (160-185, rows 42-93), the balloon "The
 Secretary is Mr. Z!" (290-351, rows 44-93) and two small pieces.
 
