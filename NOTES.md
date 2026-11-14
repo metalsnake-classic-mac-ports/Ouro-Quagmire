@@ -215,6 +215,29 @@ copy of the game has its own passwords (the help page's "greendog" is
 only an example). The port keeps them the same way: made once,
 stored with the settings.
 
+### Password Continue (seg1:0x6ff2)
+
+Clears "cheated" (`-0xd9e`), plays 418 "What's the password?" and asks
+(seg5:0x5c78, DLOG 999): the field starts with the last answer
+(`-0x850`); OK takes the text with A-Z made lower case and cut to 12
+characters, Cancel gives "nonex". Then, in order:
+1. one of the nine level passwords (`-0xf00 + 8 k`, 7 letters `a`-`l`,
+   made per copy: "Quagmire Prefs") → seg2:0x1354(level 5 k + 5, 2);
+2. "nonex" (Cancel, or typed) → nothing;
+3. a joke word → its text in DLOG 140 (seg5:0x511e: ParamText, OK),
+   then back to the title. The words and texts are Pascal strings after
+   the routine (seg1:0x7539-0x7a9b), checked in this order: greendog
+   (the help page's example: "Did you really think Tony would make
+   "greendog" a real password???"), cellusoft, shareware, quagmire,
+   stanford, tony small, lawyer, harvard, wood, yale or princeton (one
+   text), fund;
+4. anything else → New Game (seg2:0x13ba): a wrong password starts the
+   game at level 1, without a message.
+No other word does anything (no cheat or level password beyond the
+nine). Review Movies (seg1:0x731a) compares only "nonex" and the nine;
+anything else plays the intro alone. The port has neither (rules: no
+passwords).
+
 ### Set Controls (seg2:0x2f82)
 
 The keys dialog, from the Game menu (also while playing: seg2:0x31d2
