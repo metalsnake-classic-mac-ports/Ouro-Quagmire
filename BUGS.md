@@ -5,10 +5,10 @@ port does (kept / fixed / option) and why.
 
 ## Candidates (to be confirmed)
 
-- **`snd ` 417 "LevelClear" is empty** (0 sample frames). Either the
-  level-clear sound was lost when the resources were edited, or it is
-  meant to be silent. To check: who plays 417, and whether the original
-  plays anything at a level's end. Port: open.
+- **`snd ` 417 "LevelClear" is empty** (0 sample frames) - and never
+  played: no code uses its id (nor those of 399 "Quagmire" and 404
+  "Throw", NOTES.md "Sounds"), so the silence never shows. Port: nothing
+  to do.
 
 - **Only two extra lives for score.** The help (PICT 181) says "Score
   10,000 points for an extra life!", but seg2:0x17c8 gives a life only

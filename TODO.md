@@ -3,15 +3,16 @@
 Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 
 ## Watch the original
-- [ ] Sound: record a run with `SS_SOUND_FILE` (check it plays, and what
-      "LevelClear" 417 does)
+- [ ] Sound: record a run with `SS_SOUND_FILE` (check it plays)
 - [ ] Pause, Abort Game, the registration form (⌘P twice in the
       menus?); a level end
 - [ ] Measure a frame in the emulator (a memory read of `-0x5b4` and the
       frame rate) - needs a peek command or a debug build
-- [ ] Help: why only page 180 showed (151 and 181 are help pages too); the
-      monitor's short clicks were sometimes not taken (the movie skip works
-      with a short click by hand)
+- [ ] The monitor's short clicks were sometimes not taken (the movie skip
+      works with a short click by hand; Help went through all four pages at
+      once)
+- [ ] Port: Help shows 180, 151, 181; the original (seg5:0x5b8a) also shows
+      182 "About The Author" as the fourth page (`menu.rs` `HELP`)
 - [ ] The 16-colour-palette sprites (135, 139, 142, 146, 154) on screen: which
       standard colours QuickDraw picks (only the yellow is seen: index 5)
 

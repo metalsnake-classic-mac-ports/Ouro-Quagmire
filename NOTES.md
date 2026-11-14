@@ -936,7 +936,7 @@ shows only the state changes of a dump.
 | `clut` | 128 | 256 colours (2056 bytes) |
 | `cicn` | 128-132 | colour icons (32x32, 4 bit) of the dialogs' icon items, drawn by the Dialog Manager (no code loads them: no `GetCIcon`): 128 a punk face in the registration form (DLOG 139 / DITL 133, item 1, next to "Only with your support..."); 129-132 in the About box (DLOG 128, items 9, 10, 8, 11, left to right) over "Mr. MakeMagic  Fist Fighters!  Movod  Movod II" ("Try these other fun programs by CelluSoft..."): a wizard, two fists with "FF", a monitor and chair, a disc with a pipe. `ICON` 129-132 are their black-and-white versions. Not in the port (no About box or registration form) |
 | `DLOG`/`DITL` | 128 About, 139 Registration, 140, 999 Password; ALRT 128 | dialogs |
-| `STR ` | 1000 | the joke text "This, boys and girls, is called an application..." |
+| `STR ` | 1000 | the joke text "This, boys and girls, is called an application..." - never loaded (the only `GetString` is seg1:0x49ba, id -8192): a message for resource-editor snoopers |
 | `LSP ` | 2000 | the THINK (formerly Lightspeed) Pascal runtime's settings, 18 bytes `0003 2000 0003 2000 0004 0009 1388 0000 0000`: the init (seg1:0x9c) keeps its pointer in `-0x1328`; +0 the stack size 0x32000 (seg1:0x190: `SetApplLimit(sp - it)`), +4 a second long (0x32000; its reader not found), +8/+0xa/+0xc the Text window's font 4 (Monaco), size 9 and 5000 (seg1:0x85e, the Text window's setup; most likely the characters it keeps), +0xe/+0x10 two echo file refnums (0: none; seg1:0x74e, 0xa6a). The game never opens the Text window. A runtime error looks for `LSP ` 2001 / 2002 (an error handler; not there) and else does `DebugStr("RUNTIME ERROR")`, `ExitToShell` (seg1:0x13a2) |
 | `DDMS` | 808 | 24 bytes each, all identical (`DDIN` 0...0 1 0...); ids 128-440 and scattered up to 32742; no code refers to the type - almost certainly left by a compression utility (DiskDoubler-like), not game data |
 | `ICN#`, `icl8`, `ICON`, `BNDL`, `FREF`, `LtFt`, `hfdr`, `vers`, `SIZE` | | Finder and balloon help |
@@ -954,7 +954,11 @@ The game has **no level resources**: levels are built by code (see
 425 Intro, 426 Jump, 427 FireRock, 428 Thrust.
 
 `snd ` 417 "LevelClear" has **0 sample frames** (50 bytes, loop end
-0xFFFFFFFE) - a silent sound. To check what the game does when it plays it.
+0xFFFFFFFE) - a silent sound.
+
+**Never played** (2026-11-14): 399 "Quagmire", 404 "Throw" and 417 - no
+code pushes their ids (every other id 398-428 is an immediate somewhere
+in CODE 1-5), and the port's diff-tested core plays none of them.
 
 ### Title screen credits (seg3:0x0, 0x228)
 
@@ -1161,9 +1165,10 @@ and the item's pixels blue (BUGS.md).
 | 184 "Logo" = 190 "Logo" | 99x73 | 1 | a scribbled signature/logo (identical resources) |
 | 185 | 308x384 | 8 | the robot with the title (shown first at start) |
 
-Help in the emulator showed only page 1 (180) and a click went back to
-the title; 151 and 181 are help pages too - when they are shown is to
-find in the code.
+Help (seg5:0x5b8a) shows four pages in turn, each faded in (30 steps)
+and left after a mouse click: 180, 151, 181, 182 (seg5:0x5b56 draws a
+PICT at (0, 0, 512, 364)). In the emulator only page 1 showed and a
+click went back to the title - the click was held over all four.
 
 The play screen is **512x364** (title and full-screen pictures).
 
