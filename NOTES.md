@@ -701,9 +701,14 @@ does nothing.
 | 10 | score / 2 | 409 |
 | 11 | score 0 | 409 |
 
-Projectiles are capped at 10 right there. Which kind looks like which
-bottle (the help: "learn which bottles to pick up") is in the set
-sheets (seg2:0x5f2 draws items, call site 0x82e).
+Projectiles are capped at 10 right there. **Pictures** (seg2:0x5f2,
+call site 0x82e; from the world's set sheet, in its colours): kinds 1, 6,
+7, 8 (good) all `bottle-a`, kinds 2, 9, 10, 11 (bad) all `bottle-b` - the
+help's "learn which bottles to pick up": the bad bottle can be told, a
+good one's effect not; 3 `item-3` (10 x 6), 4 `item-4` (10 x 5), 5
+`item-5` (10 x 3; the rects of seg5:0x4a50 match). `item-4` and
+`item-5` are the top (rows 21-25) and the bottom (26-28) of one drawing
+in the sheets, never shown whole. Kind 5 lies only in level 19.
 
 ### The sprite queue (seg3)
 
