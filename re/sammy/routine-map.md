@@ -1,4 +1,4 @@
-A: Quagmire 1.0 (re/work/app) (329 routines, 132272 bytes); B: Sammy the Cyclebot 1.1 (re/work/sammy/app) (354 routines, 187270 bytes)
+A: re/work/app (329 routines, 132272 bytes); B: re/work/sammy/app (354 routines, 187270 bytes)
 
 | status | routines | bytes of A |
 |---|---|---|
@@ -353,8 +353,8 @@ A: Quagmire 1.0 (re/work/app) (329 routines, 132272 bytes); B: Sammy the Cyclebo
 | 1:0x12d8 | 40 |  |
 | 1:0x28d6 | 62 | GetResource |
 | 1:0x2c86 | 88 |  |
-| 1:0x45d2 | 132 | NewRgn, RectRgn, FrontWindow, GetPort, SetFontLock, trap 0xa90d, SetPort, DisposeRgn, DrawMenuBar |
-| 1:0x4656 | 106 | NewRgn, RectRgn, FrontWindow, GetPort, SetFontLock, trap 0xa90d, SetPort, DisposeRgn, DrawMenuBar |
+| 1:0x45d2 | 132 | NewRgn, RectRgn, FrontWindow, GetPort, SetFontLock, PaintBehind, SetPort, DisposeRgn, DrawMenuBar |
+| 1:0x4656 | 106 | NewRgn, RectRgn, FrontWindow, GetPort, SetFontLock, PaintBehind, SetPort, DisposeRgn, DrawMenuBar |
 | 1:0x4cca | 1528 |  |
 | 1:0x52c2 | 132 |  |
 | 1:0x580e | 390 |  |
@@ -422,7 +422,7 @@ A: Quagmire 1.0 (re/work/app) (329 routines, 132272 bytes); B: Sammy the Cyclebo
 | 7:0x39be | 66 | SetRect |
 | 7:0x3a00 | 3106 | SetRect, CopyMask, Button |
 | 7:0x4622 | 94 | SetPort, EraseRect, ForeColor |
-| 7:0x4680 | 230 | GetCIcon, SetRect, PlotCIcon, trap 0xaa25 |
+| 7:0x4680 | 230 | GetCIcon, SetRect, PlotCIcon, DisposeCIcon |
 | 7:0x4766 | 216 | GetFNum, TextFont, TextSize, MoveTo, DrawString |
 | 7:0x483e | 4098 | ForeColor, GetFNum, TextFont, TextSize, MoveTo, DrawString, SetRect, FrameRect, Button, SetPort |
 | 7:0x5840 | 222 |  |
