@@ -302,6 +302,10 @@ def install(m, inp, dis=None):
         "ForeColor": ("i", 0, lambda c: None),
         "RGBForeColor": ("I", 0, lambda c: None),
         "GetForeColor": ("I", 0, lambda c: None),
+        # the background pattern (seg2:0x11c6)
+        "GetPixPat": ("h", 4, lambda pattern: 0),
+        "DisposePixPat": ("I", 0, lambda handle: None),
+        "BackPixPat": ("I", 0, lambda handle: None),
         "TextFont": ("h", 0, lambda f: None),
         "TextSize": ("h", 0, lambda f: None),
         "DrawString": ("I", 0, lambda s: None),
