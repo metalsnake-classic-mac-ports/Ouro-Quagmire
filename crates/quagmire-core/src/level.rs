@@ -571,6 +571,9 @@ pub struct Level {
     /// Sammy: what is gone per level (`Kept::new_game` at New Game)
     #[serde(default)]
     pub kept: Kept,
+    /// Sammy: what the level's drawing keeps (`draw_sammy::still_parts`)
+    #[serde(default)]
+    pub drawn: crate::draw_sammy::Drawn,
 }
 
 impl Level {

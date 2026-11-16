@@ -184,7 +184,8 @@ text in `quagmire_data::levels`):
 
 - four builders: `wire`, `note`, `lock`, `combination`; the others with
   Sammy's argument counts (mover 8, teleporter 7) by `Title`;
-- `world` has a fourth number, the scenery (-0x1644);
+- `world` has a fourth number, the scenery (-0x1644: the background
+  `ppat`, see "Drawing a level");
 - values where a case computes: `$n` (variables: the registers d4-d7
   and, as 8, the global -0x5ca), `combination(v)`, `left(v)` (a
   platform's left end), `rand(n)`, sums;
@@ -236,6 +237,65 @@ reached**: kind 19's flag copy (every kind 19 has flag 1) and item slot
 12 (no level uses it). Levels 101-109 have no world case: in the original
 they keep the world of the level before, the port's scripts give 0 -
 unreachable levels, not compared.
+
+## Drawing a level (2026-11-16)
+
+CODE 2 0x3f7e (a level change) clears and builds the level and calls
+**CODE 2 0x40bc**(port = the level's offscreen -0x1884, set id) - Quagmire's
+seg2:0x5f2, grown to 3.7 KB. In order:
+
+1. -0x8c8 := the set; the set's port by its id - 133 → 1, 172 → 2, 174 →
+   3, 156 → 4, 170 → 5 (else 1) - into -0x1874 (mask -0x1870). The ports
+   -0x6be + 4 k are loaded (CODE 2 0x15ac ff.) with 133, 172, 170, 174,
+   156: **a world of set 174 draws from sheet 170, 156 from 174, 170 from
+   156**. Sammy's sheets may well be drawn for that; the port does the
+   same (`draw_sammy::set_sheet`).
+2. The background: CODE 2 0x4060(-0x1644) - GetPixPat, BackPixPat and
+   EraseRect on the level and the window. **-0x1644 is the background
+   `ppat`** (129-138; NOTES called it "scenery"); 132, 133, 135-138 are
+   patType 3, direct colour (16-bit pixels; ouro-tools' ppat.py reads them
+   since 2026-11-16). -0x1646 (Quagmire's pattern ids) is not used here.
+3. Rocket launchers (kind 2) as Quagmire's, their rects moved to the rocket's.
+4. The lock (-0x1642): a button per step (sheet 191, mask 192; 11 x 12,
+   the picture by the step, 14 apart, 64 above platform -0x163c, from x
+   -0x163a; their rects kept at -0x160e + 8 k); a solved level draws them
+   pressed (65 down the sheet) **and takes the lock off** (-0x1642 := 0).
+5. Notes (sheet 132; three pictures; any other number keeps the last rect).
+6. Items: first the background under each copied (CopyBits) into the
+   offscreen -0x1942, side by side (the rects at -0x18ee + 8 i, the width
+   used in -0x1886 and -0x47c); kinds 1-11 from the set sheet (as
+   Quagmire's), 12 from sheet 186, 13 from 132.
+7. Ladders (8 px pieces, the last one cut), platforms (the backgrounds
+   under the trap doors saved into -0x193a first, 30 x 8 each, rects at
+   -0x1956 + 24 i + 8 k, width used in -0x1944; then the ends, the middle
+   pieces, the rest), walls (the one a lock holds saved into -0x193e
+   first; a wall the level no longer keeps is taken out, `clr.b`).
+8. Wires (-0x1680 + 8 i): three lines - black, the world's colour
+   (-0x6be), black - and an end piece (sheet 188, 5 x 6 into 3 x 3) at
+   each side.
+9. The name box (CODE 2 0x3e5a) into the level and the window; the
+   teleporters' domes (sheet 132; another one for those with the byte +2);
+   the whole offscreen into the window.
+
+`re/tools/sammy_draw.py` runs it in Unicorn after the build and records
+every QuickDraw call (the ports as marker addresses, named by the global
+and the PICT loaded there) - `re/work/sammy/diff/draw.txt`, and composes
+the level picture (`re/work/sammy/levels/draw_NNN.png`). Level 1's
+picture equals the running original's screenshot in MAME but for the
+sprites, the name box and the status bar. All 100 levels draw.
+
+**The port**: `quagmire_core::draw_sammy::still_parts` gives the calls
+(`Paint`) and changes the state as the original (`Level::drawn` keeps the
+saved rects, the lock's buttons, the rect variables). **Checked**
+(`tests/diff_sammy_draw.rs`): every call of every level equal, 14 427 in a
+new game and 12 000 in a game under way (`--preset game`: every level
+solved, the even walls gone). Planted bugs caught (15 of 16): the set
+mapping, the lock's place, step pictures and pressed buttons, "solved",
+note 3, item 12, a ladder's last piece, the trap doors' save rect, a
+platform's rest, the walls' looks, the wires' colour and right end, the
+domes, the launchers' facing. **Not reached**: a wall built but no longer
+kept (only when a wall goes in play, before a redraw); the state changes
+(the lock taken off, walls taken out) are not compared.
 
 ## How it differs from Quagmire (first look)
 

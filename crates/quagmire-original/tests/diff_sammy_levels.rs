@@ -10,7 +10,8 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use quagmire_core::level::{Builder, Edge, Kept, Level, Lock, Script, Title};
+use common::{Preset, before_build};
+use quagmire_core::level::{Builder, Kept, Level, Script, Title};
 use quagmire_core::rect::Rect;
 use quagmire_core::random::Random;
 
@@ -261,19 +262,6 @@ fn layout(level: &Level) -> BTreeMap<i32, u8> {
     out.0
 }
 
-/// The state a recording starts from (sammy_levels.py --preset).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Preset {
-    /// A new game.
-    None,
-    /// A game under way: the level before left its lock and something in
-    /// every field the clear touches; every level solved, the even items,
-    /// walls and enemies gone, a combination drawn and partly entered.
-    Game,
-    /// Steps entered, no combination drawn.
-    Entered,
-}
-
 /// levels_writes.txt: (level, seed, preset) → offset → byte.
 fn recorded_writes(text: &str) -> BTreeMap<(i16, u32, Preset), BTreeMap<i32, u8>> {
     let mut out: BTreeMap<(i16, u32, Preset), BTreeMap<i32, u8>> = BTreeMap::new();
@@ -299,71 +287,6 @@ fn recorded_writes(text: &str) -> BTreeMap<(i16, u32, Preset), BTreeMap<i32, u8>
         }
     }
     out
-}
-
-/// A level as the recording has it, up to the build: (the state before
-/// the clear, the level after the clear and New Game's reset). As
-/// sammy_levels.py: a lock left from before (preset), the clear, the kept
-/// flags of a new game, then the preset's changes.
-fn before_build(preset: Preset) -> (Level, Level) {
-    let mut level = Level { title: Title::Sammy, ..Level::default() };
-    if preset == Preset::Game {
-        // sammy_levels.py's preset_before_clear
-        level.lock = Lock { active: true, mover: false, target: 1, ..Lock::default() };
-        level.world.scenery = 7;
-        level.wires[1..=6].iter_mut().for_each(|w| w.active = true);
-        level.items[1..=12].iter_mut().for_each(|i| i.active = true);
-        for n in &mut level.notes[1..=5] {
-            n.active = true;
-            n.p1 = 1;
-        }
-        let seven = Edge { active: true, from: 7, to: 7, at: 7 };
-        for w in &mut level.walls[1..=10] {
-            w.active = true;
-            w.ends = [seven; 2];
-        }
-        for p in &mut level.platforms[1..=10] {
-            p.active = true;
-            p.ends = [seven; 2];
-        }
-        level.ladders[1..=10].iter_mut().for_each(|l| l.active = true);
-        level.movers[1..=5].iter_mut().for_each(|m| m.active = true);
-        for t in &mut level.teleporters[1..=5] {
-            t.used = true;
-            t.active = true;
-        }
-        let r = Rect::new(7, 7, 7, 7);
-        for e in &mut level.enemies[1..=7] {
-            e.active = true;
-            e.visible = true;
-            (e.kind, e.p6, e.sub, e.p10, e.p12) = (7, 7, 7, 7, 7);
-            (e.rect, e.old_rect) = (r, r);
-        }
-    }
-    let before = level.clone();
-    level.clear();
-    level.kept = Kept::new_game();
-    match preset {
-        Preset::None => {}
-        Preset::Game => {
-            for number in 1..=110 {
-                level.kept.set_solved(number, true);
-                for i in (2..=12).step_by(2) {
-                    level.kept.set_item(number, i, false);
-                }
-                for i in (2..=10).step_by(2) {
-                    level.kept.set_wall(number, i, false);
-                }
-                for i in (2..=7).step_by(2) {
-                    level.kept.set_enemy(number, i, false);
-                }
-            }
-            level.combination[1..=8].fill(2);
-            level.entered[1..=8].fill(3);
-        }
-        Preset::Entered => level.entered[1..=8].fill(3),
-    }
-    (before, level)
 }
 
 /// Every byte the original's clear, reset and build write into the tables
