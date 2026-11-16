@@ -176,15 +176,17 @@ text in `quagmire_data::levels`):
 - steps: `set`, `for … end`, `if a = b … else … end`, `remove-enemy`,
   `clear-combination`.
 
-Ten levels use them (25, 26, 29, 76-79, 91, 93, 95). What they do:
+Eleven levels use them (25, 26, 29, 76-79, 91, 93-95). What they do:
 a level with a lock draws its combination only while the entry is 0
 (`if combination(4) = 0`), so it stays over the level's visits; level
 25's case ends by clearing it (all eight entries, and the entered steps
 at -0x1632 + 2 i). Level 76 "Electric One" shows the combination's first
-number as that many enemies of kind 7 in a row; 93 and 95 put
-`combination(k)` items of a random kind (1-4) on platform k + 1 (from
-its left end + 10, 20 apart); 77 takes one of four enemies out at random
-and puts the exit's teleporter by the first number. `Level::build` runs
+number as that many enemies of kind 7 in a row; 29 "Odd Objects" and 93
+"Death Be Thy Name" put `combination(k)` items of a random kind (1-4)
+on a platform per entry (from its left end + 10, 20 apart); 94 keeps
+the first number in the global -0x5ca, and 95 "The Path Less
+Traveled..." takes one of its four enemies out at random and puts the
+teleporter to level 99 by that number. `Level::build` runs
 the steps; for Sammy it fills only what the values read so far (the
 platforms, the combination) and draws the random numbers in the
 original's order - the other tables are still to port.
