@@ -97,6 +97,56 @@ original does, and the tables are where the build writes them:
 platforms at -0x1600 + 34 i (34 bytes; Quagmire 18), the name at -0x7be
 ("Easy Street"), and the rest still to name.
 
+## Levels: the builders and their tables (2026-11-16)
+
+`re/tools/sammy_levels.py --calls` builds all 110 levels in Unicorn and
+records every builder call (`re/work/sammy/diff/levels_calls.txt`).
+Levels 1-100 have names and scripts; 101-109 are empty (no world, no
+name), 110 repeats 100 ("Wizard's Empire"). Every level ends with the
+same four calls (CODE 4 0x5956 ff., after the level's case): platforms 9
+and 10 and walls 9 and 10 outside the screen (x -10..650 / y 560 and
+-60; x 670 and -30) in the level's look - the screen's edges.
+
+The builders (CODE 5; arguments in call order; `i` the table index; byte
+arguments as value * 256 + rest, as in Quagmire):
+
+| Builder | Table (A5) | Record | Arguments → fields | Quagmire's |
+|---|---|---|---|---|
+| 0x2888 platform | -0x1600 + 34 i, 10 | 34 | i, x1 (+2), x2 (+4), y (+6), look (byte +1), three trap doors' x (+8, +10, +12); +0 = 1; new: +0x12 = 1, +0x14 = y, +0x16 = y + 10, +0x18 = x1 and +0x1a = 1, +0x1c = y, +0x1e = y + 10, +0x20 = x2 - 10 (two end pieces, 10 wide?) | 0x496e, 18 bytes: the same first 17 |
+| 0x2aa8 wall | -0x1446 + 76 i, 10 | 76 | i, y1 (+2), y2 (+4), x (+6), look (byte +1); +8 = 1, +0xa = x, +0xc = x + 10, +0xe = y1; +0x2a = 1, +0x2c = x, +0x2e = x + 10, +0x30 = y2 - 10. **Only built if** the level's wall flag is set (byte -0x1d69 + 10 level + i) and, when the level is solved (byte -0x1dc3 + level) and the lock is open-able (-0x1640), the wall is not the lock's (-0x1634) | 0x4a14, 8 bytes |
+| 0x2cdc ladder | -0x110a + 8 i | 8 | i, from platform (+2), to platform (+4), x (+6) | 0x4b84, the same |
+| 0x2bce item | -0x1496 + 12 i, 7 | 12 | i, kind (+2: 1-13; used 1-4, 6-9, 12, 13), x, platform; rect +4 by kind. **Only built if** the level's item flag is set (byte -0x227f + 12 level + i) | 0x4ac0 (which leaves the items out when coming back from the next level) |
+| 0x2d80 enemy | -0x1028 + 52 i, 7 | 52 | i, kind (1-25), +6, +10, x, platform, flag (byte), chance | 0x4c28, 50 bytes |
+| 0x3122 teleporter | -0xf9c + 276 i, 5 | 276 | i, x, platform (+0xa), destination level (+4), arrival teleporter (+6), its platform (+8), a byte (+2; new); +1 = 1, +0x14 = 0x120, rect +0xc = (plat.y - 70, x, plat.y - 52, x + 27) | 0x4ea2, 18 bytes, 3 |
+| 0x2a58 mover | -0x10d8 + 38 i, 4 | 38 | i, position (+0x20), from (+0x1a), to (+0x1c), fixed coordinate (+0x1e), speed (+0x22), horizontal (byte +1), a byte (+0x24; new) | 0x49ca, 36 bytes, 5 |
+| 0x31ae wire | -0x1680 + 8 i, 4 | 8 | i, y? (+6), from (+2), to (+4) - most likely the coloured wires the robot hooks onto (24 in 13 levels) | - |
+| 0x31e2 | -0x936 + 18 i | 18 | i (always 1), +0xe (1-3), +0x10 (1-14, each level another), platform (+4), x; rect +6 = (plat.y - 44, x, plat.y - 35, x + 8): an 8 x 9 picture above the platform, one in 14 levels (level 1: the small page next to the start). The level drawing (CODE 2 0x4378, up to 5 records) takes one of three pictures by +0xe from the small sheet (left 28 / 37 / 46, top 55, 8 x 9); +0x10 is most likely the number of the page's text - a note; who reads it is open | - |
+| 0x297e lock | -0x1642 .. -0x1618 (one) | - | 10 words: -0x163c, -0x163a, -0x1632, -0x1634 (a mover or wall number; ≥ 1000 none), -0x1640 (byte), -0x1620 and up to four more steps -0x161e .. -0x1618 (the count in -0x163e); -0x1642 = 1. With the level solved and -0x1640 set, the mover -0x1634 is taken out (17 levels: "Combination Conundrum" ...) | - |
+| 0x2924 | -0x1618 + 2 i | - | (count, range): clears eight words there and at -0x1632 + 2 i, then `count` random numbers 1..range - a random combination (18 levels, before the lock) | - |
+
+**Kept per level over the whole game** (new against Quagmire, which
+only knew "the level just left"): a flag per item (-0x227f + 12 level +
+i) and per wall (-0x1d69 + 10 level + i) and "solved" per level
+(-0x1dc3 + level); CODE 1 0x6446 (New Game's reset, with the robot's
+record) sets the item and wall flags.
+
+The worlds (CODE 4 0x2ec4: -0x1644, -0x1646 = the background `ppat`, the
+VAR = the platform set's picture, -0x6be = the name box's colour) by
+level: 1-5, then mixed in tens; see the calls file's head lines.
+
+**The level cases' code** (a survey of the instruction forms, for the
+level reader): as Quagmire's - constants pushed, the builders called
+(through the jump table from CODE 4, pc-relative in CODE 5), the name
+copied, `rand` for things there by chance (28 calls). **New: loops and
+computed arguments** in a few levels of 26-50 and 76-110 (the two
+routines with locals, `link a6,#-26`, d4-d7): `for` loops whose bounds
+are the lock's random combination (-0x1616, -0x1614, -0x1612, -0x1610),
+arguments from d5-d7 and from a table (`muls`, `(a0, d6.w)`). So what a
+level holds can depend on its combination: Quagmire's reader (straight
+lines and `rand` only) is not enough - either the extract tool runs the
+cases in its 68k interpreter (as it does the movies) or the pack's level
+format gets loops and values.
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈

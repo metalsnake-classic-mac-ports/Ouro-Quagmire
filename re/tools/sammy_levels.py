@@ -6,8 +6,12 @@ compare them with a dump of the running original (MAME, drive.lua's
 `dump -0x2000,8192,FILE` taken in that level).
 
 Usage: python3 -I re/tools/sammy_levels.py LEVEL [MAME_DUMP]
+       python3 -I re/tools/sammy_levels.py --calls [LEVEL ...]
   without a dump: the written globals as runs of bytes (A5 offset, hex)
-  with a dump: per run equal / differing, and the differing bytes
+  with a dump: per run equal / differing with its table, and the differing
+               bytes (--brief: only the summary line)
+  --calls: per level (default 1..110) its name, the world's values and
+           every builder call with its word arguments in Pascal order
 Random (enemies placed by chance) is Park-Miller from seed 1 here and
 the clock's in the original: such runs may differ.
 """
@@ -49,10 +53,54 @@ def set_rect(m):
     m.uc.reg_write(UC_M68K_REG_A7, sp + 12)
 
 
+# The builders the level scripts call, all in CODE 5 (NOTES-Sammy.md).
+BUILDERS = [0x2888, 0x2924, 0x297E, 0x2A58, 0x2AA8, 0x2BCE, 0x2CDC, 0x2D80,
+            0x3122, 0x31AE, 0x31E2, 0x60BA, 0x6144]
+
+
+def argument_bytes(m, offset):
+    """The bytes of arguments a Pascal routine of CODE 5 pops, from its end:
+    `movea.l (a7)+,a0; addq.w #n,a7 | lea n(a7),a7; jmp (a0)`, or
+    `move.l (a7)+,(a7); rts` for four bytes (plain rts: none)."""
+    code = bytes(m.uc.mem_read(m.address(5, 0), m.segments[5]))
+    at = offset + 4
+    while at < len(code) - 6:
+        word, following = struct.unpack(">HH", code[at:at + 4])
+        if word == 0x205F:                       # movea.l (a7)+, a0
+            if following & 0xF1FF == 0x504F:     # addq.w #n, a7
+                return ((following >> 9) & 7) or 8
+            if following == 0x4FEF:              # lea n(a7), a7
+                return struct.unpack(">h", code[at + 4:at + 6])[0]
+            if following == 0x4ED0:              # jmp (a0)
+                return 0
+        if word == 0x2E9F and following == 0x4E75:   # move.l (a7)+, (a7); rts
+            return 4
+        if word == 0x4E75:                       # rts
+            return 0
+        at += 2
+    raise ValueError(f"no end found for CODE 5 {offset:#x}")
+
+
+def record_calls(m):
+    """m.calls gets (builder offset, [word arguments in Pascal order])."""
+    from unicorn import UC_HOOK_CODE
+    m.calls = []
+    for offset in BUILDERS:
+        size = argument_bytes(m, offset)
+
+        def hook(uc, address, _size, _user, offset=offset, size=size):
+            sp = uc.reg_read(UC_M68K_REG_A7)
+            words = struct.unpack(f">{size // 2}h", uc.mem_read(sp + 4, size))
+            m.calls.append((offset, list(reversed(words))))
+        address = m.address(5, offset)
+        m.uc.hook_add(UC_HOOK_CODE, hook, begin=address, end=address)
+
+
 def build(level, seed=1):
     """New Game's build of `level`; returns the machine and the written
     A5 offsets (sorted)."""
     m = Machine(os.path.join(WORK, "app"))
+    record_calls(m)
     m.seed = seed
     m.stub_random()
     for seg, off in trap_sites("SetRect"):
@@ -73,6 +121,32 @@ def build(level, seed=1):
     return m, sorted(o for o in written if DUMP_START <= o < 0)
 
 
+# The level's tables (first byte of record 1, record size, records, name),
+# from the builders' code; the robot's record and other state above them.
+TABLES = [
+    (-0x1818, 0x198, 1, "robot"),
+    (-0x1680 + 8, 8, 4, "wire"),
+    (-0x1648, 0x30, 1, "level and lock"),
+    (-0x1600 + 34, 34, 10, "platform"),
+    (-0x1496 + 12, 12, 7, "item"),
+    (-0x1446 + 76, 76, 10, "wall"),
+    (-0x110A + 8, 8, 6, "ladder"),
+    (-0x10D8 + 38, 38, 4, "mover"),
+    (-0x1028 + 52, 52, 7, "enemy"),
+    (-0xF9C + 276, 276, 5, "teleporter"),
+    (-0x936 + 18, 18, 4, "note"),
+]
+
+
+def table_of(offset):
+    """'platform 3 +6' for an A5 offset inside a table, else ''."""
+    for first, size, count, name in TABLES:
+        if first <= offset < first + size * count:
+            index, field = divmod(offset - first, size)
+            return f"{name} {index + 1} +{field:#x}" if count > 1 else f"{name} +{field:#x}"
+    return ""
+
+
 def runs(offsets):
     """Contiguous runs of offsets: [(first, last)]."""
     out = []
@@ -84,13 +158,31 @@ def runs(offsets):
     return out
 
 
+def print_calls(levels):
+    for level in levels:
+        m, _ = build(level)
+        name = m.read(-0x7BE, 36)
+        print(level, repr(name[1:1 + name[0]].decode("mac_roman")),
+              "-0x1644", m.g16(-0x1644), "-0x1646", m.g16(-0x1646),
+              "set", m.g16(-0x8C4), "-0x6be", m.g32(-0x6BE))
+        for offset, words in m.calls:
+            print(f"   call {offset:x}", words)
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    if sys.argv[1] == "--calls":
+        print_calls([int(a) for a in sys.argv[2:]] or range(1, 111))
+        return
+    brief = "--brief" in sys.argv
+    if brief:
+        sys.argv.remove("--brief")
     level = int(sys.argv[1])
     m, written = build(level)
     dump = open(sys.argv[2], "rb").read() if len(sys.argv) > 2 else None
     equal = differ = 0
+    differing_tables = set()
     for first, last in runs(written):
         ours = m.read(first, last - first + 1)
         if dump is None:
@@ -99,12 +191,17 @@ def main():
         theirs = dump[first - DUMP_START:last - DUMP_START + 1]
         if ours == theirs:
             equal += len(ours)
-            print(f"-{-first:#x} .. -{-last:#x}  equal ({len(ours)} bytes)")
+            if not brief:
+                print(f"-{-first:#x} .. -{-last:#x}  equal ({len(ours)} bytes)  {table_of(first)}")
         else:
             differ += sum(a != b for a, b in zip(ours, theirs))
-            print(f"-{-first:#x} .. -{-last:#x}  DIFFER\n    unicorn {ours.hex()}\n    mame    {theirs.hex()}")
+            differing_tables.add(table_of(first).split(" +")[0] or f"-{-first:#x}")
+            if not brief:
+                print(f"-{-first:#x} .. -{-last:#x}  DIFFER  {table_of(first)}\n"
+                      f"    unicorn {ours.hex()}\n    mame    {theirs.hex()}")
     if dump is not None:
-        print(f"{equal} bytes in equal runs, {differ} bytes differing")
+        print(f"level {level}: {equal} bytes in equal runs, {differ} bytes differing"
+              + (f" (in: {', '.join(sorted(differing_tables))})" if differing_tables else ""))
 
 
 if __name__ == "__main__":

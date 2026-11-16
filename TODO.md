@@ -55,10 +55,15 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Play it further in MAME (`re/tools/make_mame_disk.sh sammy`, NOTES-Sammy.md
       "Running it in MAME"): flying, the wires, locks, a few levels by their codes,
       the ending; the Basilisk II setup in `re/work/sammy/emu/` is still by hand
-- [ ] Every level's build against MAME (`sammy_levels.py` with dumps; level 1:
-      equal), with the chance enemies seeded alike or left out
-- [ ] Read its globals (the routine map's global pairs as the start), its main loop
-      and robot states, the new builders (CODE 5 0x3122, 0x2a58, 0x60ba, ...)
+- [ ] The level builds against MAME at the moment the build ends (`sammy_mame.py`
+      dumps a few seconds later, so the robot, moving enemies and movers differ): a
+      dump at a breakpoint, or the frame runner once there is one; levels without a
+      code (reached by playing or by patching the level number)
+- [ ] Read its main loop and robot states; what the builders' new fields mean (the
+      platform's and wall's end pieces, the teleporter's byte and its 276 bytes, the
+      mover's +0x24), the wires, the note (0x31e2), the lock and its combination
+- [ ] Sammy's levels into a pack: the level reader for CODE 4 / 5 (four switches,
+      builders through the jump table), checked against `sammy_levels.py --calls`
 - [ ] The shared core, steps 3-5 of NOTES-Sammy.md "Plan for the shared core" (1 and 2
       done: 17 routines the same, the sprite queue's size a parameter); next: the
       shared crate with those routines, Quagmire's tests unchanged
