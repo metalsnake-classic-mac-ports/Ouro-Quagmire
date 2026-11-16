@@ -10,6 +10,10 @@
 //! `--frames F` the screen after F frames without input. Esc quits.
 //! `--debug` shows the Debug submenu in the main menu (the platform-edge
 //! and crawler options).
+//!
+//! A pack of Sammy the Cyclebot (Quagmire's sequel; ouro-quagmire-extract
+//! on Sammy's application) is not playable yet: `--level N --screenshot
+//! FILE` writes a level's picture.
 
 mod audio;
 mod credits;
@@ -20,6 +24,7 @@ mod movie;
 mod pad;
 mod records;
 mod render;
+mod sammy;
 mod save;
 mod settings;
 mod speed;
@@ -70,6 +75,24 @@ fn build(scripts: &[Script], number: i16) -> Level {
     level.build(s, 0, &mut Random::new(1));
     level.prepare_movers();
     level
+}
+
+/// A Sammy the Cyclebot pack: not playable yet; `--level N --screenshot
+/// FILE` writes level N as Sammy's drawing leaves it (built as New Game
+/// does, without the name box and the sprites).
+fn sammy_main(files: &std::collections::BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: Option<&str>) -> Result<()> {
+    use quagmire_core::level::{Kept, Level, Title};
+    let (Some(number), Some(out)) = (number, screenshot) else {
+        return Err(anyhow!("a Sammy the Cyclebot pack: not playable yet - --level N --screenshot FILE writes a level's picture"));
+    };
+    let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
+    let script = scripts.iter().find(|s| s.number == number).ok_or_else(|| anyhow!("no level {number}"))?;
+    let mut level = Level { title: Title::Sammy, ..Level::default() };
+    level.clear();
+    level.kept = Kept::new_game();
+    level.build(script, 0, &mut quagmire_core::random::Random::new(1));
+    let assets = sammy::Assets::load(files)?;
+    write_bmp(out, &sammy::level_picture(&mut level, &assets)?)
 }
 
 fn write_bmp(path: &str, c: &Canvas) -> Result<()> {
@@ -142,6 +165,9 @@ fn main() -> Result<()> {
         i += 1;
     }
     let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
+    if sammy::is_sammy(&files) {
+        return sammy_main(&files, number, screenshot.as_deref());
+    }
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let mut assets = Assets::load(&files)?;
     // the game sets it from the settings; the screenshots from `--edge`

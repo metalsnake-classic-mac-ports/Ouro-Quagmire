@@ -11,7 +11,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{Preset, before_build};
-use quagmire_core::level::{Builder, Kept, Level, Script, Title};
+use quagmire_core::level::{Builder, Level, Script, Title};
 use quagmire_core::rect::Rect;
 use quagmire_core::random::Random;
 

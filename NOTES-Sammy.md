@@ -297,6 +297,36 @@ domes, the launchers' facing. **Not reached**: a wall built but no longer
 kept (only when a wall goes in play, before a redraw); the state changes
 (the lock taken off, walls taken out) are not compared.
 
+## A level in the port (2026-11-16)
+
+**The pack**: `ouro-quagmire-extract` on Sammy's application (told by
+its `tPIC` resources) writes Sammy's pack (`pack::build_sammy`):
+`pack.txt` with a second line "game Sammy the Cyclebot", `levels.txt`
+(Sammy's scripts), every `tPIC` opaque in the screen's colours - sheets
+and masks alike: Sammy pairs them by more than one rule (the lock's
+buttons, 191, have one 11 x 12 mask, 192; 162/163 are no sheet pair) -,
+the 11 patterns (patType 3 read by quagmire-original's ppat too), the 65
+sounds. `re/work/sammy/ouro-sammy-data.zip`, 175 files. Sizes the original
+loads the sheets at (CODE 2 0x1550 etc.) equal the pictures but for the
+wires' ends (188: 6 x 12 drawn into 5 x 11) and kind 10's (162: no sheet;
+no level has kind 10).
+
+**The frontend**: `crates/quagmire/src/sammy.rs` executes the drawing's
+calls on a 640 x 480 canvas - CopyMask as QuickDraw does it (the source
+and the mask picture each stretched to the destination, copied where the
+mask is black), the wires' lines -, and `ouro-quagmire <Sammy pack>
+--level N --screenshot FILE` writes a level's picture (Sammy is not
+playable yet). **Checked**: level 1 against the running original's
+screenshot (MAME, `re/work/sammy/mame/level1.png`): every pixel the
+drawing covers, but where the screenshot has sprites, the name box and
+the status bar - 10 949 pixels, all equal. MAME's Quadra 700 shows the
+palette's values through its video gamma (0, 34, 51, ... 255 as 0, 56,
+75, 92, 108, 123, 137, 150, 163, 176, 188, 199, 211, 222, 232), which the
+test undoes. Planted bugs caught: the mask a pixel off, a ladder a pixel
+right. Not compared: the background (the direct-colour pattern, shown by
+the 8-bit screen in its palette's colours; the port shows the stored
+colours - a difference to decide on), the name box (text).
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈

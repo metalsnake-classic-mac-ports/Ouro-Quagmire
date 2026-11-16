@@ -1,0 +1,212 @@
+//! Sammy the Cyclebot's pictures (its own pack, `pack::build_sammy` of
+//! quagmire-original): a level as Sammy's drawing leaves it in the 640 x
+//! 480 offscreen (`quagmire_core::draw_sammy`). Pure: an RGB canvas, no SDL.
+
+use std::collections::BTreeMap;
+
+use anyhow::{Context, Result, anyhow};
+use quagmire_core::draw_sammy::{Paint, Port, still_parts};
+use quagmire_core::level::Level;
+use quagmire_core::rect::Rect;
+use quagmire_data::pack::{Image, decode_png};
+
+use crate::render::{Canvas, quickdraw_color};
+
+/// Sammy's screen and level offscreen.
+pub const WIDTH: usize = 640;
+pub const HEIGHT: usize = 480;
+
+/// The marker of Sammy's pack (the second line of `pack.txt`).
+pub const MARK: &str = "game Sammy the Cyclebot";
+
+/// Whether the pack's files are Sammy's.
+pub fn is_sammy(files: &BTreeMap<String, Vec<u8>>) -> bool {
+    files.get("pack.txt").is_some_and(|t| String::from_utf8_lossy(t).lines().nth(1) == Some(MARK))
+}
+
+/// Sammy's pictures (sheets and masks alike, opaque) and patterns.
+pub struct Assets {
+    pub pictures: BTreeMap<i16, Image>,
+    pub patterns: BTreeMap<i16, Image>,
+}
+
+impl Assets {
+    pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
+        let mut a = Assets { pictures: BTreeMap::new(), patterns: BTreeMap::new() };
+        for (name, data) in files {
+            let Some((dir, file)) = name.split_once('/') else { continue };
+            let Some(id) = file.strip_suffix(".png").and_then(|s| s.parse::<i16>().ok()) else { continue };
+            let map = match dir {
+                "pictures" => &mut a.pictures,
+                "patterns" => &mut a.patterns,
+                _ => continue,
+            };
+            map.insert(id, decode_png(data).with_context(|| name.clone())?);
+        }
+        Ok(a)
+    }
+
+    fn picture(&self, id: i16) -> Result<&Image> {
+        self.pictures.get(&id).ok_or_else(|| anyhow!("picture {id} missing"))
+    }
+}
+
+fn pixel(img: &Image, x: i32, y: i32) -> Option<[u8; 3]> {
+    if x < 0 || y < 0 || x as usize >= img.width || y as usize >= img.height {
+        return None;
+    }
+    let o = (y as usize * img.width + x as usize) * 4;
+    Some([img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]])
+}
+
+/// QuickDraw's CopyMask: for each pixel of `dst` the source pixel and the
+/// mask pixel (both rects stretched to `dst`, nearest), copied where the
+/// mask is black. Clipped to the canvas and the pictures.
+fn copy_mask(canvas: &mut Canvas, sheet: &Image, mask: &Image, src: Rect, mask_rect: Rect, dst: Rect) {
+    let size = |r: Rect| ((r.right - r.left) as i32, (r.bottom - r.top) as i32);
+    let ((sw, sh), (mw, mh), (dw, dh)) = (size(src), size(mask_rect), size(dst));
+    if sw <= 0 || sh <= 0 || mw <= 0 || mh <= 0 || dw <= 0 || dh <= 0 {
+        return;
+    }
+    for y in 0..dh {
+        for x in 0..dw {
+            let (dx, dy) = (dst.left as i32 + x, dst.top as i32 + y);
+            if dx < 0 || dy < 0 || dx as usize >= canvas.width || dy as usize >= canvas.height {
+                continue;
+            }
+            let m = pixel(mask, mask_rect.left as i32 + x * mw / dw, mask_rect.top as i32 + y * mh / dh);
+            if m != Some([0, 0, 0]) {
+                continue;
+            }
+            if let Some(c) = pixel(sheet, src.left as i32 + x * sw / dw, src.top as i32 + y * sh / dh) {
+                canvas.rgb[dy as usize * canvas.width + dx as usize] = c;
+            }
+        }
+    }
+}
+
+/// The level offscreen after `paints`: the background pattern tiled, the
+/// copies and lines on top. The saves (backgrounds into buffers) and the
+/// name box (text, the frontend's) leave it as it is; the window gets the
+/// same picture.
+pub fn picture_of(paints: &[Paint], assets: &Assets) -> Result<Canvas> {
+    let mut canvas = Canvas::new(WIDTH, HEIGHT);
+    let mut port = Port::Level;
+    for p in paints {
+        match *p {
+            Paint::SetPort(to) => port = to,
+            Paint::Background(id) => {
+                let pattern = assets.patterns.get(&id).ok_or_else(|| anyhow!("pattern {id} missing"))?;
+                canvas.tile(pattern);
+            }
+            Paint::Mask { sheet, mask, src, mask_rect, dst } => {
+                copy_mask(&mut canvas, assets.picture(sheet)?, assets.picture(mask)?, src, mask_rect, dst);
+            }
+            // QuickDraw draws a line with a 1 x 1 pen: its pixels from the
+            // start up to and with the end, here always one row
+            Paint::Line { from, to, color } if port == Port::Level => canvas.line(from, to, (1, 1), quickdraw_color(color)),
+            Paint::Line { .. } | Paint::Save { .. } | Paint::NameBox | Paint::Present => {}
+        }
+    }
+    Ok(canvas)
+}
+
+/// Level `level` as Sammy draws it (the tables built, `still_parts` run).
+pub fn level_picture(level: &mut Level, assets: &Assets) -> Result<Canvas> {
+    picture_of(&still_parts(level), assets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quagmire_core::level::{Kept, Title};
+    use quagmire_core::random::Random;
+
+    /// Sammy's pack and level 1 built as New Game does; None when the work
+    /// folder has no Sammy pack.
+    fn level_one() -> Option<(Level, Assets)> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/work/sammy/ouro-sammy-data.zip");
+        let Ok(zip) = std::fs::read(&path) else {
+            eprintln!("skipped: {} missing (target/release/ouro-quagmire-extract on Sammy)", path.display());
+            return None;
+        };
+        let files = quagmire_data::pack::read_zip(&zip).unwrap();
+        assert!(is_sammy(&files));
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let mut level = Level { title: Title::Sammy, ..Level::default() };
+        level.clear();
+        level.kept = Kept::new_game();
+        level.build(&scripts[0], 0, &mut Random::new(1));
+        Some((level, Assets::load(&files).unwrap()))
+    }
+
+    /// MAME's Quadra 700 shows each channel's value through the video's
+    /// gamma (seen over level 1: the standard palette's values 0, 34, 51,
+    /// ... 255 as 0, 56, 75, 92, 108, 123, 137, 150, 163, 176, 188, 199,
+    /// 211, 222, 232); undone here. Other values are kept.
+    fn ungamma(v: u8) -> u8 {
+        const SHOWN: [u8; 16] = [0, 56, 75, 92, 108, 123, 137, 150, 163, 176, 188, 199, 211, 222, 232, 255];
+        const VALUE: [u8; 16] = [0, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187, 204, 221, 238, 255, 255];
+        SHOWN.iter().position(|&s| s == v).map_or(v, |k| VALUE[k])
+    }
+
+    /// Level 1 against the running original's screenshot (MAME, Quadra 700,
+    /// 8 bit; re/work/sammy/mame/level1.png, taken 3 s into the level):
+    /// every pixel the drawing copies a sheet to, but where a sprite, the
+    /// name box or the status bar is in the screenshot. The background
+    /// pattern (direct colour) is shown by the 8-bit screen in its palette's
+    /// nearest colours and is left out.
+    #[test]
+    fn level_one_as_the_original_shows_it() {
+        let Some((mut level, assets)) = level_one() else { return };
+        let shot_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/work/sammy/mame/level1.png");
+        let Ok(shot) = std::fs::read(&shot_path) else {
+            eprintln!("skipped: {} missing", shot_path.display());
+            return;
+        };
+        let shot = decode_png(&shot).unwrap();
+        let paints = still_parts(&mut level);
+        let ours = picture_of(&paints, &assets).unwrap();
+        // the pixels the copies and lines cover: the same calls, white
+        let mut covered = Canvas::new(WIDTH, HEIGHT);
+        for p in &paints {
+            match *p {
+                Paint::Mask { sheet, mask, src, mask_rect, dst } => {
+                    let mut white = assets.picture(sheet).unwrap().clone();
+                    white.rgba.chunks_mut(4).for_each(|px| px[..3].copy_from_slice(&[255, 255, 255]));
+                    copy_mask(&mut covered, &white, assets.picture(mask).unwrap(), src, mask_rect, dst);
+                }
+                Paint::Line { from, to, .. } => covered.line(from, to, (1, 1), [255, 255, 255]),
+                _ => {}
+            }
+        }
+        // where the screenshot has sprites, the name box and the status bar
+        let skip = |x: usize, y: usize| y >= 395 || (y < 22 && x < 150) || (280..340).contains(&x) && y < 110 || (680 - 650..720 - 650).contains(&x) && (300..355).contains(&y) || (460..520).contains(&x) && (310..355).contains(&y);
+        let (mut equal, mut differing) = (0, Vec::new());
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                if covered.rgb[y * WIDTH + x] != [255, 255, 255] || skip(x, y) {
+                    continue;
+                }
+                let theirs = pixel(&shot, x as i32, y as i32).unwrap().map(ungamma);
+                if ours.rgb[y * WIDTH + x] == theirs {
+                    equal += 1;
+                } else {
+                    differing.push((x, y, ours.rgb[y * WIDTH + x], theirs));
+                }
+            }
+        }
+        eprintln!("{equal} pixels equal, {} differ", differing.len());
+        if std::env::var("SAMMY_PAIRS").is_ok() {
+            let mut pairs = std::collections::BTreeSet::new();
+            for (_, _, a, b) in &differing {
+                for k in 0..3 {
+                    pairs.insert((a[k], b[k]));
+                }
+            }
+            eprintln!("pairs {pairs:?}");
+        }
+        assert!(differing.is_empty(), "first differing: {:?}", &differing[..differing.len().min(8)]);
+        assert!(equal > 5000);
+    }
+}

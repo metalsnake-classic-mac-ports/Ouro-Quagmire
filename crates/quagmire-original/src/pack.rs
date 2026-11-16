@@ -141,3 +141,38 @@ pub fn build(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     }
     Ok(files)
 }
+
+/// The marker of a Sammy the Cyclebot pack (CelluSoft, 1994: Quagmire's
+/// sequel, the same engine): the second line of `pack.txt`.
+pub const SAMMY_MARK: &str = "game Sammy the Cyclebot";
+
+/// Sammy's pack: `pack.txt` (the format and [`SAMMY_MARK`]), `levels.txt`
+/// (Sammy's script format), every picture (resource type `tPIC`: PICT v2
+/// under another type) opaque in the screen's colours - sheets and masks
+/// alike, since Sammy's CopyMasks pair them by more than one rule (the
+/// lock's buttons, 191, have one small mask, 192) and the frontend applies
+/// the mask picture as the original does -, the patterns, the sounds.
+/// Not yet: frames, the help and story pictures' use.
+pub fn build_sammy(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    let mut files = BTreeMap::new();
+    files.insert("pack.txt".to_string(), format!("{FORMAT}\n{SAMMY_MARK}\n").into_bytes());
+    let code = |n: i16| res.get(b"CODE", n).map(|c| c.to_vec());
+    let (code0, code4, code5) = (code(0)?, code(4)?, code(5)?);
+    let scripts = crate::sammy_levels::extract(&code0, &code4[4..], &code5[4..]).map_err(|e| Error::Other(e.to_string()))?;
+    files.insert("levels.txt".to_string(), quagmire_data::levels::write(&scripts).into_bytes());
+    let pal = screen_palette(res)?;
+    for id in res.ids(b"tPIC") {
+        let p = pict::render(res.get(b"tPIC", id)?)?;
+        let rgb: Vec<[u8; 3]> = p.rgb.iter().map(|&c| on_screen(c, &pal)).collect();
+        files.insert(format!("pictures/{id}.png"), encode_png(&image(p.width, p.height, &rgb, |_| 255), false));
+    }
+    for id in res.ids(b"ppat") {
+        let p = ppat::decode(res.get(b"ppat", id)?)?;
+        files.insert(format!("patterns/{id}.png"), encode_png(&image(p.width, p.height, &p.rgb, |_| 255), false));
+    }
+    for id in res.ids(b"snd ") {
+        let s = snd::decode(res.get(b"snd ", id)?).ok_or_else(|| Error::Other(format!("snd {id}: not a sampled sound")))?;
+        files.insert(format!("sounds/{id}.wav"), encode_wav(s.rate, &s.samples));
+    }
+    Ok(files)
+}
