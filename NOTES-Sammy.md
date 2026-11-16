@@ -97,6 +97,18 @@ original does, and the tables are where the build writes them:
 platforms at -0x1600 + 34 i (34 bytes; Quagmire 18), the name at -0x7be
 ("Easy Street"), and the rest still to name.
 
+**21 levels against the running original** (2026-11-16, `re/tools/
+sammy_mame.py`: level 1 by New Game, the 20 levels with a code - 6, 11,
+... 86, 94 - by Password Continue; the dump about four seconds after the
+level's start). Per level 2255-2414 bytes equal and 25-75 differing, and
+the differing ones always in the same places: the robot's record, the
+records of enemies (they move; some are there by chance) and movers (a
+speed's sign), a teleporter's first byte (set in play), two handles,
+-0x8c4 and the lock's combination (-0x1616, random). Platforms, walls,
+ladders, items, wires, notes and the lock never differ. Not proved byte
+for byte: the enemy and mover fields at the build's end (the dump comes
+later) - TODO.md.
+
 ## Levels: the builders and their tables (2026-11-16)
 
 `re/tools/sammy_levels.py --calls` builds all 110 levels in Unicorn and
