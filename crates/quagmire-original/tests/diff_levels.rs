@@ -7,7 +7,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use quagmire_core::level::{Builder, Level};
+use quagmire_core::level::{Builder, Level, Title};
 use quagmire_core::random::Random;
 
 /// One level of levels.txt: header fields, calls (routine, raw words),
@@ -137,13 +137,13 @@ fn levels_match_the_original_builder() {
         let made = level.build(s, s.world.set, &mut Random::new(1));
         let calls: Vec<(u16, Vec<i32>)> = made
             .iter()
-            .map(|c| (c.builder.address(), c.args.iter().enumerate().map(|(n, &a)| a as i32 * if byte_arg(c.builder, n) { 256 } else { 1 }).collect()))
+            .map(|c| (c.builder.address(Title::Quagmire).unwrap(), c.args.iter().enumerate().map(|(n, &a)| a as i32 * if byte_arg(c.builder, n) { 256 } else { 1 }).collect()))
             .collect();
         let recorded_calls: Vec<(u16, Vec<i32>)> = r
             .calls
             .iter()
             .map(|(a, args)| {
-                let b = Builder::from_address(*a).unwrap();
+                let b = Builder::from_address(Title::Quagmire, *a).unwrap();
                 (*a, args.iter().enumerate().map(|(n, &v)| if byte_arg(b, n) { (v >> 8) * 256 } else { v }).collect())
             })
             .collect();

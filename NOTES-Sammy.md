@@ -159,6 +159,47 @@ lines and `rand` only) is not enough - either the extract tool runs the
 cases in its 68k interpreter (as it does the movies) or the pack's level
 format gets loops and values.
 
+## The level scripts in the port (2026-11-16)
+
+`quagmire_original::sammy_levels::extract` reads all 110 cases out of
+CODE 0, 4 and 5 into the core's `Script`s (as Quagmire's reader: the
+instruction forms the cases use, anything else an error with its
+address). The script format grew for it (`quagmire_core::level`,
+text in `quagmire_data::levels`):
+
+- four builders: `wire`, `note`, `lock`, `combination`; the others with
+  Sammy's argument counts (mover 8, teleporter 7) by `Title`;
+- `world` has a fourth number, the scenery (-0x1644);
+- values where a case computes: `$n` (variables: the registers d4-d7
+  and, as 8, the global -0x5ca), `combination(v)`, `left(v)` (a
+  platform's left end), `rand(n)`, sums;
+- steps: `set`, `for … end`, `if a = b … else … end`, `remove-enemy`,
+  `clear-combination`.
+
+Ten levels use them (25, 26, 29, 76-79, 91, 93, 95). What they do:
+a level with a lock draws its combination only while the entry is 0
+(`if combination(4) = 0`), so it stays over the level's visits; level
+25's case ends by clearing it (all eight entries, and the entered steps
+at -0x1632 + 2 i). Level 76 "Electric One" shows the combination's first
+number as that many enemies of kind 7 in a row; 93 and 95 put
+`combination(k)` items of a random kind (1-4) on platform k + 1 (from
+its left end + 10, 20 apart); 77 takes one of four enemies out at random
+and puts the exit's teleporter by the first number. `Level::build` runs
+the steps; for Sammy it fills only what the values read so far (the
+platforms, the combination) and draws the random numbers in the
+original's order - the other tables are still to port.
+
+**Checked** (`tests/diff_sammy_levels.rs`): every level's name, world
+and calls with all their arguments equal the original's run in Unicorn
+(`levels_calls.txt`, seed 1, the combination 0 before), and the text
+format gives every script back unchanged (written to
+`re/work/sammy/levels.txt`). Planted bugs caught: a loop one short, the
+combination's range, a platform's right end for its left, a `rand`
+argument's range, the `if`'s value. **Not reached**: `remove-enemy`
+drawing no number and a missing `clear-combination` change no call (the
+tables are not compared yet), and other seeds - other combinations -
+are not recorded.
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈
@@ -291,11 +332,13 @@ it is. So, in order:
    queue's, spikes, launcher, barrier, crawler, death_check, anim,
    robot_sprite, bomb, stamp_enemy. Those that pass are the first shared
    part.
-3. **The shared crate**: those routines move out of `quagmire-core`
-   into a crate both cores use; the parts of the state they read (an
-   enemy's record, the sprite queue, the level's tables) become shared
-   types, their sizes (10 platforms, 7 enemies...) a parameter per game.
-   Quagmire's tests must pass unchanged at every step.
+3. **One core, the game a parameter** (decided 2026-11-16, instead of a
+   shared crate under two cores: the shared routines work on the game's
+   state itself, and two cores would need that state behind traits):
+   `quagmire_core::level::Title` (Quagmire, Sammy) says whose rules
+   hold - sizes and counts, builders, later Sammy's own routines as
+   modules. What both share stays written once. Quagmire's tests must
+   pass unchanged at every step. Done so far: the level scripts (below).
 4. **The near-same routines** (24 at ≥ 0.9: most enemies, movers, the
    status bar): diff each pair's code, port the difference as Sammy's
    variant (a parameter or a hook where small, Sammy's own function where

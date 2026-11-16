@@ -10,5 +10,6 @@ pub mod pack;
 pub mod pict;
 pub mod ppat;
 pub mod resfork;
+pub mod sammy_levels;
 pub mod snd;
 pub mod text;

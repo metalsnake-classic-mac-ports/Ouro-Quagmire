@@ -5,13 +5,26 @@
 //! name and calls of seven builder routines with constant arguments (once
 //! a random choice between two lists of calls). The extract tool reads
 //! those calls out of the code ([`Script`]); [`Level::build`] does what
-//! the builders do. Table indices start at 1, as in the original; index 0
+//! the builders do. Sammy the Cyclebot's levels ([`Title::Sammy`]) have
+//! four more builders, and a few of them loops and computed arguments
+//! ([`Value`], the further [`Step`]s). Table indices start at 1, as in the original; index 0
 //! is unused.
 
 use crate::random::Random;
 use crate::rect::Rect;
 
-/// The builder routines of seg5, in the order of their addresses.
+/// Which game of the engine: Quagmire (1993) or its sequel Sammy the
+/// Cyclebot, built from the same code (NOTES-Sammy.md). What the two share
+/// is written once; where they differ, the title decides.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Title {
+    #[default]
+    Quagmire,
+    Sammy,
+}
+
+/// The builder routines the level scripts call. Addresses in the comments
+/// are Quagmire's (seg5); Sammy's are in [`Builder::address`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Builder {
     /// seg5:0x496e: i, x1, x2, y, type (byte), +8, +10, +12
@@ -27,11 +40,21 @@ pub enum Builder {
     /// seg5:0x4c28: i, kind, +6, +10, x, platform (or y), flag (byte), chance
     Enemy,
     /// seg5:0x4ea2: i, x, platform, dest level, arrival teleporter, its platform
+    /// (Sammy: and a byte)
     Teleporter,
+    /// Sammy only (CODE 5 0x31ae): i, y, from x, to x
+    Wire,
+    /// Sammy only (CODE 5 0x31e2): i, picture (1-3), number, platform, x
+    Note,
+    /// Sammy only (CODE 5 0x297e): ten words (NOTES-Sammy.md)
+    Lock,
+    /// Sammy only (CODE 5 0x2924): count, range - the lock's combination,
+    /// `count` numbers of 1..range
+    Combination,
 }
 
 impl Builder {
-    pub const ALL: [Builder; 7] = [
+    pub const ALL: [Builder; 11] = [
         Builder::Platform,
         Builder::Mover,
         Builder::Wall,
@@ -39,29 +62,53 @@ impl Builder {
         Builder::Ladder,
         Builder::Enemy,
         Builder::Teleporter,
+        Builder::Wire,
+        Builder::Note,
+        Builder::Lock,
+        Builder::Combination,
     ];
 
-    /// The routine's offset in CODE 5.
-    pub fn address(self) -> u16 {
-        match self {
-            Builder::Platform => 0x496e,
-            Builder::Mover => 0x49ca,
-            Builder::Wall => 0x4a14,
-            Builder::Item => 0x4ac0,
-            Builder::Ladder => 0x4b84,
-            Builder::Enemy => 0x4c28,
-            Builder::Teleporter => 0x4ea2,
-        }
+    /// The routine's offset in the title's CODE 5 (`None`: the title has
+    /// no such builder).
+    pub fn address(self, title: Title) -> Option<u16> {
+        Some(match (title, self) {
+            (Title::Quagmire, Builder::Platform) => 0x496e,
+            (Title::Quagmire, Builder::Mover) => 0x49ca,
+            (Title::Quagmire, Builder::Wall) => 0x4a14,
+            (Title::Quagmire, Builder::Item) => 0x4ac0,
+            (Title::Quagmire, Builder::Ladder) => 0x4b84,
+            (Title::Quagmire, Builder::Enemy) => 0x4c28,
+            (Title::Quagmire, Builder::Teleporter) => 0x4ea2,
+            (Title::Quagmire, _) => return None,
+            (Title::Sammy, Builder::Platform) => 0x2888,
+            (Title::Sammy, Builder::Combination) => 0x2924,
+            (Title::Sammy, Builder::Lock) => 0x297e,
+            (Title::Sammy, Builder::Mover) => 0x2a58,
+            (Title::Sammy, Builder::Wall) => 0x2aa8,
+            (Title::Sammy, Builder::Item) => 0x2bce,
+            (Title::Sammy, Builder::Ladder) => 0x2cdc,
+            (Title::Sammy, Builder::Enemy) => 0x2d80,
+            (Title::Sammy, Builder::Teleporter) => 0x3122,
+            (Title::Sammy, Builder::Wire) => 0x31ae,
+            (Title::Sammy, Builder::Note) => 0x31e2,
+        })
     }
 
-    /// Number of arguments.
-    pub fn arity(self) -> usize {
-        match self {
-            Builder::Platform | Builder::Enemy => 8,
-            Builder::Mover => 7,
-            Builder::Teleporter => 6,
-            Builder::Wall => 5,
-            Builder::Item | Builder::Ladder => 4,
+    /// Number of arguments in the title (0: the title has no such builder).
+    pub fn arity(self, title: Title) -> usize {
+        match (title, self) {
+            (_, Builder::Platform | Builder::Enemy) => 8,
+            (Title::Quagmire, Builder::Mover) => 7,
+            (Title::Sammy, Builder::Mover) => 8,
+            (Title::Quagmire, Builder::Teleporter) => 6,
+            (Title::Sammy, Builder::Teleporter) => 7,
+            (_, Builder::Wall) => 5,
+            (_, Builder::Item | Builder::Ladder) => 4,
+            (Title::Quagmire, _) => 0,
+            (Title::Sammy, Builder::Wire) => 4,
+            (Title::Sammy, Builder::Note) => 5,
+            (Title::Sammy, Builder::Lock) => 10,
+            (Title::Sammy, Builder::Combination) => 2,
         }
     }
 
@@ -75,6 +122,10 @@ impl Builder {
             Builder::Ladder => "ladder",
             Builder::Enemy => "enemy",
             Builder::Teleporter => "teleporter",
+            Builder::Wire => "wire",
+            Builder::Note => "note",
+            Builder::Lock => "lock",
+            Builder::Combination => "combination",
         }
     }
 
@@ -82,8 +133,8 @@ impl Builder {
         Builder::ALL.into_iter().find(|b| b.name() == s)
     }
 
-    pub fn from_address(a: u16) -> Option<Builder> {
-        Builder::ALL.into_iter().find(|b| b.address() == a)
+    pub fn from_address(title: Title, a: u16) -> Option<Builder> {
+        Builder::ALL.into_iter().find(|b| b.address(title) == Some(a))
     }
 }
 
@@ -94,12 +145,45 @@ pub struct Call {
     pub args: Vec<i16>,
 }
 
+/// A value a script computes when it runs (Sammy's levels with a lock:
+/// what they hold depends on the lock's random combination).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Value {
+    Const(i16),
+    /// A script variable (the original's registers d4-d7 and one global).
+    Var(u8),
+    /// Entry n (1..8) of the lock's combination.
+    Combination(Box<Value>),
+    /// The left end (x1) of platform n.
+    PlatformLeft(Box<Value>),
+    /// `rand(n)`, drawn when the value is taken.
+    Rand(i16),
+    Sum(Box<Value>, Box<Value>),
+}
+
+/// Script variables: 0-7 the registers d0-d7 (the scripts use d4-d7), 8
+/// Sammy's global -0x5ca.
+pub const VARIABLES: usize = 9;
+
 /// A step of a level script.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Step {
     Call(Call),
     /// `if rand(n) = value then … else …` (level 48).
     Random { n: i16, value: i16, then: Vec<Step>, otherwise: Vec<Step> },
+    /// A builder call with computed arguments (taken left to right).
+    Build { builder: Builder, args: Vec<Value> },
+    /// variable := value
+    Set { var: u8, value: Value },
+    /// `for var := from to to do …`: `to` is taken once, before the loop.
+    For { var: u8, from: Value, to: Value, body: Vec<Step> },
+    /// `if left = right then … else …`
+    IfEqual { left: Value, right: Value, then: Vec<Step>, otherwise: Vec<Step> },
+    /// Enemy n is taken out again (its "in use" flag cleared).
+    RemoveEnemy(Value),
+    /// The lock's combination (and what was entered of it) forgotten: all
+    /// eight entries 0, so the next level with a lock draws a new one.
+    ClearCombination,
 }
 
 /// What the first switch of seg5:0 sets per world.
@@ -111,6 +195,9 @@ pub struct World {
     pub set: i16,
     /// `-0x650`: the name box's frame colour (a QuickDraw colour constant).
     pub frame_color: i32,
+    /// Sammy's `-0x1644` (129-138 by world; what it selects is to find).
+    #[serde(default)]
+    pub scenery: i16,
 }
 
 /// A level as the original's code describes it.
@@ -263,6 +350,13 @@ pub struct Level {
     pub ladders: [Ladder; 11],
     /// `-0xb00 + 36 i`, i 1..5
     pub movers: [Mover; 6],
+    /// Which game's rules the build follows.
+    #[serde(default)]
+    pub title: Title,
+    /// Sammy: the lock's combination (`-0x1618 + 2 i`, i 1..8). It stays
+    /// over the level's builds: a script draws it only while it is 0.
+    #[serde(default)]
+    pub combination: [i16; 9],
 }
 
 impl Level {
@@ -310,11 +404,12 @@ impl Level {
         self.name = script.name.clone();
         self.world = script.world;
         let mut made = Vec::new();
-        self.run(&script.steps, previous, rng, &mut made);
+        let mut vars = [0i16; VARIABLES];
+        self.run(&script.steps, previous, rng, &mut vars, &mut made);
         made
     }
 
-    fn run(&mut self, steps: &[Step], previous: i16, rng: &mut Random, made: &mut Vec<Call>) {
+    fn run(&mut self, steps: &[Step], previous: i16, rng: &mut Random, vars: &mut [i16; VARIABLES], made: &mut Vec<Call>) {
         for s in steps {
             match s {
                 Step::Call(c) => {
@@ -323,8 +418,55 @@ impl Level {
                 }
                 Step::Random { n, value, then, otherwise } => {
                     let branch = if rng.rand(*n) == *value { then } else { otherwise };
-                    self.run(branch, previous, rng, made);
+                    self.run(branch, previous, rng, vars, made);
                 }
+                Step::Build { builder, args } => {
+                    let args = args.iter().map(|a| self.value(a, vars, rng)).collect();
+                    let c = Call { builder: *builder, args };
+                    self.call(&c, previous, rng);
+                    made.push(c);
+                }
+                Step::Set { var, value } => vars[*var as usize] = self.value(value, vars, rng),
+                Step::For { var, from, to, body } => {
+                    let last = self.value(to, vars, rng);
+                    vars[*var as usize] = self.value(from, vars, rng);
+                    while vars[*var as usize] <= last {
+                        self.run(body, previous, rng, vars, made);
+                        vars[*var as usize] += 1;
+                    }
+                }
+                Step::IfEqual { left, right, then, otherwise } => {
+                    let branch = if self.value(left, vars, rng) == self.value(right, vars, rng) { then } else { otherwise };
+                    self.run(branch, previous, rng, vars, made);
+                }
+                Step::RemoveEnemy(n) => {
+                    let n = self.value(n, vars, rng);
+                    if let Some(e) = self.enemies.get_mut(n as usize) {
+                        e.active = false;
+                    }
+                }
+                Step::ClearCombination => self.combination = [0; 9],
+            }
+        }
+    }
+
+    /// What a script value is now.
+    fn value(&self, v: &Value, vars: &[i16; VARIABLES], rng: &mut Random) -> i16 {
+        match v {
+            Value::Const(c) => *c,
+            Value::Var(k) => vars[*k as usize],
+            Value::Combination(n) => {
+                let n = self.value(n, vars, rng);
+                self.combination.get(n as usize).copied().unwrap_or(0)
+            }
+            Value::PlatformLeft(n) => {
+                let n = self.value(n, vars, rng);
+                self.platforms.get(n as usize).map_or(0, |p| p.x1)
+            }
+            Value::Rand(n) => rng.rand(*n),
+            Value::Sum(a, b) => {
+                let a = self.value(a, vars, rng);
+                a.wrapping_add(self.value(b, vars, rng))
             }
         }
     }
@@ -334,9 +476,14 @@ impl Level {
     }
 
     fn call(&mut self, c: &Call, previous: i16, rng: &mut Random) {
+        if self.title == Title::Sammy {
+            return self.call_sammy(c, rng);
+        }
         let a = &c.args;
         let i = a[0] as usize;
         match c.builder {
+            // Sammy's own: Quagmire's scripts have none
+            Builder::Wire | Builder::Note | Builder::Lock | Builder::Combination => {}
             Builder::Platform => {
                 let p = &mut self.platforms[i];
                 p.active = true;
@@ -405,6 +552,43 @@ impl Level {
                 t.arrive = a[4];
                 t.arrive_platform = a[5];
             }
+        }
+    }
+
+    /// Sammy's builders, as far as they are ported: what the scripts'
+    /// values read (a platform's left end, the combination) and the random
+    /// numbers drawn, in the original's order. The other tables (walls,
+    /// items, enemies ...: NOTES-Sammy.md) are not filled yet.
+    fn call_sammy(&mut self, c: &Call, rng: &mut Random) {
+        let a = &c.args;
+        match c.builder {
+            // CODE 5 0x2888
+            Builder::Platform => {
+                if let Some(p) = self.platforms.get_mut(a[0] as usize) {
+                    p.active = true;
+                    p.x1 = a[1];
+                    p.x2 = a[2];
+                    p.y = a[3];
+                    p.kind = a[4] as u8;
+                    p.f8 = a[5];
+                    p.f10 = a[6];
+                    p.f12 = a[7];
+                    p.flags = [0; 3];
+                }
+            }
+            // CODE 5 0x2924(count, range): the eight entries cleared, then
+            // `count` numbers of 1..range
+            Builder::Combination => {
+                self.combination = [0; 9];
+                for n in 1..=a[0].clamp(0, 8) {
+                    self.combination[n as usize] = rng.rand(a[1]);
+                }
+            }
+            // CODE 5 0x2d80 draws rand(100) first, placed or not
+            Builder::Enemy => {
+                rng.rand(100);
+            }
+            _ => {}
         }
     }
 

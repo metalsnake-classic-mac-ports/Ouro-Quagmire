@@ -62,11 +62,16 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Read its main loop and robot states; what the builders' new fields mean (the
       platform's and wall's end pieces, the teleporter's byte and its 276 bytes, the
       mover's +0x24), the wires, the note (0x31e2), the lock and its combination
-- [ ] Sammy's levels into a pack: the level reader for CODE 4 / 5 (four switches,
-      builders through the jump table), checked against `sammy_levels.py --calls`
-- [ ] The shared core, steps 3-5 of NOTES-Sammy.md "Plan for the shared core" (1 and 2
-      done: 17 routines the same, the sprite queue's size a parameter); next: the
-      shared crate with those routines, Quagmire's tests unchanged
+- [ ] Sammy's level tables in `Level::build` (`call_sammy` fills only platforms and
+      the combination): walls, items (with the flags kept per level), enemies (25
+      kinds' sizes), teleporters, movers, ladders, wires, notes, the lock - against
+      the tables after the build in Unicorn (which also reaches `remove-enemy` and
+      `clear-combination`), with further seeds for the levels with a combination
+- [ ] A pack for Sammy: the extract tool for its application (levels.txt is read
+      and checked; pictures, sounds, frames to come)
+- [ ] The core for both games, steps 3-5 of NOTES-Sammy.md "Plan for the shared core"
+      (one core with `Title`; the level scripts done): next the sprite queue's size
+      (18 against 15) and the tables' sizes by title, then the near-same routines
 - [ ] lockstep coverage: barrier reaches 316 of 512 instructions (sub-states the fill
       does not hit); seed it with values from a recorded run
 

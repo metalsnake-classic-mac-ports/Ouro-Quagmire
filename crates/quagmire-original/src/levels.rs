@@ -8,7 +8,7 @@
 //! the instruction forms they use. Anything else is an error naming its
 //! address, so nothing is skipped unnoticed.
 
-use quagmire_core::level::{Builder, Call, Script, Step, World};
+use quagmire_core::level::{Builder, Call, Script, Step, Title, World};
 
 use crate::bytes::{be16, be32};
 
@@ -162,8 +162,8 @@ fn steps(c: &[u8], mut at: usize, stop: Option<usize>, exit: usize, name: &mut O
             }
             0x4eba => {
                 let target = (at as isize + 2 + s16(c, at + 2) as isize) as usize;
-                let b = Builder::from_address(target as u16).ok_or(Error::Unexpected(at, op))?;
-                let n = b.arity();
+                let b = Builder::from_address(Title::Quagmire, target as u16).ok_or(Error::Unexpected(at, op))?;
+                let n = b.arity(Title::Quagmire);
                 if stack.len() < n {
                     return Err(Error::Bad("builder call with too few arguments"));
                 }
