@@ -225,6 +225,10 @@ pub struct Platform {
     pub f12: i16,
     /// +14, +15, +16 (cleared by the builder)
     pub flags: [u8; 3],
+    /// Sammy (+0x12, +0x1a): its two ends as short upright pieces at x1
+    /// and x2 - 10, from y to y + 10
+    #[serde(default)]
+    pub ends: [Edge; 2],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -242,6 +246,13 @@ pub struct Teleporter {
     pub platform: i16,
     /// +10: the dome
     pub rect: Rect,
+    /// Sammy: the builder's byte argument (+2; Sammy's record keeps the
+    /// fields above two bytes further on)
+    #[serde(default)]
+    pub p2: u8,
+    /// Sammy +0x14: 0x120 from the builder
+    #[serde(default)]
+    pub p20: i16,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -274,6 +285,9 @@ pub struct Enemy {
     /// +46, +48: the slicer's speed (x, y)
     pub vx: i16,
     pub vy: i16,
+    /// Sammy +0x32 (cleared by the builder)
+    #[serde(default)]
+    pub p50: i16,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -295,6 +309,10 @@ pub struct Wall {
     pub y1: i16,
     pub y2: i16,
     pub x: i16,
+    /// Sammy (+8, +0x2a): its two ends as short flat pieces at y1 and
+    /// y2 - 10, from x to x + 10
+    #[serde(default)]
+    pub ends: [Edge; 2],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -326,6 +344,187 @@ pub struct Mover {
     pub position: i16,
     /// +0x22
     pub speed: i16,
+    /// Sammy +0x24: the builder's byte argument
+    #[serde(default)]
+    pub p24: u8,
+}
+
+/// Sammy: a short piece at a platform's or a wall's end (in a platform's
+/// record upright, at `at` = x from `from` to `to` = y + 10; in a wall's
+/// flat, at `at` = y from x to x + 10).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Edge {
+    pub active: bool,
+    pub from: i16,
+    pub to: i16,
+    pub at: i16,
+}
+
+/// Sammy: a coloured wire the robot can hook onto (CODE 5 0x31ae;
+/// `-0x1680 + 8 i`, i 1..6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Wire {
+    /// +0
+    pub active: bool,
+    /// +2, +4: its ends (x)
+    pub from: i16,
+    pub to: i16,
+    /// +6
+    pub y: i16,
+}
+
+/// Sammy: a note lying on a platform (CODE 5 0x31e2; `-0x936 + 18 i`,
+/// i 1..5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Note {
+    /// +0
+    pub active: bool,
+    /// +1 (cleared with the level)
+    pub p1: u8,
+    /// +4
+    pub platform: i16,
+    /// +6: 8 x 9 above the platform
+    pub rect: Rect,
+    /// +0xe: which of three pictures
+    pub picture: i16,
+    /// +0x10: most likely the number of the note's text
+    pub number: i16,
+}
+
+/// Sammy: the level's lock (CODE 5 0x297e; the globals -0x1642 .. -0x1618).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Lock {
+    /// -0x1642: the level has a lock (cleared with the level)
+    pub active: bool,
+    /// -0x1641 (cleared by the builder)
+    pub p1641: u8,
+    /// -0x1640: 1 - the lock keeps a mover away until the level is solved;
+    /// 0 - it keeps a wall (the one in `target`) until then
+    pub mover: bool,
+    /// -0x163e: the number of steps (1-5)
+    pub steps_count: i16,
+    /// -0x163c, -0x163a (arguments 1 and 2), -0x1638, -0x1636 (cleared)
+    pub p163c: i16,
+    pub p163a: i16,
+    pub p1638: i16,
+    pub p1636: i16,
+    /// -0x1634: the mover or wall it holds (1000 and more: none)
+    pub target: i16,
+    /// -0x1632: argument 4
+    pub p1632: i16,
+    /// -0x1620 + 2 k: its steps (0: none)
+    pub steps: [i16; 5],
+}
+
+/// Sammy keeps per level over the whole game what is gone: an item taken,
+/// a wall or an enemy out, the level solved. The original's four tables lie
+/// one after another in the globals (enemies `-0x259b + 8 level + i`, items
+/// `-0x227f + 12 level + i`, solved `-0x1dc3 + level`, walls `-0x1d69 + 10
+/// level + i`), and New Game (CODE 1 0x6446) sets them for levels 1-100
+/// only: the unreachable levels 101-110 read the next table's bytes
+/// (level 110's items: walls of level 1). So they are kept here as the one
+/// block of bytes they are, from -0x259b to -0x1900 (what lies past the
+/// walls' table - other globals, read only by level 110's walls - is 0).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Kept {
+    pub bytes: Vec<u8>,
+}
+
+impl Kept {
+    const START: i32 = -0x259b;
+    const END: i32 = -0x1900;
+
+    /// New Game's values (CODE 1 0x6446): every enemy, wall and item there
+    /// in levels 1-100, none solved.
+    pub fn new_game() -> Kept {
+        let mut k = Kept { bytes: vec![0; (Kept::END - Kept::START) as usize] };
+        for level in 1..=100 {
+            for i in 1..=7 {
+                k.set(Kept::enemy_at(level, i), true);
+            }
+            for i in 1..=10 {
+                k.set(Kept::wall_at(level, i), true);
+            }
+            k.set(Kept::solved_at(level), false);
+            for i in 1..=12 {
+                k.set(Kept::item_at(level, i), true);
+            }
+        }
+        k
+    }
+
+    fn enemy_at(level: i16, i: usize) -> i32 {
+        -0x259b + 8 * level as i32 + i as i32
+    }
+
+    fn item_at(level: i16, i: usize) -> i32 {
+        -0x227f + 12 * level as i32 + i as i32
+    }
+
+    fn solved_at(level: i16) -> i32 {
+        -0x1dc3 + level as i32
+    }
+
+    fn wall_at(level: i16, i: usize) -> i32 {
+        -0x1d69 + 10 * level as i32 + i as i32
+    }
+
+    fn get(&self, at: i32) -> bool {
+        self.bytes.get((at - Kept::START) as usize).is_some_and(|&b| b != 0)
+    }
+
+    fn set(&mut self, at: i32, value: bool) {
+        if let Some(b) = self.bytes.get_mut((at - Kept::START) as usize) {
+            *b = value as u8;
+        }
+    }
+
+    pub fn enemy(&self, level: i16, i: usize) -> bool {
+        self.get(Kept::enemy_at(level, i))
+    }
+
+    pub fn item(&self, level: i16, i: usize) -> bool {
+        self.get(Kept::item_at(level, i))
+    }
+
+    pub fn wall(&self, level: i16, i: usize) -> bool {
+        self.get(Kept::wall_at(level, i))
+    }
+
+    pub fn solved(&self, level: i16) -> bool {
+        self.get(Kept::solved_at(level))
+    }
+
+    pub fn set_enemy(&mut self, level: i16, i: usize, there: bool) {
+        self.set(Kept::enemy_at(level, i), there);
+    }
+
+    pub fn set_item(&mut self, level: i16, i: usize, there: bool) {
+        self.set(Kept::item_at(level, i), there);
+    }
+
+    pub fn set_wall(&mut self, level: i16, i: usize, there: bool) {
+        self.set(Kept::wall_at(level, i), there);
+    }
+
+    pub fn set_solved(&mut self, level: i16, solved: bool) {
+        self.set(Kept::solved_at(level), solved);
+    }
+}
+
+/// Reads a table saved with fewer entries (a save of before the table grew
+/// for Sammy) and fills the rest with empty entries.
+fn padded<'de, D, T, const N: usize>(d: D) -> Result<[T; N], D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de> + Default + Copy,
+{
+    let read: Vec<T> = serde::Deserialize::deserialize(d)?;
+    let mut out = [T::default(); N];
+    for (slot, value) in out.iter_mut().zip(read) {
+        *slot = value;
+    }
+    Ok(out)
 }
 
 /// The level tables and the globals the builder sets.
@@ -338,12 +537,14 @@ pub struct Level {
     pub world: World,
     /// `-0xc8a + 18 i`, i 1..10
     pub platforms: [Platform; 11],
-    /// `-0x8dc + 18 i`, i 1..3
-    pub teleporters: [Teleporter; 4],
+    /// `-0x8dc + 18 i`, i 1..3 (Sammy: `-0xf9c + 276 i`, i 1..5)
+    #[serde(deserialize_with = "padded")]
+    pub teleporters: [Teleporter; 6],
     /// `-0xa5a + 50 i`, i 1..7
     pub enemies: [Enemy; 8],
-    /// `-0xbd0 + 12 i`, i 1..6
-    pub items: [Item; 7],
+    /// `-0xbd0 + 12 i`, i 1..6 (Sammy: `-0x1496 + 12 i`, i 1..12)
+    #[serde(deserialize_with = "padded")]
+    pub items: [Item; 13],
     /// `-0xb84 + 8 i`, i 1..10
     pub walls: [Wall; 11],
     /// `-0xb34 + 8 i`, i 1..10
@@ -357,12 +558,28 @@ pub struct Level {
     /// over the level's builds: a script draws it only while it is 0.
     #[serde(default)]
     pub combination: [i16; 9],
+    /// Sammy: the steps entered of the combination (`-0x1632 + 2 i`, i 1..8)
+    #[serde(default)]
+    pub entered: [i16; 9],
+    /// Sammy's wires, notes and lock
+    #[serde(default)]
+    pub wires: [Wire; 7],
+    #[serde(default)]
+    pub notes: [Note; 6],
+    #[serde(default)]
+    pub lock: Lock,
+    /// Sammy: what is gone per level (`Kept::new_game` at New Game)
+    #[serde(default)]
+    pub kept: Kept,
 }
 
 impl Level {
     /// seg1:0x55de: clear the "in use" flags before a build. Other fields
     /// keep their old values, as in the original.
     pub fn clear(&mut self) {
+        if self.title == Title::Sammy {
+            return self.clear_sammy();
+        }
         for i in &mut self.items[1..=6] {
             i.active = false;
         }
@@ -445,7 +662,10 @@ impl Level {
                         e.active = false;
                     }
                 }
-                Step::ClearCombination => self.combination = [0; 9],
+                Step::ClearCombination => {
+                    self.combination[1..=8].fill(0);
+                    self.entered[1..=8].fill(0);
+                }
             }
         }
     }
@@ -555,41 +775,284 @@ impl Level {
         }
     }
 
-    /// Sammy's builders, as far as they are ported: what the scripts'
-    /// values read (a platform's left end, the combination) and the random
-    /// numbers drawn, in the original's order. The other tables (walls,
-    /// items, enemies ...: NOTES-Sammy.md) are not filled yet.
+    /// Sammy's clear (CODE 1 0x622a). As Quagmire's it leaves most fields
+    /// as they were: only these are cleared. (It also frees three
+    /// offscreen pictures, the frontend's, and clears -0x269a, not known.)
+    fn clear_sammy(&mut self) {
+        self.world.scenery = 0;
+        self.lock.active = false;
+        for w in &mut self.wires[1..=6] {
+            w.active = false;
+        }
+        for i in &mut self.items[1..=12] {
+            i.active = false;
+        }
+        for n in &mut self.notes[1..=5] {
+            n.active = false;
+            n.p1 = 0;
+        }
+        // walls and platforms: the record's flag and the ends' numbers (not
+        // the ends' flags)
+        for w in &mut self.walls[1..=10] {
+            w.active = false;
+            for e in &mut w.ends {
+                (e.from, e.to, e.at) = (0, 0, 0);
+            }
+        }
+        for p in &mut self.platforms[1..=10] {
+            p.active = false;
+            for e in &mut p.ends {
+                (e.from, e.to, e.at) = (0, 0, 0);
+            }
+        }
+        for m in &mut self.movers[1..=5] {
+            m.active = false;
+        }
+        for l in &mut self.ladders[1..=10] {
+            l.active = false;
+        }
+        for t in &mut self.teleporters[1..=5] {
+            t.used = false;
+            t.active = false;
+        }
+        for e in &mut self.enemies[1..=7] {
+            e.visible = false;
+            e.active = false;
+            e.kind = 0;
+            e.p6 = 0;
+            e.sub = 0;
+            e.p10 = 0;
+            e.rect = Rect::default();
+            e.old_rect = Rect::default();
+        }
+    }
+
+    /// Sammy's builders (CODE 5; NOTES-Sammy.md, "Levels: the builders and
+    /// their tables"). Byte arguments hold their value.
     fn call_sammy(&mut self, c: &Call, rng: &mut Random) {
         let a = &c.args;
+        let i = a[0] as usize;
+        let number = self.number;
         match c.builder {
-            // CODE 5 0x2888
+            // CODE 5 0x2888: i, x1, x2, y, kind (byte), three trap doors' x
             Builder::Platform => {
-                if let Some(p) = self.platforms.get_mut(a[0] as usize) {
-                    p.active = true;
-                    p.x1 = a[1];
-                    p.x2 = a[2];
-                    p.y = a[3];
-                    p.kind = a[4] as u8;
-                    p.f8 = a[5];
-                    p.f10 = a[6];
-                    p.f12 = a[7];
-                    p.flags = [0; 3];
-                }
+                let p = &mut self.platforms[i];
+                p.active = true;
+                p.x1 = a[1];
+                p.x2 = a[2];
+                p.y = a[3];
+                p.f8 = a[5];
+                p.f10 = a[6];
+                p.f12 = a[7];
+                p.flags = [0; 3];
+                p.kind = a[4] as u8;
+                p.ends[0] = Edge { active: true, from: p.y, to: p.y + 10, at: p.x1 };
+                p.ends[1] = Edge { active: true, from: p.y, to: p.y + 10, at: p.x2 - 10 };
             }
-            // CODE 5 0x2924(count, range): the eight entries cleared, then
-            // `count` numbers of 1..range
+            // CODE 5 0x2924(count, range): the eight entries and the entered
+            // steps cleared, then `count` numbers of 1..range
             Builder::Combination => {
-                self.combination = [0; 9];
-                for n in 1..=a[0].clamp(0, 8) {
+                self.combination[1..=8].fill(0);
+                self.entered[1..=8].fill(0);
+                for n in 1..=a[0] {
                     self.combination[n as usize] = rng.rand(a[1]);
                 }
             }
-            // CODE 5 0x2d80 draws rand(100) first, placed or not
-            Builder::Enemy => {
-                rng.rand(100);
+            // CODE 5 0x297e
+            Builder::Lock => {
+                let l = &mut self.lock;
+                l.active = true;
+                l.p163c = a[0];
+                l.p163a = a[1];
+                l.p1638 = 0;
+                l.p1636 = 0;
+                l.p1641 = 0;
+                l.mover = a[4] != 0;
+                l.target = a[2];
+                l.steps_count = 1;
+                l.steps[0] = a[5];
+                l.p1632 = a[3];
+                self.entered[1..=8].fill(0);
+                for k in 1..=4 {
+                    if a[5 + k] != 0 {
+                        l.steps[k] = a[5 + k];
+                        l.steps_count = k as i16 + 1;
+                    }
+                }
+                // not solved yet: the mover the lock holds is not there
+                let solved = self.kept.solved(number);
+                if !solved && l.mover && l.target < 1000
+                    && let Some(m) = self.movers.get_mut(l.target as usize)
+                {
+                    m.active = false;
+                }
             }
-            _ => {}
+            // CODE 5 0x2a58: i, position, from, to, fixed, speed, horizontal (byte), a byte
+            Builder::Mover => {
+                let m = &mut self.movers[i];
+                m.active = true;
+                m.position = a[1];
+                m.from = a[2];
+                m.to = a[3];
+                m.fixed = a[4];
+                m.p24 = a[7] as u8;
+                m.speed = a[5];
+                m.horizontal = a[6] != 0;
+            }
+            // CODE 5 0x2aa8: i, y1, y2, x, kind (byte) - only while the level
+            // keeps it, and once solved not the wall the lock held
+            Builder::Wall => {
+                let solved = self.kept.solved(number);
+                let held = solved && !self.lock.mover && self.lock.target == i as i16;
+                if self.kept.wall(number, i) && !held {
+                    let w = &mut self.walls[i];
+                    w.active = true;
+                    w.y1 = a[1];
+                    w.y2 = a[2];
+                    w.x = a[3];
+                    w.kind = a[4] as u8;
+                    w.ends[0] = Edge { active: true, from: w.x, to: w.x + 10, at: w.y1 };
+                    w.ends[1] = Edge { active: true, from: w.x, to: w.x + 10, at: w.y2 - 10 };
+                }
+            }
+            // CODE 5 0x2bce: i, kind, x, platform - only while the level keeps it
+            Builder::Item => {
+                if self.kept.item(number, i) {
+                    let (kind, x, plat) = (a[1], a[2], a[3]);
+                    let y = self.platform_y(plat);
+                    let it = &mut self.items[i];
+                    it.active = true;
+                    it.kind = kind;
+                    // (dy, w, h) by kind (CODE 5 0x2b5e)
+                    let size = match kind {
+                        1 | 2 | 6..=11 => Some((-14, 5, 14)),
+                        3 => Some((-6, 10, 6)),
+                        4 => Some((-5, 10, 5)),
+                        5 => Some((-3, 10, 3)),
+                        12 => Some((-9, 11, 9)),
+                        13 => Some((-13, 7, 13)),
+                        _ => None,
+                    };
+                    if let Some((dy, w, h)) = size {
+                        it.rect = Rect::set(x, y + dy, x + w, y + dy + h);
+                    }
+                }
+            }
+            // CODE 5 0x2cdc: i, from platform, to platform, x
+            Builder::Ladder => {
+                let l = &mut self.ladders[i];
+                l.active = true;
+                l.from = a[1];
+                l.to = a[2];
+                l.x = a[3];
+            }
+            Builder::Enemy => self.enemy_sammy(a, rng),
+            // CODE 5 0x3122: i, x, platform, dest level, arrival teleporter,
+            // its platform, a byte
+            Builder::Teleporter => {
+                let (x, plat) = (a[1], a[2]);
+                let y = self.platform_y(plat);
+                let t = &mut self.teleporters[i];
+                t.p2 = a[6] as u8;
+                t.p20 = 0x120;
+                t.platform = plat;
+                t.active = true;
+                t.dest = a[3];
+                t.rect = Rect::set(x, y - 70, x + 27, y - 52);
+                t.arrive = a[4];
+                t.arrive_platform = a[5];
+            }
+            // CODE 5 0x31ae: i, y, from, to
+            Builder::Wire => {
+                let w = &mut self.wires[i];
+                w.active = true;
+                w.from = a[2];
+                w.to = a[3];
+                w.y = a[1];
+            }
+            // CODE 5 0x31e2: i, picture, number, platform, x
+            Builder::Note => {
+                let (plat, x) = (a[3], a[4]);
+                let y = self.platform_y(plat);
+                let n = &mut self.notes[i];
+                n.active = true;
+                n.picture = a[1];
+                n.number = a[2];
+                n.platform = plat;
+                n.rect = Rect::set(x, y - 44, x + 8, y - 35);
+            }
         }
+    }
+
+    /// CODE 5 0x2d80: i, kind, +6, +10, x, platform (or y), flag (byte),
+    /// chance. `rand(100)` first; placed only if it is at most the chance
+    /// and the level keeps the enemy. The rect by kind as Quagmire's
+    /// (`seg5:0x4bb8`), 25 kinds.
+    fn enemy_sammy(&mut self, a: &[i16], rng: &mut Random) {
+        let (i, kind, p6, p10, x, plat, flag, chance) = (a[0] as usize, a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
+        if rng.rand(100) > chance || !self.kept.enemy(self.number, i) {
+            return;
+        }
+        let y = if (1..=10).contains(&plat) { self.platform_y(plat) } else { 0 };
+        let e = &mut self.enemies[i];
+        e.visible = true;
+        e.active = true;
+        e.kind = kind;
+        e.sub = 1;
+        e.flag = flag as u8;
+        e.p6 = p6;
+        e.rect = Rect::set(x, plat, 0, 0);
+        // (dy, w, h) by kind (the cases at CODE 5 0x2e36 ...)
+        let size = match kind {
+            1 => Some((-10, 19, 10)),
+            2 => Some((-23, 50, 24)),
+            3 => Some((-27, 31, 27)),
+            4 => Some((-47, 11, 0)),
+            6 => Some((-9, 0, 0)),
+            7 => Some((6, 7, 9)),
+            8 => Some((-3, 25, 3)),
+            9 if p6 == 1 => Some((-5, 12, 5)),
+            9 => Some((-5, 18, 5)),
+            10 => Some((6, 17, 6)),
+            11 => Some((-32, 24, 32)),
+            12 => Some((-32, 18, 32)),
+            13 => Some((-12, 42, 12)),
+            14 => Some((-43, 13, 43)),
+            15 => Some((-32, 17, 32)),
+            18 => Some((-6, 21, 6)),
+            19 => Some((-38, 20, 38)),
+            22 => Some((-15, 27, 15)),
+            23 => Some((-30, 31, 24)),
+            _ => None,
+        };
+        if let Some((dy, w, h)) = size {
+            let r = Rect::set(x, y + dy, x + w, y + dy + h);
+            if kind == 11 || kind == 13 {
+                e.zone = r;
+            } else {
+                e.rect = r;
+            }
+        } else if kind == 5 {
+            e.rect.right = e.rect.left + 33;
+            e.rect.bottom = e.rect.top + 37;
+        } else if kind == 21 {
+            e.rect = Rect::set(x, 0, x, 0);
+        }
+        e.old_rect = e.rect;
+        e.p10 = p10;
+        e.p12 = 1;
+        if matches!(kind, 15 | 17 | 18 | 19 | 20 | 22 | 23) {
+            e.p12 = plat;
+        }
+        if kind == 19 {
+            e.visible = e.flag != 0;
+        }
+        if kind == 2 {
+            e.sub = e.p10;
+        }
+        e.vx = 0;
+        e.vy = 0;
+        e.p50 = 0;
     }
 
     /// seg5:0x4c28: placed only if `rand(100) <= chance`; the rect from

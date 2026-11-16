@@ -62,11 +62,9 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Read its main loop and robot states; what the builders' new fields mean (the
       platform's and wall's end pieces, the teleporter's byte and its 276 bytes, the
       mover's +0x24), the wires, the note (0x31e2), the lock and its combination
-- [ ] Sammy's level tables in `Level::build` (`call_sammy` fills only platforms and
-      the combination): walls, items (with the flags kept per level), enemies (25
-      kinds' sizes), teleporters, movers, ladders, wires, notes, the lock - against
-      the tables after the build in Unicorn (which also reaches `remove-enemy` and
-      `clear-combination`), with further seeds for the levels with a combination
+- [ ] Sammy in the game: `Game` with `Title::Sammy` (New Game sets `Kept::new_game`;
+      the game marks items taken, walls and enemies gone, levels solved), the robot,
+      the 640 x 480 screen; then the frame runner against Sammy's original
 - [ ] A pack for Sammy: the extract tool for its application (levels.txt is read
       and checked; pictures, sounds, frames to come)
 - [ ] The core for both games, steps 3-5 of NOTES-Sammy.md "Plan for the shared core"
