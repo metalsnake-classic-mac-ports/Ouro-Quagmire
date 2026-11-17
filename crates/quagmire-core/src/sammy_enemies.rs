@@ -217,4 +217,137 @@ impl Game {
             self.stamps.push(Stamp::Copy { from: Source::Slot(slot), to: Surface::Slot(slot), src: self.scratch2, dst: self.scratch });
         }
     }
+
+    /// Kind 22, the dog (CODE 7 0xb36; the help's Cocker Spaniel): walks
+    /// its platform (+12) +10 px a frame (10; the flag +1: to the left),
+    /// its picture a column of 16 px rows (wrapping past 112), turning in
+    /// 8 frames 5 px before an end (20-27 to the right, 30-37 to the left;
+    /// the turn sets +2). With the robot standing on its platform ahead of
+    /// it and +2 set it runs at it biting (50, sound 454): 2 · +10 a frame,
+    /// 10 energy a frame on touching (its rect 4 px lower), until 40 px past
+    /// the robot or 20 px before an end (which clears +2: it bites again
+    /// only after a turn). Shot (500): back to what it did, sound 456, 500
+    /// points lost. Facing left its frames are 29 px to the right.
+    pub(crate) fn dog(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        let mut lower = e.rect;
+        lower.top += 4;
+        self.scratch2 = lower;
+        let hit = sect(self.robot.rect, lower);
+        self.scratch3 = if hit { crate::game::intersection(self.robot.rect, lower) } else { Rect::default() };
+        let state = self.robot.state;
+        if hit && state != 55 && state != 1 && state != 50 && e.sub == 50 {
+            self.robot.energy -= 10;
+        }
+        if e.sub == 500 {
+            self.sound(456, 4);
+            self.level.enemies[i].sub = e.p6;
+            self.robot.score -= 500;
+        }
+        match self.level.enemies[i].sub {
+            20 => self.enemy_anim(i, 21, [0, 128, 25, 143], [2, 0, 0, 0]),
+            21 => {
+                let e = &mut self.level.enemies[i];
+                e.flag = 0;
+                e.visible = true;
+                self.enemy_anim(i, 22, [0, 238, 22, 253], [3, 0, 0, 0]);
+            }
+            22 => self.enemy_anim(i, 23, [0, 222, 17, 237], [5, 0, 0, 0]),
+            23 => self.enemy_anim(i, 24, [0, 206, 11, 221], [6, 0, 0, 0]),
+            24 => self.enemy_anim(i, 25, [0, 190, 17, 205], [0, 0, 6, 0]),
+            25 => self.enemy_anim(i, 26, [0, 174, 22, 189], [0, 0, 5, 0]),
+            26 => self.enemy_anim(i, 27, [0, 128, 25, 143], [0, 0, 3, 0]),
+            27 => self.enemy_anim(i, 11, [0, 0, 27, 15], [0, 0, 2, 0]),
+            30 => self.enemy_anim(i, 31, [0, 128, 25, 143], [0, 0, -2, 0]),
+            31 => self.enemy_anim(i, 32, [0, 174, 22, 189], [0, 0, -3, 0]),
+            32 => self.enemy_anim(i, 33, [0, 190, 17, 205], [0, 0, -5, 0]),
+            33 => self.enemy_anim(i, 34, [0, 206, 11, 221], [0, 0, -6, 0]),
+            34 => self.enemy_anim(i, 35, [0, 222, 17, 237], [-6, 0, 0, 0]),
+            35 => self.enemy_anim(i, 36, [0, 238, 22, 253], [-5, 0, 0, 0]),
+            36 => {
+                let e = &mut self.level.enemies[i];
+                e.flag = 1;
+                e.visible = true;
+                self.enemy_anim(i, 37, [0, 128, 25, 143], [-3, 0, 0, 0]);
+            }
+            37 => self.enemy_anim(i, 11, [0, 0, 27, 15], [-2, 0, 0, 0]),
+            _ => {}
+        }
+        if self.level.enemies[i].sub == 50 {
+            self.dog_bites(i);
+        }
+        if self.level.enemies[i].sub == 10 {
+            self.dog_walks(i);
+        }
+        let e = &mut self.level.enemies[i];
+        if e.sub == 11 {
+            e.sub = 10;
+        }
+        if e.sub == 1 {
+            self.enemy_anim(i, 10, [0, 0, 27, 15], [0, 0, 0, 0]);
+        }
+        let e = &mut self.level.enemies[i];
+        if e.source.right < 29 && e.flag != 0 {
+            grow(&mut e.source, 29, 0, 29, 0);
+        }
+        e.p6 = e.sub;
+    }
+
+    /// CODE 7 0xe80: the dog running at the robot, biting.
+    fn dog_bites(&mut self, i: usize) {
+        let robot = self.robot.rect;
+        let e = &mut self.level.enemies[i];
+        e.source = Rect::set(0, 144, 28, 158);
+        if (e.rect.left - robot.left).abs() < 70 {
+            e.source = Rect::set(0, 159, 28, 173);
+        }
+        let left = e.flag != 0;
+        let step = if left { -2 * e.p10 } else { 2 * e.p10 };
+        grow(&mut e.rect, step, 0, step, 0);
+        e.rect.right = e.rect.left + 28;
+        e.rect.top = e.rect.bottom - 14;
+        // back to walking: 40 px past the robot, or 20 px before an end
+        // (then it bites no more until it turned)
+        let past = (robot.right - 40 > e.rect.left && left) || (!left && robot.left + 40 < e.rect.right);
+        if past {
+            e.rect.right = e.rect.left + 27;
+            e.rect.top = e.rect.bottom - 15;
+            e.sub = 10;
+        }
+        let p = self.level.platforms[e.p12 as usize];
+        let at_end = (e.rect.left - 20 < p.x1 && left) || (!left && e.rect.right + 20 > p.x2);
+        if at_end {
+            e.sub = 10;
+            e.rect.right = e.rect.left + 27;
+            e.rect.top = e.rect.bottom - 15;
+            e.visible = false;
+        }
+    }
+
+    /// CODE 7 0xff6: the dog walking.
+    fn dog_walks(&mut self, i: usize) {
+        let e = &mut self.level.enemies[i];
+        grow(&mut e.source, 0, 16, 0, 16);
+        if e.source.top > 112 {
+            e.source = Rect::set(0, 0, 27, 15);
+        }
+        let left = e.flag != 0;
+        let step = if left { -e.p10 } else { e.p10 };
+        grow(&mut e.rect, step, 0, step, 0);
+        let p = self.level.platforms[e.p12 as usize];
+        if e.rect.left - 5 < p.x1 && left {
+            e.sub = 20;
+        } else if !left && e.rect.right + 5 > p.x2 {
+            e.sub = 30;
+        }
+        let e = self.level.enemies[i];
+        let r = &self.robot;
+        if r.platform == e.p12 && r.mode_flags[1] {
+            let ahead = (r.rect.right < e.rect.left && left) || (!left && r.rect.left > e.rect.right);
+            if ahead && e.visible {
+                self.level.enemies[i].sub = 50;
+                self.sound(454, 4);
+            }
+        }
+    }
 }

@@ -550,6 +550,22 @@ rand(12): 1 or 2 copy another pair of eyes over (237, 3) in its sheet
 (CODE 6 0x3256). Touching the robot's feet in flight: energy - +0x32 a
 frame (= +6 as built; the robot not in state 1, 50, 55).
 
+**Kind 22, the dog** (CODE 7 0xb36; the help's Cocker Spaniel): walks
+its platform (+12) at +10 px a frame (10; the flag +1: to the left), its
+picture a column of 16 px rows from (0, 0, 27, 15) wrapping past 112,
+and turns 5 px before an end in 8 frames (20-27 to the right, 30-37 to
+the left; the turn sets +2). With the robot standing on its platform
+ahead of it and +2 set it runs at it (50, sound 454) at 2 · +10 a frame,
+biting: 10 energy a frame when its rect (4 px lower at the top) meets the
+robot's (not in state 1, 50, 55); its picture (0, 144) or, within 70 px,
+(0, 159). It stops 40 px past the robot, or 20 px before an end - which
+clears +2, so it bites again only after a turn. Shot (500): sound 456,
+back to what it did (+6 holds the last sub-state), 500 points lost.
+Facing left all its frames are 29 px to the right in the sheet. Checked
+by the sweep (levels 4, 5, 14, 32; level 14's dogs bite the robot);
+planted bugs caught: the bite, the frame wrap, the turn's distance. Not
+reached: stopping past the robot.
+
 **The robot's footing** (found on the way): Sammy's `ground_lost` (CODE 2
 0x6248) never loses while flying (+0xa), takes a wall's top end as the
 support when the robot stands on a wall (+2), and with the robot on a

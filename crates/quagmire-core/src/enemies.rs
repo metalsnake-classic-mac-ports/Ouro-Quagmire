@@ -38,6 +38,7 @@ impl Game {
                 13 => self.slicer(i),
                 14 => self.guard(i),
                 15 if self.is_sammy() => self.hopper(i),
+                22 if self.is_sammy() => self.dog(i),
                 k if self.is_sammy() => self.unported(format!("Sammy's enemy kind {k}")),
                 _ => {}
             }
