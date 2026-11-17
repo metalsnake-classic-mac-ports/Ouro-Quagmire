@@ -68,6 +68,8 @@ pub enum Surface {
     Saved(u8),
     /// Sammy: enemy i's own sheet (see [`Source::Slot`])
     Slot(u8),
+    /// Sammy: a save buffer (`crate::draw_sammy::Buffer`)
+    Buffer(crate::draw_sammy::Buffer),
 }
 
 /// What a copy reads from: a surface, or a sheet.
@@ -88,6 +90,8 @@ pub enum Source {
     /// Sammy: enemy i's own copy of its kind's sheet (`-0x1858 + 4 i`; CODE
     /// 2 0x1550 loads one per enemy)
     Slot(u8),
+    /// Sammy: a picture by its id (the level's platform set, the items')
+    Picture(i16),
 }
 
 /// A drawing call of the game routines (not the sprite pass, the status

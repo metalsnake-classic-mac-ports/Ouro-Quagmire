@@ -85,8 +85,13 @@ pub struct Drawn {
     /// `-0x18ee + 8 i`: where item i's background is saved (in
     /// [`Buffer::Items`]); entry 0 is where the lock's wall's is.
     pub item_saved: [Rect; 13],
-    /// `-0x1886` (and `-0x47c`): the items' save buffer used up to here.
+    /// `-0x1886`: the items' save buffer used up to here.
     pub item_saved_end: i16,
+    /// `-0x47c`: the same, copied after each item drawn - so a level
+    /// without items keeps the last level's (kind 23 saves item 12's
+    /// background there, CODE 7 0x622)
+    #[serde(default)]
+    pub items_end: i16,
     /// `-0x1956 + 24 i + 8 k`: where platform i's trap door k is saved.
     pub trap_saved: [[Rect; 4]; 11],
     /// `-0x1944`: the trap doors' save buffer used up to here.
@@ -204,6 +209,7 @@ pub fn still_parts(level: &mut Level) -> Vec<Paint> {
         let width = it.rect.right.wrapping_sub(it.rect.left);
         let saved = Rect::set(end, 0, width.wrapping_add(end), it.rect.bottom.wrapping_sub(it.rect.top));
         level.drawn.item_saved_end = width.wrapping_add(end);
+        level.drawn.items_end = level.drawn.item_saved_end;
         level.drawn.item_saved[i] = saved;
         out.push(Paint::Save { buffer: Buffer::Items, src: it.rect, dst: saved });
         if it.kind == 13 {

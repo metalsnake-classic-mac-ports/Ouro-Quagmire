@@ -520,9 +520,14 @@ impl Screen {
     }
 
     fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets) -> Result<()> {
-        // Sammy's enemies' own sheets are not loaded yet (the Sammy frontend)
-        if let Stamp::Copy { from: Source::Slot(_), .. } | Stamp::Copy { to: Surface::Slot(_), .. } = *st {
-            return Ok(());
+        // Sammy's pictures, enemies' own sheets and save buffers are not
+        // loaded yet (the Sammy frontend)
+        let sammy_only = |s: Source| matches!(s, Source::Slot(_) | Source::Picture(_));
+        let sammy_only_to = |s: Surface| matches!(s, Surface::Slot(_) | Surface::Buffer(_));
+        match *st {
+            Stamp::Copy { from, to, .. } if sammy_only(from) || sammy_only_to(to) => return Ok(()),
+            Stamp::Mask { from, mask, to, .. } if sammy_only(from) || sammy_only(mask) || sammy_only_to(to) => return Ok(()),
+            _ => {}
         }
         match *st {
             Stamp::Level => self.enter(game, assets)?,
@@ -567,7 +572,7 @@ impl Screen {
             Surface::Offscreen => &mut self.offscreen,
             Surface::Window => &mut self.window,
             Surface::Saved(i) => &mut self.saved[i as usize],
-            Surface::Slot(_) => unreachable!("left out in stamp()"),
+            Surface::Slot(_) | Surface::Buffer(_) => unreachable!("left out in stamp()"),
         }
     }
 
@@ -580,7 +585,7 @@ impl Screen {
                     Source::Offscreen => self.offscreen.get(x, y),
                     Source::Window => self.window.get(x, y),
                     Source::Saved(i) => self.saved[i as usize].get(x, y),
-                    Source::Slot(_) => None,
+                    Source::Slot(_) | Source::Picture(_) => None,
                     // a mask read as a picture: black where set, else white
                     Source::SmallMask | Source::EnemyMask(_) => mask_image(from, assets)
                         .and_then(|m| pixel(m, x, y))

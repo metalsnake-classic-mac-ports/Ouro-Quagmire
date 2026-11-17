@@ -350,4 +350,142 @@ impl Game {
             }
         }
     }
+
+    /// Kind 23 (CODE 7 0x530; sheet 209): hovers (1-8, a 4-frame wing beat)
+    /// and at the end of each beat, at rand(2) = 1, flies off (10, sound
+    /// 435) 6 px a frame towards the farther end of its platform (+12; the
+    /// distances in +0x30, +0x32, then the speed in +0x32), costing 2
+    /// energy a frame when it meets the robot's feet (15); back to
+    /// hovering 10 px before that end or at rand(27) = 5. It holds an item
+    /// (kind +10): each hit (500; only while not flying off) counts +6 down
+    /// (100 points, sound 440, the last 442); at 0, 400 points more, the
+    /// item (12) is built under it and drawn, and it flies out to the right
+    /// (20) for good.
+    pub(crate) fn carrier(&mut self, i: usize) {
+        let mut feet = self.robot.rect;
+        self.feet_for_landing(&mut feet);
+        self.scratch3 = feet;
+        let e = self.level.enemies[i];
+        if e.sub == 15 {
+            let hit = sect(feet, e.rect);
+            self.scratch3 = if hit { crate::game::intersection(feet, e.rect) } else { Rect::default() };
+            let state = self.robot.state;
+            if hit && state != 55 && state != 1 && state != 50 {
+                self.robot.energy -= 2;
+            }
+        }
+        if e.sub == 500 {
+            // +0x2e: the sub-state before the hit
+            if e.vx < 10 {
+                self.level.enemies[i].p6 -= 1;
+                if self.level.enemies[i].p6 > 0 {
+                    self.sound(440, 4);
+                } else {
+                    self.sound(442, 4);
+                }
+                self.robot.score += 100;
+            }
+            let e = &mut self.level.enemies[i];
+            e.sub = e.vx;
+            if e.p6 == 0 {
+                self.robot.score += 400;
+                self.level.enemies[i].sub = 20;
+                self.carrier_drops(i);
+            }
+        }
+        let e = self.level.enemies[i];
+        let p = self.level.platforms[e.p12 as usize];
+        match e.sub {
+            1 => self.enemy_anim(i, 2, [0, 50, 31, 74], [0, 0, 0, 0]),
+            2 => self.enemy_anim(i, 3, [0, 75, 31, 99], [0, 0, 0, 0]),
+            3 => self.enemy_anim(i, 4, [0, 100, 31, 124], [0, 0, 0, 0]),
+            4 => self.enemy_anim(i, 5, [0, 75, 31, 99], [0, 0, 0, 0]),
+            5 => {
+                self.enemy_anim(i, 6, [0, 50, 31, 74], [0, 0, 0, 0]);
+                if self.rng.rand(2) == 1 {
+                    self.level.enemies[i].sub = 10;
+                }
+            }
+            6 => self.enemy_anim(i, 7, [0, 25, 31, 49], [0, 0, 0, 0]),
+            7 => self.enemy_anim(i, 8, [0, 0, 31, 24], [0, 0, 0, 0]),
+            8 => self.enemy_anim(i, 1, [0, 25, 31, 49], [0, 0, 0, 0]),
+            10 => {
+                self.sound(435, 4);
+                let e = &mut self.level.enemies[i];
+                e.vy = (e.rect.left - p.x1).abs();
+                e.p50 = (p.x2 - e.rect.right).abs();
+                e.p50 = if e.p50 > e.vy { 6 } else { -6 };
+                let d = e.p50;
+                self.enemy_anim(i, 15, [0, 125, 31, 149], [d, 0, d, 0]);
+            }
+            15 => {
+                let d = e.p50;
+                self.enemy_anim(i, 15, [0, 125, 31, 149], [d, 0, d, 0]);
+                self.level.enemies[i].flag = 0;
+                if self.rng.rand(27) == 5 {
+                    self.level.enemies[i].flag = 1;
+                }
+                let e = &mut self.level.enemies[i];
+                if (e.p50 > 0 && e.rect.right + 10 > p.x2) || (e.p50 < 0 && e.rect.left - 10 < p.x1) {
+                    e.flag = 1;
+                }
+                if e.flag != 0 {
+                    e.sub = 1;
+                }
+            }
+            20 => {
+                self.enemy_anim(i, 20, [0, 125, 31, 149], [6, 0, 6, 0]);
+                if self.level.enemies[i].rect.left > 650 {
+                    self.level.enemies[i].active = false;
+                    let level = self.level.number;
+                    self.level.kept.set_enemy(level, i, false);
+                }
+            }
+            _ => {}
+        }
+        let e = &mut self.level.enemies[i];
+        e.vx = e.sub;
+    }
+
+    /// CODE 7 0x602: the carrier's item (kind +10) built as item 12 under
+    /// it (CODE 5 0x2bce: x + 10, its platform), the background under it
+    /// saved at `-0x47c` in the items' buffer, and its picture drawn into
+    /// the window and the level - by the kind item 12 has (built or not):
+    /// 13 the small sheet, 12 its own, else the platform set at the rect
+    /// chosen by +10 (the scratch rect kept for kinds outside 1-11).
+    fn carrier_drops(&mut self, i: usize) {
+        use crate::draw_sammy::{set_sheet, Buffer, ITEM_12, SMALL_ITEMS};
+        use crate::level::{Builder, Call};
+        let e = self.level.enemies[i];
+        let call = Call { builder: Builder::Item, args: vec![12, e.p10, e.rect.left + 10, e.p12] };
+        self.level.call_sammy(&call, &mut self.rng);
+        let item = self.level.items[12];
+        let end = self.level.drawn.items_end;
+        let saved = Rect::set(end, 0, item.rect.right - item.rect.left + end, item.rect.bottom - item.rect.top);
+        self.level.drawn.item_saved[12] = saved;
+        self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Buffer(Buffer::Items), src: item.rect, dst: saved });
+        match e.p10 {
+            1 | 6..=8 => self.scratch = Rect::set(107, 0, 112, 14),
+            2 | 9..=11 => self.scratch = Rect::set(113, 0, 118, 14),
+            3 => self.scratch = Rect::set(107, 14, 117, 20),
+            4 => self.scratch = Rect::set(107, 21, 117, 26),
+            5 => self.scratch = Rect::set(107, 26, 117, 29),
+            _ => {}
+        }
+        let (sheet, mask) = match item.kind {
+            13 => {
+                self.scratch = Rect::set(38, 32, 45, 45);
+                (SMALL_ITEMS, SMALL_ITEMS - 1)
+            }
+            12 => {
+                self.scratch = Rect::set(0, 64, 11, 73);
+                (ITEM_12, ITEM_12 + 1)
+            }
+            _ => set_sheet(self.level.drawn.set),
+        };
+        let src = self.scratch;
+        for to in [Surface::Window, Surface::Offscreen] {
+            self.stamps.push(Stamp::Mask { from: Source::Picture(sheet), mask: Source::Picture(mask), to, src, mask_rect: src, dst: item.rect });
+        }
+    }
 }

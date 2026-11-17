@@ -39,6 +39,7 @@ impl Game {
                 14 => self.guard(i),
                 15 if self.is_sammy() => self.hopper(i),
                 22 if self.is_sammy() => self.dog(i),
+                23 if self.is_sammy() => self.carrier(i),
                 k if self.is_sammy() => self.unported(format!("Sammy's enemy kind {k}")),
                 _ => {}
             }

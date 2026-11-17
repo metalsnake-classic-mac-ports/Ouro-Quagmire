@@ -566,6 +566,24 @@ by the sweep (levels 4, 5, 14, 32; level 14's dogs bite the robot);
 planted bugs caught: the bite, the frame wrap, the turn's distance. Not
 reached: stopping past the robot.
 
+**Kind 23** (CODE 7 0x530; sheet 209): hovers (1-8, a beat of 4 pictures
+in a column at x 0) and at the end of each beat, at rand(2) = 1, flies off
+(10, sound 435) 6 px a frame towards the farther end of its platform (+12;
+the distances from both ends in +0x30, +0x32, then the speed in +0x32;
+equal distances: to the left), costing 2 energy a frame when it meets the
+robot's feet (15; not in state 1, 50, 55); it hovers again 10 px before
+that end, or at rand(27) = 5 (drawn every frame of 15). It holds an item
+(kind +10): a hit (500) counts only while not flying off (+0x2e, the last
+sub-state, below 10): +6 - 1, 100 points, sound 440 (the last 442); at 0,
+400 points more, item 12 is built under it (CODE 5 0x2bce: kind +10, x +
+10, its platform; not if the level no longer keeps item 12) and drawn
+(its background saved at `-0x47c` in the items' buffer, the picture by
+item 12's kind into the window and the level), and it flies out to the
+right (20) and is gone for good past x 650. Checked by the sweep (levels
+42, 47, 49, 50); planted bugs caught: the energy, the turn back. Not
+reached: a hit and the item (Sammy's projectiles are not ported), equal
+distances, the end's margin.
+
 **The robot's footing** (found on the way): Sammy's `ground_lost` (CODE 2
 0x6248) never loses while flying (+0xa), takes a wall's top end as the
 support when the robot stands on a wall (+2), and with the robot on a

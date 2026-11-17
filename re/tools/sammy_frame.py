@@ -76,9 +76,10 @@ def setup(seed=1):
         mm.uc.mem_write(var, struct.pack(">I", port))
     hook_pascal(m, entry(0x2A2), 10, new_offscreen)
     # presentation only: fades (CODE 2 0x3a08, 0x3a54), menus (0x3a98,
-    # 0x39e8), the palette (0x3932), the background pattern (0x4060)
+    # 0x39e8), the palette (0x3932), the background pattern (0x4060), the
+    # title picture after a game over (0x3d5c)
     for seg, off, n in ((2, 0x3A08, 4), (2, 0x3A54, 4), (2, 0x3A98, 0), (2, 0x39E8, 0),
-                        (2, 0x3932, 0), (2, 0x4060, 2)):
+                        (2, 0x3932, 0), (2, 0x4060, 2), (2, 0x3D5C, 0)):
         skip(m, seg, off, n)
     return m, inp
 
