@@ -1943,6 +1943,10 @@ Rust workspace (see README). What is ported and tested:
 - **The crawler's middle frame** shown (BUGS.md): a core switch,
   `Game::fix_crawler`, on in the game, off in the differential tests;
   Debug submenu "Crawler Frames: Original | Fixed".
+- **Sammy's witch dodge** (BUGS.md, "Sammy's witch dodge starts from her
+  number"): a core switch, `Game::fix_witch_dodge`, on in the game, off
+  in the differential tests; for fan levels (a witch at number 1 would
+  turn every frame). No menu entry.
 - **The crawler's holes 1 and others** (BUGS.md): hole 1 is the sheet's
   own hole, numbers outside 1-3 take hole 2; fixed in the core without a
   switch (no level of the original shows it; for fan levels).

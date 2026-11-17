@@ -329,6 +329,12 @@ pub struct Game {
     /// tests; a setting, not part of a saved state.
     #[serde(skip)]
     pub fix_crawler: bool,
+    /// A port fix (BUGS.md, "Sammy's witch dodge starts from her number"):
+    /// her dodge test starts from "no dodge" instead of her number, so a
+    /// witch at number 1 (a fan level's) does not turn every frame. Off for
+    /// the differential tests; a setting, not part of a saved state.
+    #[serde(skip)]
+    pub fix_witch_dodge: bool,
     /// Deaths so far (with `count_deaths`).
     pub deaths: u32,
     /// Frames played in this level (since the robot came in through a
@@ -397,6 +403,7 @@ impl Game {
             stamps: Vec::new(),
             count_deaths: false,
             fix_crawler: false,
+            fix_witch_dodge: false,
             deaths: 0,
             level_frames: 0,
             level_deaths: 0,

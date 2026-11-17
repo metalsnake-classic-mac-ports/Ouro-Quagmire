@@ -963,12 +963,13 @@ impl Game {
     /// number (CODE 3 0x3b48 keeps i there) - and only the value 1 makes
     /// her turn: d7 = 1 skips the remaining projectiles, one not in flight
     /// sets 0, one up to 8 frames old leaves d7 as it is, a dodge sets 1.
-    /// Sound 403 takes d7's lowest bit. Kept (BUGS.md): with every
-    /// projectile in flight and none to dodge, a witch at an odd number
-    /// plays 403 without turning; no level has a witch at 1, which would
-    /// turn every frame.
+    /// Sound 403 takes d7's lowest bit. Kept by default (BUGS.md): with
+    /// every projectile in flight and none to dodge, a witch at an odd
+    /// number plays 403 without turning; no level of the original has a
+    /// witch at 1, which would turn every frame. `fix_witch_dodge` starts
+    /// d7 at 0 (no dodge) for fan levels.
     fn witch_dodges_sammy(&mut self, i: usize) -> bool {
-        let mut d7 = i as u8;
+        let mut d7 = if self.fix_witch_dodge { 0 } else { i as u8 };
         for k in 1..=5 {
             if d7 == 1 {
                 continue;
@@ -1631,6 +1632,43 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sammy's witch dodge (BUGS.md, "Sammy's witch dodge starts from her
+    /// number"): with no projectile in flight a witch at 1 dodges in the
+    /// original (d7 starts as 1 and skips the loop), not with the fix; with
+    /// all five in flight, old and none coming at her, a witch at 3 plays
+    /// 403 in the original, not with the fix.
+    #[test]
+    fn sammy_witch_dodge() {
+        let witch = |fix: bool, i: usize, shots: bool| {
+            let mut g = Game::new(Vec::new(), 1);
+            g.level.title = crate::level::Title::Sammy;
+            g.fix_witch_dodge = fix;
+            g.sound_channels = [-1, -1];
+            let e = &mut g.level.enemies[i];
+            e.kind = 5;
+            e.sub = 10;
+            e.flag = 1;
+            e.rect = Rect::set(300, 100, 330, 130);
+            if shots {
+                for k in 1..=5 {
+                    let shot = &mut g.robot.sammy.shots[k];
+                    shot.active = true;
+                    shot.time = 20;
+                    // to the right of her, flying away
+                    shot.rect = Rect::set(400, 110, 404, 114);
+                    shot.dx = 8;
+                }
+            }
+            let dodge = g.witch_dodges(i);
+            (dodge, g.sounds.iter().any(|s| s.id == 403))
+        };
+        assert_eq!(witch(false, 1, false), (true, true));
+        assert_eq!(witch(true, 1, false), (false, false));
+        assert_eq!(witch(false, 3, true), (false, true));
+        assert_eq!(witch(true, 3, true), (false, false));
+        assert_eq!(witch(false, 2, true), (false, false));
+    }
 
     /// The crawler's pictures (columns of sheet 152) over some frames: the
     /// original alternates its first and third frame; fixed it goes

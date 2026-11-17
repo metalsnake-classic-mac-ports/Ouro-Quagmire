@@ -118,9 +118,12 @@ port does (kept / fixed / option) and why.
   caller turns her only at 1, sound 403 tests the lowest bit. So a witch
   at number 1 would turn every frame, and with all five projectiles in
   flight and none to dodge a witch at an odd number plays 403 without
-  turning. No level puts a witch at 1. Port: **kept** (the value is
-  always i, not a garbage read; Quagmire's version reads a register of the
-  main program and is fixed there, above).
+  turning. No level of the original puts a witch at 1. Port: **fixed**
+  as a switch (2026-11-17, by the user's wish, for fan levels): with
+  `Game::fix_witch_dodge` d7 starts at 0 (no dodge); on in the game, off
+  in the differential tests, which keep the original's path (test
+  `sammy_witch_dodge`). In the original's levels it changes only the
+  sound 403 of a witch at an odd number while all five projectiles fly.
 
 - **The crawler's middle frame** (seg3:0x3484, kind 6): the crawl cycle
   is meant as 20 → 21 → 22 → 21 → 20 (frames left/right 1, 2, 3, 2), but

@@ -184,6 +184,7 @@ fn main() -> Result<()> {
         // the Ouro ports' rules: deaths counted instead of lives
         game.count_deaths = true;
         game.fix_crawler = true;
+        game.fix_witch_dodge = true;
         match level {
             Some(n) => game.start_level(n, &input),
             None => game.new_game(&input),
@@ -624,6 +625,8 @@ fn main() -> Result<()> {
             let before = game.ticks_per_frame;
             // a setting, not saved with the game (rewind, Continue)
             game.fix_crawler = settings.fix_crawler;
+            // fixed always: only fan levels show the difference
+            game.fix_witch_dodge = true;
             game.frame(&input);
             // the level's run first: it may unlock the movie
             if let Some(run) = game.run
