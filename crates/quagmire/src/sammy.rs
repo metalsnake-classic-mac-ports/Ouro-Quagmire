@@ -154,8 +154,9 @@ mod tests {
     /// 8 bit; re/work/sammy/mame/level1.png, taken 3 s into the level):
     /// every pixel the drawing copies a sheet to, but where a sprite, the
     /// name box or the status bar is in the screenshot. The background
-    /// pattern (direct colour) is shown by the 8-bit screen in its palette's
-    /// nearest colours and is left out.
+    /// pattern (direct colour) is left out: the original dithers it onto
+    /// the 8-bit palette, the port shows its stored colours (NOTES.md,
+    /// "Port improvements").
     #[test]
     fn level_one_as_the_original_shows_it() {
         let Some((mut level, assets)) = level_one() else { return };

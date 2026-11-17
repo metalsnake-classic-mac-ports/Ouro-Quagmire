@@ -1935,6 +1935,11 @@ Rust workspace (see README). What is ported and tested:
 
 ## Port improvements
 
+- **Sammy's background patterns in their stored colours** (decided by
+  the user 2026-11-17): the original dithers the 16-bit direct-colour
+  patterns onto the 8-bit system palette; the port shows the colours the
+  pattern holds (NOTES-Sammy.md, "A level in the port"). No option for
+  the dithered look.
 - **The crawler's middle frame** shown (BUGS.md): a core switch,
   `Game::fix_crawler`, on in the game, off in the differential tests;
   Debug submenu "Crawler Frames: Original | Fixed".

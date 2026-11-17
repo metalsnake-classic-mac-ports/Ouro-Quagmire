@@ -62,9 +62,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Read its main loop and robot states; what the builders' new fields mean (the
       platform's and wall's end pieces, the teleporter's byte and its 276 bytes, the
       mover's +0x24), the wires, the note (0x31e2), the lock and its combination
-- [ ] Sammy's background patterns: the original's 8-bit screen shows the direct
-      colours in its palette's (how QuickDraw picks them: to find), the port the
-      stored ones - decide (faithful by default; the true colours as an option?)
 - [ ] Sammy's name box (CODE 2 0x3e5a) and its fonts
 - [ ] Sammy in the game: `Game` with `Title::Sammy` (New Game sets `Kept::new_game`;
       the game marks items taken, walls and enemies gone, levels solved), the robot,

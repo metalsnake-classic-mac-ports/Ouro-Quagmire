@@ -323,9 +323,19 @@ the status bar - 10 949 pixels, all equal. MAME's Quadra 700 shows the
 palette's values through its video gamma (0, 34, 51, ... 255 as 0, 56,
 75, 92, 108, 123, 137, 150, 163, 176, 188, 199, 211, 222, 232), which the
 test undoes. Planted bugs caught: the mask a pixel off, a ladder a pixel
-right. Not compared: the background (the direct-colour pattern, shown by
-the 8-bit screen in its palette's colours; the port shows the stored
-colours - a difference to decide on), the name box (text).
+right. Not compared: the background (the direct-colour pattern; the port
+shows its stored colours, see below), the name box (text).
+
+**The background's colours** (decided by the user 2026-11-17): Sammy's
+background patterns are 16-bit direct colour (patType 3). On the 8-bit
+screen the original dithers them onto the system palette (MAME, level 1:
+75 colours in a 130 x 90 piece of sky, a grainy error-diffusion raster;
+nearest-colour mapping matches only about half its pixels). The port
+shows the pattern's stored colours instead (about 1650 colours in the
+same piece): compared side by side (stored, nearest colour,
+Floyd-Steinberg onto the system palette, MAME), the stored colours look
+best. QuickDraw's exact dither was not read; a faithful 8-bit view
+would need it. Listed in NOTES.md, "Port improvements".
 
 ## How it differs from Quagmire (first look)
 
