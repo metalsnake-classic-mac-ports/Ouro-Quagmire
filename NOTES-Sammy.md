@@ -507,21 +507,57 @@ routine:
 | 24 | 7:0x0 | - | 71, 73, 75, 80, 84, 90-92 |
 
 **Quagmire's kinds in Sammy** (the normalising diff of each pair; besides
-the record size 50 → 52 and the score at +0x4a):
+the record size 50 → 52 and the score at +0x4a; all ported as Sammy's
+branches of `crate::enemies`):
 
 - An enemy killed is gone for good: eyeball, bat, mine, witch (twice) and
-  guard clear the level's enemy flag (`-0x259b + 8 level + i`).
+  guard clear the level's enemy flag (`-0x259b + 8 level + i`) where they
+  go out.
 - Bounds for 640 x 480: the rocket leaves at y 500 / x 650 (Quagmire 396
-  / 526), the witch at x 650 (525), the bomb at y 490 (384).
+  / 526), the witch at x 650 (525), the bomb at y 490 (384), the red
+  robot's shot at x 640 (512).
 - The witch dodges any of the five projectiles (3:0x3a2e loops over the
-  records at `-0x1744 + 34 i`).
+  records at `-0x1744 + 34 i`: in flight +0, frames +0x1c, rect +0x12, dx
+  +0x1e); its result register d7 starts as the witch's number (BUGS.md).
 - The slicer gives 750 points (1000).
-- The bomb launcher burns a fuse piece only when (+0x28 - 8 > scratch
-  left) or (+0x2c + 8 < scratch right) (Quagmire: when both fuses are
-  there); the red robot differs more (16 places, not read yet).
+- The bomb launcher: a fuse piece burnt is filled black 2 px inside (CODE
+  7 0x327a; Quagmire erases it to the pattern), and only one clear of the
+  launcher (+0x28 - 8 > its left or +0x2c + 8 < its right; Quagmire: while
+  a fuse has pieces).
+- The red robot saves the offscreen under it into a port of its own when
+  it fires (`-0x197a + 4 i`, 18 x 32, made at the first shot: CODE 1
+  0x55e8 with picture -1) before stamping itself, and copies it back when
+  the shot is gone (Quagmire erases to the pattern) - Sammy's levels have
+  pictures behind them.
 - The enemies' sprites (3:0x188e): kind 16 at sub-state 1 is not shown;
-  each enemy has its own sheet pointers (`-0x1858 + 4 i`, `-0x183c + 4
-  i`); at the end the bonus.
+  each enemy has its own copy of its kind's sheet (`-0x1858 + 4 i`, mask
+  `-0x183c + 4 i`; CODE 2 0x1550 loads one per enemy, so a routine can
+  change one enemy's look: the hopper does); at the end the bonus.
+- Dragon, spikes, launcher, barrier, crawler: the same.
+
+**Kind 15, the hopper** (CODE 6 0x3316, `crate::sammy_enemies`): bobs on
+its platform (+12; frames 2-13 facing right, 52-63 facing left, through
+56 to 7); at 7 with the robot standing on its platform (mode flag +1, not
+hooked +5, rotor not starting +0xb) it jumps at it (sound 433): flight
+time `zone.right` = 2 · |round(1/gravity) · +10|, speed +6 = distance div
+flight time, the rest (`zone.bottom`) one px at a time every flight / rest
+frames; each frame it moves by (+6, round(single(gravity · t)) + +10), t
+= +0x2e, the step in x taken back past its platform's ends; it turns in
+the air (20-31 right, 70-82 left; flag +1 cleared at 31, set at 81)
+only when the distance was at least the flight time the way it faces,
+and lands at t = flight + 2 on its platform's y. At 25 / 75 (landing)
+rand(12): 1 or 2 copy another pair of eyes over (237, 3) in its sheet
+(CODE 6 0x3256). Touching the robot's feet in flight: energy - +0x32 a
+frame (= +6 as built; the robot not in state 1, 50, 55).
+
+**The robot's footing** (found on the way): Sammy's `ground_lost` (CODE 2
+0x6248) never loses while flying (+0xa), takes a wall's top end as the
+support when the robot stands on a wall (+2), and with the robot on a
+wire (+5) tests the hand against the wire's ends (letting go when off);
+lost sets +6 and clears +2. Sammy's jump action (CODE 2 0x7030) calls it
+whatever the state - Pascal's `and` takes both operands - so a jump key
+held in the air sets +6 each frame; it does nothing while flying, and
+lets go of the wire when jumping from standing or from a roll.
 
 **The bonus** (CODE 3 0x0, `crate::bonus`): while none flies, the
 budget `-0x490` is below 400 and the robot's state is not 55, it comes
@@ -537,6 +573,14 @@ projectile in flight, once: 1 lives = 4, 2 projectiles = 20, 5000 points,
 flies on, shown, until it leaves the window at the side it heads to.
 Under the port's rule of deaths instead of lives (CLAUDE.md, 1) the lives
 bonus does nothing the player sees.
+
+**The sweep**: `re/tools/sammy_frame.py --sweep` stands 400 frames in
+each of levels 1-100 (`re/work/sammy/diff/sweep/`); the test
+`sammy_levels_standing_frame_by_frame` compares them all and skips (lists)
+a level whose enemies are not all ported. The recorder stubs CODE 1
+0x55e8 (a new offscreen: a stand-in port with its portRect). Not compared
+yet: the drawing (stamps) - the red robot's saved background, the fuse's
+fill, the hopper's eyes.
 
 Checked: `bonus_lives_l1`, `bonus_shots_l1`, `bonus_invincible_l1`
 (seeds 346, 4734, 57037 bring it onto the robot standing at the start of

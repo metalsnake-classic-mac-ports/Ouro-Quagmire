@@ -5,11 +5,13 @@ differential tests (as emu_frame.py is Quagmire's).
 
 Usage: python3 -I re/tools/sammy_frame.py FRAMES "SCRIPT"
        python3 -I re/tools/sammy_frame.py --scenarios [NAME ...]
+       python3 -I re/tools/sammy_frame.py --sweep [LEVEL ...]
   SCRIPT: "45:d 50:- 60:space" - from frame 45 the key D, from 50 none,
   from 60 space; a "+"-list of key names, "click", "mouse=x,y".
 Prints one line per frame (dump()); --scenarios runs those of
 re/tools/sammy_scenarios.txt into re/work/sammy/diff/scenarios/NAME.txt
-(the reference of tests/diff_sammy_frames.rs).
+(the reference of tests/diff_sammy_frames.rs); --sweep stands in every
+level (run_sweep).
 """
 import os
 import struct
@@ -24,6 +26,7 @@ from toolbox import Input, hook_pascal, install, skip  # noqa: E402
 SOUNDS = []
 PORTS = 0xA00000
 SHEET = 0xB00000      # stand-in sheet "pointers" (never dereferenced)
+NEXT_PORT = [PORTS + 0x900]   # the next stand-in offscreen port
 
 
 def entry(off):
@@ -44,7 +47,8 @@ def setup(seed=1):
     hook_pascal(m, entry(0x25A), 0, lambda mm, a: 0x100, result=2)
     # the play window (-0x181c) and the level's offscreen (-0x1884):
     # GrafPorts with portRect at +0x10, 640 x 480
-    m.uc.mem_map(PORTS, 0x1000)
+    m.uc.mem_map(PORTS, 0x10000)
+    NEXT_PORT[0] = PORTS + 0x900
     for i, off in enumerate((-0x181C, -0x1884)):
         port = PORTS + 0x200 * i
         m.uc.mem_write(port + 0x10, struct.pack(">4h", 0, 0, 480, 640))
@@ -61,6 +65,16 @@ def setup(seed=1):
     m.g8(-0x3272, 1)
     m.uc.mem_write(PORTS + 0x800, bytes(0x40))
     m.g32(-0x3252, PORTS + 0x800)
+    # a new offscreen (CODE 1 0x55e8(var port, picture id, width, height);
+    # the red robot's saved background makes one at its first shot): a
+    # stand-in port with its portRect, the picture not loaded
+    def new_offscreen(mm, args):
+        height, width, _picture, var = struct.unpack(">hhhI", args)
+        port = NEXT_PORT[0]
+        NEXT_PORT[0] += 0x100
+        mm.uc.mem_write(port + 0x10, struct.pack(">4h", 0, 0, height, width))
+        mm.uc.mem_write(var, struct.pack(">I", port))
+    hook_pascal(m, entry(0x2A2), 10, new_offscreen)
     # presentation only: fades (CODE 2 0x3a08, 0x3a54), menus (0x3a98,
     # 0x39e8), the palette (0x3932), the background pattern (0x4060)
     for seg, off, n in ((2, 0x3A08, 4), (2, 0x3A54, 4), (2, 0x3A98, 0), (2, 0x39E8, 0),
@@ -199,9 +213,35 @@ def run_scenarios(names):
         print(name, frames, "frames")
 
 
+SWEEP_FRAMES = 400
+
+
+def run_sweep(levels):
+    """Every level (or those given) standing still for SWEEP_FRAMES frames
+    after New Game into it: re/work/sammy/diff/sweep/idle_lNNN.txt, the
+    enemies' net (tests/diff_sammy_frames.rs skips a level whose enemies
+    are not all ported)."""
+    out_dir = os.path.join(WORK, "diff", "sweep")
+    os.makedirs(out_dir, exist_ok=True)
+    for level in levels or range(1, 101):
+        name = f"idle_l{level:03}"
+        SOUNDS.clear()
+        m, inp = setup()
+        new_game(m, level)
+        out = []
+        run(m, inp, SWEEP_FRAMES, {}, out)
+        with open(os.path.join(out_dir, name + ".txt"), "w") as f:
+            f.write(f"# {name} | {level} | {SWEEP_FRAMES} | - | 1\n")
+            f.write("\n".join(out) + "\n")
+        print(name, flush=True)
+
+
 def main():
     if sys.argv[1:2] == ["--scenarios"]:
         run_scenarios(sys.argv[2:])
+        return
+    if sys.argv[1:2] == ["--sweep"]:
+        run_sweep([int(a) for a in sys.argv[2:]])
         return
     frames = int(sys.argv[1]) if len(sys.argv) > 1 else 60
     script = parse_script(sys.argv[2]) if len(sys.argv) > 2 else {}

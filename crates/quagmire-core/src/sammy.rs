@@ -56,8 +56,8 @@ pub struct SammyShot {
     pub active: bool,
     /// +0x12
     pub rect: Rect,
-    /// +0x1c: 8 while exploding
-    pub state: i16,
+    /// +0x1c: frames in flight
+    pub time: i16,
     /// +0x1e: its horizontal speed
     pub dx: i16,
 }

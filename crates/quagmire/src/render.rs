@@ -315,6 +315,12 @@ pub fn picture_of(level: &Level, parts: &[Blit], assets: &Assets) -> Result<Canv
     Ok(c)
 }
 
+/// Sammy's saved backgrounds, one per enemy slot 0-7 (CODE 7 0x2f34 makes
+/// each 18 x 32 at its first use).
+fn saved_backgrounds() -> Vec<Canvas> {
+    (0..8).map(|_| Canvas::new(18, 32)).collect()
+}
+
 /// The original's two pictures: the level's offscreen (`-0xd94`) and the
 /// window (`-0xd34`). The game routines draw into either ([`Stamp`]); the
 /// sprite pass (seg3:0x6b8) restores the sprites' places in the window from
@@ -330,16 +336,27 @@ pub struct Screen {
     /// The sprites' places in the frame before and in this one, by id
     before: Vec<(u16, Rect)>,
     now: Vec<(u16, Rect)>,
+    /// Sammy: the backgrounds saved under enemies 1-7 (18 x 32 each; the
+    /// red robot's, [`Surface::Saved`]); not kept in a save
+    saved: Vec<Canvas>,
 }
 
 impl Screen {
     pub fn new() -> Screen {
-        Screen { offscreen: Canvas::new(WIDTH, HEIGHT), window: Canvas::new(WIDTH, HEIGHT), serial: None, bare: Canvas::new(WIDTH, HEIGHT), before: Vec::new(), now: Vec::new() }
+        Screen {
+            offscreen: Canvas::new(WIDTH, HEIGHT),
+            window: Canvas::new(WIDTH, HEIGHT),
+            serial: None,
+            bare: Canvas::new(WIDTH, HEIGHT),
+            before: Vec::new(),
+            now: Vec::new(),
+            saved: saved_backgrounds(),
+        }
     }
 
     /// A screen as saved: its pictures of the level `serial`.
     pub fn restored(offscreen: Canvas, window: Canvas, serial: u32) -> Screen {
-        Screen { bare: window.clone(), offscreen, window, serial: Some(serial), before: Vec::new(), now: Vec::new() }
+        Screen { bare: window.clone(), offscreen, window, serial: Some(serial), before: Vec::new(), now: Vec::new(), saved: saved_backgrounds() }
     }
 
     /// The status bar's texts by the ports' rules: where the original shows
@@ -503,6 +520,10 @@ impl Screen {
     }
 
     fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets) -> Result<()> {
+        // Sammy's enemies' own sheets are not loaded yet (the Sammy frontend)
+        if let Stamp::Copy { from: Source::Slot(_), .. } | Stamp::Copy { to: Surface::Slot(_), .. } = *st {
+            return Ok(());
+        }
         match *st {
             Stamp::Level => self.enter(game, assets)?,
             Stamp::Erase { to, rect } => {
@@ -529,6 +550,14 @@ impl Screen {
                 });
             }
             Stamp::Line { to, from, end, pen, color } => self.surface(to).line(from, end, pen, quickdraw_color(color)),
+            Stamp::Fill { to, rect } => {
+                let c = self.surface(to);
+                for y in rect.top.max(0)..rect.bottom.min(c.height as i16) {
+                    for x in rect.left.max(0)..rect.right.min(c.width as i16) {
+                        c.rgb[y as usize * c.width + x as usize] = [0, 0, 0];
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -537,6 +566,8 @@ impl Screen {
         match s {
             Surface::Offscreen => &mut self.offscreen,
             Surface::Window => &mut self.window,
+            Surface::Saved(i) => &mut self.saved[i as usize],
+            Surface::Slot(_) => unreachable!("left out in stamp()"),
         }
     }
 
@@ -548,6 +579,8 @@ impl Screen {
                 out.push(match from {
                     Source::Offscreen => self.offscreen.get(x, y),
                     Source::Window => self.window.get(x, y),
+                    Source::Saved(i) => self.saved[i as usize].get(x, y),
+                    Source::Slot(_) => None,
                     // a mask read as a picture: black where set, else white
                     Source::SmallMask | Source::EnemyMask(_) => mask_image(from, assets)
                         .and_then(|m| pixel(m, x, y))

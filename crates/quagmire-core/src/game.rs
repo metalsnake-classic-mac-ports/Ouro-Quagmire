@@ -64,6 +64,10 @@ pub struct Sprite {
 pub enum Surface {
     Offscreen,
     Window,
+    /// Sammy: enemy i's saved background (see [`Source::Saved`])
+    Saved(u8),
+    /// Sammy: enemy i's own sheet (see [`Source::Slot`])
+    Slot(u8),
 }
 
 /// What a copy reads from: a surface, or a sheet.
@@ -78,6 +82,12 @@ pub enum Source {
     /// An enemy kind's sheet (`-0x628 + 4 k`) and mask (`-0x5f0 + 4 k`)
     Enemy(i16),
     EnemyMask(i16),
+    /// Sammy: the background saved under enemy i (`-0x197a + 4 i`, 18 x 32;
+    /// the red robot, CODE 7 0x2bb4)
+    Saved(u8),
+    /// Sammy: enemy i's own copy of its kind's sheet (`-0x1858 + 4 i`; CODE
+    /// 2 0x1550 loads one per enemy)
+    Slot(u8),
 }
 
 /// A drawing call of the game routines (not the sprite pass, the status
@@ -91,6 +101,8 @@ pub enum Stamp {
     Mask { from: Source, mask: Source, to: Surface, src: Rect, mask_rect: Rect, dst: Rect },
     /// `EraseRect`: the level's background pattern (tiled from (0, 0))
     Erase { to: Surface, rect: Rect },
+    /// `FillRect` with QuickDraw's `black` pattern (`-0x46`)
+    Fill { to: Surface, rect: Rect },
     /// `MoveTo` + `LineTo` with a pen of (width, height) in a QuickDraw
     /// colour (`ForeColor` number: 33 black, 69 yellow, ...)
     Line { to: Surface, from: (i16, i16), end: (i16, i16), pen: (i16, i16), color: i32 },

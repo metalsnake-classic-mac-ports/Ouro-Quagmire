@@ -136,7 +136,7 @@ fn record(g: &Game) -> Record {
         let (shot, at) = (&s.shots[i], 0xd4 + 34 * i);
         out.flag(at, shot.active, "shot active");
         out.rect(at + 0x12, shot.rect, "shot rect");
-        out.word(at + 0x1c, shot.state, "shot state");
+        out.word(at + 0x1c, shot.time, "shot time");
         out.word(at + 0x1e, shot.dx, "shot dx");
     }
     out
@@ -165,8 +165,8 @@ fn bonus(g: &Game) -> Record {
 const TABLES: i32 = -0x1680;
 
 /// The level's tables as the original keeps them, for every field the port
-/// has: the build's (common::sammy_layout) and the movers' rects, which
-/// the way into a level and the play set.
+/// has: the build's (common::sammy_layout), the movers' rects, which the
+/// way into a level and the play set, and the enemies' source rects.
 fn tables(g: &Game) -> std::collections::BTreeMap<i32, u8> {
     let mut out = common::Bytes(common::sammy_layout(&g.level));
     for i in 1..=5 {
@@ -174,6 +174,10 @@ fn tables(g: &Game) -> std::collections::BTreeMap<i32, u8> {
         out.rect(at + 2, m.rect);
         out.rect(at + 0xa, m.rect2);
         out.rect(at + 0x12, m.source);
+    }
+    for i in 1..=7 {
+        let (e, at) = (&g.level.enemies[i as usize], -0x1028 + 52 * i);
+        out.rect(at + 0x1e, e.source);
     }
     out.0
 }
@@ -202,7 +206,9 @@ fn table_name(offset: i32) -> String {
 
 /// A dump line: (frame, Random's seed, the robot's record, the tables, the
 /// bonus, the sounds (id, priority)).
-fn parse(line: &str) -> (u32, u32, Vec<u8>, Vec<u8>, Vec<u8>, Vec<(i16, i16)>) {
+type Line = (u32, u32, Vec<u8>, Vec<u8>, Vec<u8>, Vec<(i16, i16)>);
+
+fn parse(line: &str) -> Line {
     let frame = line.split(' ').next().unwrap().parse().unwrap();
     let seed = line.split(" rng ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
     let hex_of = |tag: &str| {
@@ -226,6 +232,9 @@ fn parse(line: &str) -> (u32, u32, Vec<u8>, Vec<u8>, Vec<u8>, Vec<(i16, i16)>) {
         .unwrap_or_default();
     (frame, seed, bytes, table_bytes, bonus_bytes, sounds)
 }
+
+/// The start of the error for a part the port lacks.
+const NOT_PORTED: &str = "not ported: ";
 
 /// Runs one scenario; the first difference as an error.
 fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Result<usize, String> {
@@ -261,7 +270,7 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
         game.frame(&input);
         input.ticks += if game.paused || !game.playing { 1 } else { game.ticks_per_frame.max(1) as i32 };
         if let Some(what) = &game.unported {
-            return Err(format!("{name} frame {frame}: not ported: {what}"));
+            return Err(format!("{name} frame {frame}: {NOT_PORTED}{what}"));
         }
         let ours = record(&game);
         let differing: Vec<String> = (0..ROBOT_BYTES)
@@ -320,5 +329,34 @@ fn sammy_scenarios_frame_by_frame() {
             Err(e) => failures.push(e),
         }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Every level standing still (`re/tools/sammy_frame.py --sweep` →
+/// `re/work/sammy/diff/sweep/`): the net for the enemies. A level that
+/// needs a part not ported yet is skipped (and listed), not failed.
+#[test]
+fn sammy_levels_standing_frame_by_frame() {
+    let Some(scripts) = common::sammy_scripts() else {
+        eprintln!("skipped: Sammy's work folder missing");
+        return;
+    };
+    let Some(dir) = common::work_file("sammy/diff/sweep") else {
+        eprintln!("skipped: no sweep (re/tools/sammy_frame.py --sweep)");
+        return;
+    };
+    let mut names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+    names.sort();
+    let (mut failures, mut skipped, mut equal) = (Vec::new(), Vec::new(), 0);
+    for path in names {
+        let name = path.file_stem().unwrap().to_string_lossy().to_string();
+        let text = std::fs::read_to_string(&path).unwrap();
+        match run(&name, &text, &scripts) {
+            Ok(_) => equal += 1,
+            Err(e) if e.contains(NOT_PORTED) => skipped.push(e),
+            Err(e) => failures.push(e),
+        }
+    }
+    eprintln!("{equal} levels equal, {} skipped:\n  {}", skipped.len(), skipped.join("\n  "));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

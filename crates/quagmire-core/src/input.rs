@@ -349,6 +349,10 @@ impl Game {
         if !(self.key_down(k) || self.key_down_before(k)) {
             return;
         }
+        if self.is_sammy() {
+            self.action_jump_sammy();
+            return;
+        }
         if self.robot.state == 0 {
             self.robot.state = 7;
             self.robot.sub = 1;
@@ -360,6 +364,34 @@ impl Game {
                 self.robot.state = 11;
                 self.robot.sub = 1;
             } else {
+                self.jump_kept = true;
+            }
+        }
+    }
+
+    /// Sammy's (CODE 2 0x7030): not while flying (+0xa); a jump from
+    /// standing lets go of the wire (+5); and `ground_lost` runs whatever
+    /// the state (Pascal's `and` takes both operands) - in the air with the
+    /// key held it sets the mode flag +6 each frame.
+    fn action_jump_sammy(&mut self) {
+        if self.robot.sammy.ba {
+            return;
+        }
+        if self.robot.state == 0 {
+            self.robot.state = 7;
+            self.robot.sub = 1;
+            self.robot.sammy.b5 = false;
+            return;
+        }
+        let rolling = self.robot.state == 5;
+        let lost = self.ground_lost();
+        if rolling && !lost {
+            if self.robot.sub > 4 {
+                self.robot.sammy.b5 = false;
+                self.robot.state = 11;
+                self.robot.sub = 1;
+            } else {
+                // `-0x411`
                 self.jump_kept = true;
             }
         }
@@ -405,6 +437,9 @@ impl Game {
     /// (mode 4) it stands on; on a platform also its trap doors
     /// (seg2:0x35fc). Sets `-0xd2d` (+3) when it does.
     pub(crate) fn ground_lost(&mut self) -> bool {
+        if self.is_sammy() {
+            return self.ground_lost_sammy();
+        }
         let r = self.robot.rect;
         let support = if self.robot.mode_flags[1] {
             let p = self.level.platforms[self.robot.platform as usize];
@@ -432,6 +467,65 @@ impl Game {
         if lost {
             // -0xd2d is +3, one of the five mode flags
             self.robot.mode_flags[3] = true;
+        }
+        lost
+    }
+
+    /// Sammy's (CODE 2 0x6248): never while flying (+0xa); standing on a
+    /// wall (+2) its top end is the support (`ends[0]`: from, at, to, at +
+    /// 5); hanging on a wire (+5) the hand (above the feet, 6 px wide, at
+    /// the side it faces) against the wire's ends instead - off them it
+    /// lets go (and CODE 2 0x70de sets the scratch rect to the robot's
+    /// lowest 10 px). Lost: the mode flag +6 set, +2 cleared.
+    fn ground_lost_sammy(&mut self) -> bool {
+        let r = self.robot.rect;
+        let p = self.robot.platform;
+        if self.robot.sammy.ba {
+            return false;
+        }
+        let (on_wall, on_platform, on_mover) = (self.robot.sammy.b2, self.robot.mode_flags[1], self.robot.mode_flags[2]);
+        if !on_wall && on_platform {
+            let pl = self.level.platforms[p as usize];
+            self.scratch = Rect::set(pl.x1, pl.y, pl.x2, pl.y + 5);
+        } else if on_wall {
+            let end = self.level.walls[p as usize].ends[0];
+            self.scratch = Rect::set(end.from, end.at, end.to, end.at + 5);
+        } else if on_mover {
+            let m = self.level.movers[p as usize];
+            self.scratch = Rect::set(m.rect2.left, m.rect2.top, m.rect2.right, m.rect2.top + 4);
+        }
+        self.scratch2 = Rect::set(r.left + 2, r.bottom - 8, r.right - 2, r.bottom + 2);
+        let lost = if self.robot.sammy.b5 {
+            let wire = self.level.wires[p as usize];
+            let mut feet = r;
+            self.feet_for_landing(&mut feet);
+            self.scratch2 = if self.robot.facing_right {
+                Rect::set(feet.right - 9, feet.top - 11, feet.right - 3, feet.top)
+            } else {
+                Rect::set(feet.left + 3, feet.top - 11, feet.left + 9, feet.top)
+            };
+            let off = self.scratch2.left > wire.to || self.scratch2.right < wire.from;
+            if off {
+                self.robot.sammy.b5 = false;
+                self.scratch = Rect::set(r.left, r.bottom - 10, r.right, r.bottom);
+            }
+            off
+        } else {
+            let mut moved = r;
+            let d = if self.robot.facing_right { 1 } else { -1 };
+            moved.left += d;
+            moved.right += d;
+            let hit = sect(self.scratch, self.scratch2);
+            self.scratch3 = if hit { crate::game::intersection(self.scratch, self.scratch2) } else { Rect::default() };
+            if !hit {
+                true
+            } else {
+                self.trap_doors(p, moved) && self.robot.mode_flags[1]
+            }
+        };
+        if lost {
+            self.robot.mode_flags[3] = true;
+            self.robot.sammy.b2 = false;
         }
         lost
     }

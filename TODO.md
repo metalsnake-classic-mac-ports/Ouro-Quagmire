@@ -66,9 +66,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Sammy in the game (`Game::sammy`, checked by tests/diff_sammy_frames.rs against
       re/tools/sammy_frame.py): done New Game, the main loop's order, appearing,
       standing, rolling, jumping, landing, falling, a life lost, ducking, items, the
-      ladder, the bonus. Next: Sammy's enemies (CODE 3 0x506a, NOTES-Sammy.md "The
-      enemies and the bonus": Quagmire's kinds' differences, then the new kinds 15-25;
-      the parked scenario jump_l21 waits for kind 15), scenarios for the hook,
+      ladder, the bonus, Quagmire's enemy kinds with Sammy's changes, the hopper
+      (15). Next: the new kinds 16-25 (NOTES-Sammy.md "The enemies and the bonus";
+      the sweep lists the levels waiting), the drawing compared (stamps: saved
+      backgrounds, fills, the enemies' own sheets), scenarios for the hook,
       flying, landing on walls and at
       platform edges, the rest of the robot's states by the diff against Quagmire's
       (NOTES-Sammy.md), the five projectiles (CODE 3 0x1b88, 0x1eee), CODE 7 0x3780 /

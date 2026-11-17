@@ -17,5 +17,15 @@ bonus_lives_l1      | 1 | 200 | - | 346
 bonus_shots_l1      | 1 | 200 | - | 4734
 bonus_invincible_l1 | 1 | 300 | - | 57037
 idle_l2         | 2 | 300 | -
-# waiting for kind 15 (6:0x3316):
-# jump_l21        | 21 | 300 | 45:d 80:d+space 83:d 120:- 150:space+q 152:-
+jump_l21        | 21 | 300 | 45:d 80:d+space 83:d 120:- 150:space+q 152:-
+hoppers_l7      | 7 | 400 | 45:d 120:- 200:a 260:-
+# the hopper (kind 15): onto its platform (3) with a running jump, where it
+# jumps at the robot again and again; the same jump started too early ends
+# in the gap
+hopper_jumps_l7 | 7 | 300 | 45:a 60:a+space 63:a 90:-
+hopper_late_l7  | 7 | 300 | 45:a 66:a+space 69:a 90:-
+fall_gap_l7     | 7 | 300 | 45:a 55:a+space 58:a 90:-
+# running to the other end while it flies: it jumps 60 px and more the way
+# it faces, turning in the air (20-31, 70-82) and changing its eyes
+hopper_turns_l7       | 7 | 500 | 45:a 60:a+space 63:a 90:- 130:a 140:- 155:d 185:- 230:a 260:-
+hopper_turns_short_l7 | 7 | 500 | 45:a 60:a+space 63:a 90:- 130:a 140:- 152:d 180:- 225:a 250:-

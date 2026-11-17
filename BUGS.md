@@ -110,6 +110,18 @@ port does (kept / fixed / option) and why.
 
 ## Oddities (seen)
 
+- **Sammy's witch dodge starts from her number** (Sammy CODE 3 0x3a2e):
+  the result register d7 is not set before the loop over the five
+  projectiles, so it starts as the caller left it - the witch's number i
+  (CODE 3 0x3b48 keeps it in d7). The loop skips everything while d7 = 1,
+  sets 0 for a projectile not in flight and 1 for one to dodge; the
+  caller turns her only at 1, sound 403 tests the lowest bit. So a witch
+  at number 1 would turn every frame, and with all five projectiles in
+  flight and none to dodge a witch at an odd number plays 403 without
+  turning. No level puts a witch at 1. Port: **kept** (the value is
+  always i, not a garbage read; Quagmire's version reads a register of the
+  main program and is fixed there, above).
+
 - **The crawler's middle frame** (seg3:0x3484, kind 6): the crawl cycle
   is meant as 20 → 21 → 22 → 21 → 20 (frames left/right 1, 2, 3, 2), but
   the routine turns sub-state 21 into 22 or 20 in the same pass that

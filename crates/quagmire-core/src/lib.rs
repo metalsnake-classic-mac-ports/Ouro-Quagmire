@@ -21,3 +21,4 @@ mod real;
 pub mod rect;
 mod robot;
 pub mod sammy;
+mod sammy_enemies;

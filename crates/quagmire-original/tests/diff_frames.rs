@@ -126,6 +126,7 @@ fn stamps(game: &Game) -> Vec<String> {
         Source::SmallMask => "PM".to_string(),
         Source::Enemy(k) => format!("E{k}"),
         Source::EnemyMask(k) => format!("EM{k}"),
+        Source::Saved(_) | Source::Slot(_) => unreachable!("Sammy's pictures in a Quagmire game"),
     };
     game.stamps
         .iter()
@@ -138,6 +139,7 @@ fn stamps(game: &Game) -> Vec<String> {
             Stamp::Line { to: t, from: (h1, v1), end: (h2, v2), pen: (w, h), color } => {
                 Some(format!("L{}/{h1},{v1},{h2},{v2}/{w},{h}/{color}", to(t)))
             }
+            Stamp::Fill { .. } => unreachable!("Sammy's fill in a Quagmire game"),
             Stamp::Level => None,
         })
         .collect()

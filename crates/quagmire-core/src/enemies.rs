@@ -37,6 +37,7 @@ impl Game {
                 12 => self.red_robot(i),
                 13 => self.slicer(i),
                 14 => self.guard(i),
+                15 if self.is_sammy() => self.hopper(i),
                 k if self.is_sammy() => self.unported(format!("Sammy's enemy kind {k}")),
                 _ => {}
             }
@@ -46,7 +47,7 @@ impl Game {
     /// seg1:0x6ea8: an enemy's animation step: the source rect, the rect
     /// moved by (left, top, right, bottom) - never mirrored - and the next
     /// sub-state.
-    fn enemy_anim(&mut self, i: usize, next: i16, src: [i16; 4], d: [i16; 4]) {
+    pub(crate) fn enemy_anim(&mut self, i: usize, next: i16, src: [i16; 4], d: [i16; 4]) {
         let e = &mut self.level.enemies[i];
         e.source = Rect::set(src[0], src[1], src[2], src[3]);
         e.rect.left += d[0];
@@ -54,6 +55,16 @@ impl Game {
         e.rect.right += d[2];
         e.rect.bottom += d[3];
         e.sub = next;
+    }
+
+    /// Sammy: an enemy killed stays gone when its level is entered again -
+    /// where an enemy goes out, Sammy's routines clear its flag in the
+    /// level's table (`-0x259b + 8 level + i`, read by the builder).
+    fn gone_for_good(&mut self, i: usize) {
+        if self.is_sammy() {
+            let level = self.level.number;
+            self.level.kept.set_enemy(level, i, false);
+        }
     }
 
     /// The robot's rect 4 px narrower on both sides (`-0xe6e`).
@@ -173,8 +184,9 @@ impl Game {
         }
         if e.sub == 512 {
             e.active = false;
+            self.gone_for_good(i);
         }
-        e.sub += 1;
+        self.level.enemies[i].sub += 1;
     }
 
     /// Kind 7, a bat (seg3:0x2eec): hangs (sub-state 2) until rand(130) =
@@ -220,6 +232,7 @@ impl Game {
             e.rect.bottom += 6;
             if bottom + 10 < e.rect.top {
                 e.active = false;
+                self.gone_for_good(i);
             }
         }
         match self.level.enemies[i].sub {
@@ -489,6 +502,7 @@ impl Game {
     /// 4 a frame and is gone below 384. Shot (500): 900 points and a fuse
     /// piece burnt; with a side used up it throws no more.
     fn bomb(&mut self, i: usize) {
+        let sammy = self.is_sammy();
         match self.level.enemies[i].sub {
             1 => {
                 // the launcher and its fuse pieces are stamped (seg1:0x693c):
@@ -541,7 +555,8 @@ impl Game {
                 e.rect.right += dx;
                 e.rect.bottom += dy;
                 e.p12 += 1;
-                if e.rect.top > 384 {
+                // Sammy's (CODE 7 0x32ca) window: 490
+                if e.rect.top > if sammy { 490 } else { 384 } {
                     e.sub = 2;
                 }
             }
@@ -566,9 +581,18 @@ impl Game {
                 };
                 self.scratch = piece;
                 e.sub = 2;
-                if e.p6 >= 0 || e.p10 >= 0 {
-                    self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect: piece });
-                    self.stamps.push(Stamp::Erase { to: Surface::Window, rect: piece });
+                if !sammy {
+                    if e.p6 >= 0 || e.p10 >= 0 {
+                        self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect: piece });
+                        self.stamps.push(Stamp::Erase { to: Surface::Window, rect: piece });
+                    }
+                } else if z.left - 8 > piece.left || z.right + 8 < piece.right {
+                    // Sammy (CODE 7 0x33a0): only a piece clear of the
+                    // launcher (not the one at its side, k = 0), filled
+                    // black 2 px inside (CODE 7 0x327a)
+                    let inside = Rect::new(piece.top + 2, piece.left + 2, piece.bottom - 2, piece.right - 2);
+                    self.stamps.push(Stamp::Fill { to: Surface::Offscreen, rect: inside });
+                    self.stamps.push(Stamp::Fill { to: Surface::Window, rect: inside });
                 }
             }
             _ => {}
@@ -689,8 +713,10 @@ impl Game {
                 self.level.enemies[i].p10 = -self.level.enemies[i].p10;
             }
         }
+        // the window's bottom and right side: Sammy's (CODE 3 0x2ab6) 500, 650
+        let (bottom, right) = if self.is_sammy() { (500, 650) } else { (396, 526) };
         let e = &mut self.level.enemies[i];
-        if e.rect.top > 396 || e.rect.right < -12 || e.rect.left > 526 {
+        if e.rect.top > bottom || e.rect.right < -12 || e.rect.left > right {
             e.sub = 1;
             e.rect = e.zone;
         }
@@ -707,6 +733,8 @@ impl Game {
     /// (+6 holds last frame's sub-state).
     fn red_robot(&mut self, i: usize) {
         const STUNNED: [i16; 4] = [76, 12, 94, 44];
+        // where the shot to the right is gone: Sammy's (CODE 7 0x318c) 640
+        let right = if self.is_sammy() { 640 } else { 512 };
         let sub = self.level.enemies[i].sub;
         if sub == 31 || sub == 21 {
             let r = self.robot.rect;
@@ -772,8 +800,15 @@ impl Game {
             20 | 30 => {
                 let left = self.level.enemies[i].sub == 20;
                 self.sound(421, 14);
-                // its picture stamped where it stands (seg1:0x6582)
                 let e = self.level.enemies[i];
+                if self.is_sammy() {
+                    // Sammy (CODE 7 0x2f06): the offscreen under it saved
+                    // first (into its own 18 x 32 port, made at the first
+                    // shot), to be put back instead of erased
+                    let saved = Rect::new(0, 0, 32, 18);
+                    self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Saved(i as u8), src: e.rect, dst: saved });
+                }
+                // its picture stamped where it stands (seg1:0x6582)
                 self.stamp_enemy(i, e.source, e.rect);
                 let e = &mut self.level.enemies[i];
                 e.zone = e.rect;
@@ -797,25 +832,39 @@ impl Game {
                     e.rect = e.zone;
                     e.source = Rect::set(57, 0, 75, 32);
                     e.sub = 2;
-                    self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect: e.rect });
+                    let rect = e.rect;
+                    self.red_robot_back(i, rect);
                 }
             }
             31 => {
                 let v = self.level.enemies[i].p12;
                 self.enemy_anim(i, 31, [76, 6, 92, 11], [5, v, 5, v]);
                 let e = &mut self.level.enemies[i];
-                if e.rect.left > 512 {
+                if e.rect.left > right {
                     // seg1:0x6744
                     e.rect = e.zone;
                     e.source = Rect::set(57, 0, 75, 32);
                     e.sub = 6;
-                    self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect: e.rect });
+                    let rect = e.rect;
+                    self.red_robot_back(i, rect);
                 }
             }
             s => self.enemy_anim(i, s + 1, STUNNED, [0; 4]),
         }
         let e = &mut self.level.enemies[i];
         e.p6 = e.sub;
+    }
+
+    /// The red robot's shot is gone: where the robot stood, the offscreen
+    /// erased (seg1:0x6646) - Sammy puts its saved background back (CODE 7
+    /// 0x303c).
+    fn red_robot_back(&mut self, i: usize, rect: Rect) {
+        if self.is_sammy() {
+            let saved = Rect::new(0, 0, 32, 18);
+            self.stamps.push(Stamp::Copy { from: Source::Saved(i as u8), to: Surface::Offscreen, src: saved, dst: rect });
+        } else {
+            self.stamps.push(Stamp::Erase { to: Surface::Offscreen, rect });
+        }
     }
 
     /// Kind 3, a red dragon (seg3:0x2118): walks 1 px a frame the way the
@@ -884,6 +933,9 @@ impl Game {
     /// result unset (a register's old value) in the other cases with a
     /// projectile in flight; the port takes false there (BUGS.md).
     fn witch_dodges(&mut self, i: usize) -> bool {
+        if self.is_sammy() {
+            return self.witch_dodges_sammy(i);
+        }
         let mut dodge = false;
         if self.robot.throwing && self.robot.p_time > 8 {
             let e = self.level.enemies[i];
@@ -900,6 +952,47 @@ impl Game {
             self.sound(403, 8);
         }
         dodge
+    }
+
+    /// Sammy's (CODE 3 0x3a2e): the same test over the five projectiles
+    /// (`-0x1744 + 34 i`; in flight +0, frames +0x1c, rect +0x12, dx
+    /// +0x1e). Its result d7 starts as the caller left it - the witch's
+    /// number (CODE 3 0x3b48 keeps i there) - and only the value 1 makes
+    /// her turn: d7 = 1 skips the remaining projectiles, one not in flight
+    /// sets 0, one up to 8 frames old leaves d7 as it is, a dodge sets 1.
+    /// Sound 403 takes d7's lowest bit. Kept (BUGS.md): with every
+    /// projectile in flight and none to dodge, a witch at an odd number
+    /// plays 403 without turning; no level has a witch at 1, which would
+    /// turn every frame.
+    fn witch_dodges_sammy(&mut self, i: usize) -> bool {
+        let mut d7 = i as u8;
+        for k in 1..=5 {
+            if d7 == 1 {
+                continue;
+            }
+            let shot = self.robot.sammy.shots[k];
+            if !shot.active {
+                d7 = 0;
+                continue;
+            }
+            if shot.time <= 8 {
+                continue;
+            }
+            let witch = self.level.enemies[i];
+            self.scratch = shot.rect;
+            self.scratch2 = witch.rect;
+            let (p, w) = (shot.rect.left, witch.rect.left);
+            let left = witch.flag != 0;
+            let coming = (shot.dx > 0 && p < w && left) || (shot.dx < 0 && p > w && !left);
+            let standing_on_her_side = shot.dx == 0 && ((p < w && left) || (p > w && !left));
+            if coming || standing_on_her_side {
+                d7 = 1;
+            }
+        }
+        if self.level.enemies[i].sub > 5 && d7 & 1 != 0 && self.sound_channels == [-1, -1] {
+            self.sound(403, 8);
+        }
+        d7 == 1
     }
 
     /// Kind 5, a witch (seg3:0x2bea): flies across the window +10 px a
@@ -955,21 +1048,20 @@ impl Game {
                 e.rect.right += d;
             }
         }
-        let e = &mut self.level.enemies[i];
-        if e.rect.right < -15 && e.flag != 0 {
+        // the window's right side: Sammy's (CODE 3 0x3b48) 650
+        let right = if self.is_sammy() { 650 } else { 525 };
+        let e = self.level.enemies[i];
+        let leaves = (e.rect.right < -15 && e.flag != 0) || (e.flag == 0 && e.rect.left > right);
+        if leaves {
             if e.sub > 500 {
-                e.active = false;
+                self.level.enemies[i].active = false;
+                self.gone_for_good(i);
             }
-            e.flag = 0;
-            e.sub = -30;
-        } else if e.flag == 0 && e.rect.left > 525 {
-            if e.sub > 500 {
-                e.active = false;
-            }
-            e.flag = 1;
+            let e = &mut self.level.enemies[i];
+            e.flag = if e.flag != 0 { 0 } else { 1 };
             e.sub = -30;
         }
-        e.sub += 1;
+        self.level.enemies[i].sub += 1;
     }
 
     /// Kind 6, a crawler from a hole (seg3:0x3484): the hole (+38, its
@@ -1087,7 +1179,7 @@ impl Game {
     /// (7), speeding up 1 px a frame per axis up to +10, bouncing off
     /// platforms and walls (once a frame), turning in 6 frames (8, 9).
     /// Meeting the robot empties its energy and sends it back; shot: 1000
-    /// points and back.
+    /// points (Sammy: 750) and back.
     fn slicer(&mut self, i: usize) {
         let mut bounced = false;
         if self.level.enemies[i].p12 > 6 {
@@ -1101,7 +1193,8 @@ impl Game {
         if self.level.enemies[i].sub >= 500 {
             if self.robot.energy != 0 {
                 self.sound(400, 29);
-                self.robot.score += 1000;
+                // Sammy's (CODE 7 0x26ba): 750
+                self.robot.score += if self.is_sammy() { 750 } else { 1000 };
             }
             // its picture erased in the window (seg1:0x5de4)
             let r = self.level.enemies[i].rect;
@@ -1401,6 +1494,7 @@ impl Game {
                 let r = self.level.enemies[i].rect;
                 self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: r, dst: r });
                 self.level.enemies[i].active = false;
+                self.gone_for_good(i);
             }
             _ => {}
         }
@@ -1454,6 +1548,7 @@ impl Game {
                 e.p10 += 1;
                 if e.p10 == 45 {
                     e.active = false;
+                    self.gone_for_good(i);
                 }
             }
             _ => self.level.enemies[i].sub += 1,
