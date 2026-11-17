@@ -36,6 +36,8 @@ pub enum Sheet {
     /// Sammy: the robot blinking while invincible (`-0x185c` facing left,
     /// `-0x1858` right; true: facing right)
     RobotInvincible(bool),
+    /// Sammy's bonus (picture 220, mask 221; CODE 3 0x0)
+    Bonus,
 }
 
 /// One entry of the sprite queue (seg3:0x8b0): drawn in this order over
@@ -49,7 +51,8 @@ pub struct Sprite {
     /// this and the destination from the offscreen
     pub old: Rect,
     /// What it shows, the same from frame to frame (not the original's):
-    /// 0 the robot, 10 + k mover k, 20 + i enemy i, 30 the projectile - for
+    /// 0 the robot, 10 + k mover k, 20 + i enemy i, 30 the projectile, 40
+    /// Sammy's bonus - for
     /// drawing between frames
     pub id: u16,
 }
@@ -265,6 +268,9 @@ pub struct Game {
     /// Sammy's `-0x3e8`: set to 1 when the robot hooks onto a wire
     #[serde(default)]
     pub wire_hooked: i16,
+    /// Sammy's bonus flying across the window (CODE 3 0x0)
+    #[serde(default)]
+    pub bonus: crate::bonus::Bonus,
     /// Sounds started this frame.
     pub sounds: Vec<Sound>,
     /// No lives left (seg2:0x141e): the frontend waits for the sounds,
@@ -359,6 +365,7 @@ impl Game {
             scratch2: Rect::default(),
             scratch3: Rect::default(),
             wire_hooked: 0,
+            bonus: crate::bonus::Bonus::default(),
             sounds: Vec::new(),
             game_over: false,
             cheated: false,

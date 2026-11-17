@@ -468,10 +468,80 @@ falling out of the window, a life lost, ducking, picking an item up, the
 ladder - and walking in levels 8 and 20: 2240 frames equal. Planted bugs
 caught: the energy after a life lost, the landing's y, the old rect not
 taken over, +0x14 after landing. Not reached: the feet narrowed by the arm
-or the roll at a platform's edge, landing on a wall, the hook, flying -
-and levels with enemies of other kinds than Quagmire's (level 2: kind 7
-plays 411 at frame 18; level 21: enemy 1 differs in its first frame), which
-wait for Sammy's enemies.
+or the roll at a platform's edge, landing on a wall, the hook, flying.
+Since the bonus (below) the dump also holds Random's seed (`rng`), the
+bonus's globals (`B`) and the record on to 0x1a0 (the fifth projectile
+record ends past the 0x198 bytes); a scenario may name its own seed.
+
+## The enemies and the bonus (2026-11-17)
+
+**The dispatch** (CODE 3 0x506a, the enemy table `-0x1028 + 52 i`, i
+1..7): kind → routine. Quagmire's 14 kinds where Sammy has them, the rest
+new; kind 10 (Quagmire's piston) is in no level, kind 25 shares 16's
+routine:
+
+| kind | routine | Quagmire's | levels (of 100) |
+|---|---|---|---|
+| 1 eyeball | 3:0x487a | 3:0x38de | 3, 5, 7, 27, 42, 56 |
+| 2 launcher | 3:0x2e80 | 3:0x1f42 | 16-19, 44, 46, 53, 63, 67, 72, 79-81 |
+| 3 dragon (gopher) | 3:0x3056 | 3:0x2118 | 1, 2, 12 |
+| 4 barrier | 3:0x339c | 3:0x245e | 11-14, 18, 22-24, 28, 51, 55, 64, 73, 76, 87, 88 |
+| 5 witch | 3:0x3b48 | 3:0x2bea | 21, 22, 25, 39, 43, 54, 56, 64, 88 |
+| 6 crawler | 3:0x4420 | 3:0x3484 | 17 |
+| 7 bat | 3:0x3e74 | 3:0x2eec | many |
+| 8 spikes | 3:0x2452 | 3:0x1530 | many |
+| 9 mine | 3:0x2866 | 3:0x1944 | 13, 15, 18, 41, 64 |
+| 11 bomb launcher | 7:0x32ca | 1:0x6842 | 31, 33, 34, 36, 48, 55 |
+| 12 red robot | 7:0x2bb4 | 1:0x622c | 37, 38, 41, 42, 55, 59, 86, 98 |
+| 13 slicer | 7:0x26ba | 1:0x5d32 | 81-84, 94 |
+| 14 guard | 7:0x217c | 1:0x5806 | 24, 25, 48, 50, 87, 90 |
+| 15 | 6:0x3316 | - | 7, 9-11, 18, 21, 22, 25, 28, 29, 32, 33, 36, 47, 49, 58, 62, 63, 68, 69, 74, 75, 89, 91 |
+| 16, 25 | 6:0x266c | - | 35, 70, 100 (the wizard) |
+| 17 | 6:0x18f6 | - | 38, 40, 45, 55, 58, 63, 68, 70, 84, 86 |
+| 18 | 6:0x1038 | - | 27, 45, 53, 74, 75 |
+| 19 | 6:0x62 | - | 86, 87, 94, 96 |
+| 20 | 7:0x149a | - | 56-63, 65, 66, 72, 85, 93, 97 |
+| 21 | 7:0x116a | - | 51-53, 56, 66-68, 71, 87, 88 |
+| 22 | 7:0xb36 | - | 4, 5, 14, 32, 40, 52, 77, 91 |
+| 23 | 7:0x530 | - | 42, 47, 49, 50, 52, 62, 83, 84, 92 |
+| 24 | 7:0x0 | - | 71, 73, 75, 80, 84, 90-92 |
+
+**Quagmire's kinds in Sammy** (the normalising diff of each pair; besides
+the record size 50 → 52 and the score at +0x4a):
+
+- An enemy killed is gone for good: eyeball, bat, mine, witch (twice) and
+  guard clear the level's enemy flag (`-0x259b + 8 level + i`).
+- Bounds for 640 x 480: the rocket leaves at y 500 / x 650 (Quagmire 396
+  / 526), the witch at x 650 (525), the bomb at y 490 (384).
+- The witch dodges any of the five projectiles (3:0x3a2e loops over the
+  records at `-0x1744 + 34 i`).
+- The slicer gives 750 points (1000).
+- The bomb launcher burns a fuse piece only when (+0x28 - 8 > scratch
+  left) or (+0x2c + 8 < scratch right) (Quagmire: when both fuses are
+  there); the red robot differs more (16 places, not read yet).
+- The enemies' sprites (3:0x188e): kind 16 at sub-state 1 is not shown;
+  each enemy has its own sheet pointers (`-0x1858 + 4 i`, `-0x183c + 4
+  i`); at the end the bonus.
+
+**The bonus** (CODE 3 0x0, `crate::bonus`): while none flies, the
+budget `-0x490` is below 400 and the robot's state is not 55, it comes
+when projectile 1 flies right while projectile 2 flies left, or else at
+rand(100) = 7 and rand(100) = 24 - both drawn every such frame. The
+budget is 100 after New Game (the menu, CODE 4 0x5b6e) and grows by 150
+each time, so it comes at most twice a game. It starts above the window
+at x = rand(655) - 15, 3 px a frame down and to the middle (right when x
+< 320), 22 animation steps of 16 x 16 in picture 220 (mask 221; a column
+per bonus, rand(3)); sound 444 (8). Touched by the robot or by a
+projectile in flight, once: 1 lives = 4, 2 projectiles = 20, 5000 points,
+3 invincibility (+0x12, +0x10 = 4000) and full energy; sound 431 (2). It
+flies on, shown, until it leaves the window at the side it heads to.
+Under the port's rule of deaths instead of lives (CLAUDE.md, 1) the lives
+bonus does nothing the player sees.
+
+Checked: `bonus_lives_l1`, `bonus_shots_l1`, `bonus_invincible_l1`
+(seeds 346, 4734, 57037 bring it onto the robot standing at the start of
+level 1). Planted bugs caught: the points, the step wrap. Not reached:
+x = 320 exactly, a projectile taking it, the crossing projectiles.
 
 ## How it differs from Quagmire (first look)
 

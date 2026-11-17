@@ -280,6 +280,7 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
                         Sheet::Projectile => "P".to_string(),
                         Sheet::Enemy(k) => format!("E{k}"),
                         Sheet::RobotInvincible(right) => format!("I{}", right as u8),
+                        Sheet::Bonus => "B".to_string(),
                     };
                     format!("{sheet}/{}/{}/{}", rr(s.source), rr(s.dest), rr(s.old))
                 })

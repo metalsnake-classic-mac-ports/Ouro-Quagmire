@@ -43,6 +43,23 @@ pub struct SammyRobot {
     pub fuel_shown: i16,
     /// +0x4a + 4 i, i 1..20 (bytes; Quagmire's `a` has 10)
     pub a: [bool; 21],
+    /// The five projectile records, +0xd4 + 34 i (i 1..5; `-0x1744 + 34 i`)
+    /// - so far only what other routines read of them (the bonus, CODE
+    /// 3 0x0); their flight (CODE 3 0x1eee) is not ported yet
+    pub shots: [SammyShot; 6],
+}
+
+/// One of Sammy's projectiles (the record at `-0x1744 + 34 i`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SammyShot {
+    /// +0: in flight
+    pub active: bool,
+    /// +0x12
+    pub rect: Rect,
+    /// +0x1c: 8 while exploding
+    pub state: i16,
+    /// +0x1e: its horizontal speed
+    pub dx: i16,
 }
 
 /// Sammy's energy when full (CODE 1 0x6446; Quagmire's 114).
@@ -66,6 +83,10 @@ impl Game {
     /// (CODE 5 0x3122(1, 0, 0, 1, 1, 1, false)), the robot's reset, then
     /// through it (CODE 2 0x4fa6).
     pub(crate) fn sammy_new_game(&mut self, level: i16, input: &Input) {
+        // the menu command before it (CODE 4 0x5b6e): the bonus's budget
+        // 100, none flying, the sequence counter 0
+        self.bonus = crate::bonus::Bonus { budget: 100, ..Default::default() };
+        self.sequence = 0;
         self.deaths = 0;
         self.frames = 0;
         self.ticks_per_frame = 2;

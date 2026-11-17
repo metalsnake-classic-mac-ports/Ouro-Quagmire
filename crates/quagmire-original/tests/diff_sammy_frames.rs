@@ -1,9 +1,11 @@
 //! Sammy's game frame by frame against the original's: the scenarios of
 //! `re/tools/sammy_scenarios.txt` run in Unicorn (`re/tools/sammy_frame.py
 //! --scenarios` → `re/work/sammy/diff/scenarios/NAME.txt`, Random from
-//! seed 1), the same script played into the port (`Game::sammy`), and
-//! every frame the robot's whole record (0x198 bytes, the port's fields
-//! written into Sammy's layout) and the sounds compared.
+//! the scenario's seed), the same script played into the port
+//! (`Game::sammy`), and every frame the robot's whole record (0x198 bytes
+//! and the projectile records' rest, the port's fields written into
+//! Sammy's layout), the level's tables, the bonus (CODE 3 0x0), Random's
+//! seed and the sounds compared.
 
 mod common;
 
@@ -50,8 +52,8 @@ struct Record {
 }
 
 impl Record {
-    fn new() -> Record {
-        Record { bytes: vec![0; 0x198], names: vec!["?"; 0x198] }
+    fn new(size: usize) -> Record {
+        Record { bytes: vec![0; size], names: vec!["?"; size] }
     }
     fn byte(&mut self, at: usize, v: u8, name: &'static str) {
         self.bytes[at] = v;
@@ -78,10 +80,14 @@ impl Record {
     }
 }
 
+/// The robot's record (0x198 bytes) and the last projectile record's end,
+/// which lies past it (+0xd4 + 34 · 5 + 0x20).
+const ROBOT_BYTES: usize = 0x1a0;
+
 fn record(g: &Game) -> Record {
     let r = &g.robot;
     let s = &r.sammy;
-    let mut out = Record::new();
+    let mut out = Record::new(ROBOT_BYTES);
     // mode flags (CODE 1 0x659a): mode 1 → +1, 2 → +0, 3 → +6, 4 → +3, 5 → +7
     for (flag, at) in [(1, 1), (0, 0), (3, 6), (2, 3), (4, 7)] {
         out.flag(at, r.mode_flags[flag], "mode flag");
@@ -126,6 +132,32 @@ fn record(g: &Game) -> Record {
     out.word(0xf0, r.w8c, "w8c");
     out.word(0xf2, r.aim_before, "aim before");
     out.word(0xf4, r.aim, "aim");
+    for i in 1..=5 {
+        let (shot, at) = (&s.shots[i], 0xd4 + 34 * i);
+        out.flag(at, shot.active, "shot active");
+        out.rect(at + 0x12, shot.rect, "shot rect");
+        out.word(at + 0x1c, shot.state, "shot state");
+        out.word(at + 0x1e, shot.dx, "shot dx");
+    }
+    out
+}
+
+/// The bonus's globals (CODE 3 0x0) from `-0x4ba` on, as the port keeps
+/// them; the words at `-0x4ae` and `-0x492` are others' and left out.
+fn bonus(g: &Game) -> Record {
+    let b = &g.bonus;
+    let mut out = Record::new(0x2c);
+    out.flag(0, b.flying, "bonus flying");
+    out.flag(1, b.taken, "bonus taken");
+    out.word(2, b.kind, "bonus kind");
+    out.word(4, b.dy, "bonus dy");
+    out.word(6, b.dx, "bonus dx");
+    out.word(8, b.step, "bonus step");
+    out.word(0xa, b.steps, "bonus steps");
+    out.rect(0x10, b.rect, "bonus rect");
+    out.rect(0x18, b.old_rect, "bonus old rect");
+    out.rect(0x20, b.source, "bonus source");
+    out.word(0x2a, b.budget, "bonus budget");
     out
 }
 
@@ -168,16 +200,18 @@ fn table_name(offset: i32) -> String {
     format!("{offset:#x}")
 }
 
-/// A dump line: (frame, the robot's record, the tables, the sounds (id,
-/// priority)).
-fn parse(line: &str) -> (u32, Vec<u8>, Vec<u8>, Vec<(i16, i16)>) {
+/// A dump line: (frame, Random's seed, the robot's record, the tables, the
+/// bonus, the sounds (id, priority)).
+fn parse(line: &str) -> (u32, u32, Vec<u8>, Vec<u8>, Vec<u8>, Vec<(i16, i16)>) {
     let frame = line.split(' ').next().unwrap().parse().unwrap();
+    let seed = line.split(" rng ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
     let hex_of = |tag: &str| {
         let hex = line.split(tag).nth(1).unwrap().split(' ').next().unwrap();
         (0..hex.len()).step_by(2).map(|k| u8::from_str_radix(&hex[k..k + 2], 16).unwrap()).collect::<Vec<u8>>()
     };
     let bytes = hex_of(" R ");
     let table_bytes = hex_of(" T ");
+    let bonus_bytes = hex_of(" B ");
     let sounds = line
         .split(" snd ")
         .nth(1)
@@ -190,13 +224,14 @@ fn parse(line: &str) -> (u32, Vec<u8>, Vec<u8>, Vec<(i16, i16)>) {
                 .collect()
         })
         .unwrap_or_default();
-    (frame, bytes, table_bytes, sounds)
+    (frame, seed, bytes, table_bytes, bonus_bytes, sounds)
 }
 
 /// Runs one scenario; the first difference as an error.
 fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Result<usize, String> {
-    let header = text.lines().next().unwrap();
-    let script_text = header.rsplit('|').next().unwrap().trim();
+    // "# name | level | frames | script | seed"
+    let header: Vec<&str> = text.lines().next().unwrap().split('|').map(str::trim).collect();
+    let script_text = header[3];
     let script: Vec<(u32, String)> = if script_text == "-" {
         Vec::new()
     } else {
@@ -208,8 +243,9 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
             })
             .collect()
     };
-    let level: i16 = header.split('|').nth(1).unwrap().trim().parse().unwrap();
-    let mut game = Game::sammy(scripts.to_vec(), 1);
+    let level: i16 = header[1].parse().unwrap();
+    let seed: u32 = header[4].parse().unwrap();
+    let mut game = Game::sammy(scripts.to_vec(), seed);
     let mut input = Input { ticks: 1000, ..Input::default() };
     if level == 1 {
         game.new_game(&input);
@@ -218,7 +254,7 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
     }
     let mut frames = 0;
     for line in text.lines().skip(1) {
-        let (frame, theirs, their_tables, their_sounds) = parse(line);
+        let (frame, their_seed, theirs, their_tables, their_bonus, their_sounds) = parse(line);
         if let Some((_, s)) = script.iter().find(|(f, _)| *f == frame) {
             apply(s, &mut input);
         }
@@ -228,7 +264,7 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
             return Err(format!("{name} frame {frame}: not ported: {what}"));
         }
         let ours = record(&game);
-        let differing: Vec<String> = (0..0x198)
+        let differing: Vec<String> = (0..ROBOT_BYTES)
             .filter(|&k| ours.bytes[k] != theirs[k])
             .map(|k| format!("+{k:#x} {} ours {:02x} theirs {:02x}", ours.names[k], ours.bytes[k], theirs[k]))
             .collect();
@@ -242,6 +278,17 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
             .collect();
         if !differing.is_empty() {
             return Err(format!("{name} frame {frame}: tables differ:\n  {}", differing.join("\n  ")));
+        }
+        let ours = bonus(&game);
+        let differing: Vec<String> = (0..0x2c)
+            .filter(|&k| ours.names[k] != "?" && ours.bytes[k] != their_bonus[k])
+            .map(|k| format!("+{k:#x} {} ours {:02x} theirs {:02x}", ours.names[k], ours.bytes[k], their_bonus[k]))
+            .collect();
+        if !differing.is_empty() {
+            return Err(format!("{name} frame {frame}: bonus differs:\n  {}", differing.join("\n  ")));
+        }
+        if game.rng.seed != their_seed {
+            return Err(format!("{name} frame {frame}: Random's seed ours {} theirs {their_seed}", game.rng.seed));
         }
         let our_sounds: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
         if our_sounds != their_sounds {

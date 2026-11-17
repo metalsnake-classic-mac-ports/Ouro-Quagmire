@@ -81,6 +81,11 @@ def new_game(m, level=1):
     from unicorn import UC_HOOK_CODE
     for off, code in KEYS.items():
         m.g16(off, code)
+    # what the menu command does before (CODE 4 0x5b6e): the bonus's budget
+    # (-0x490) 100, none flying (-0x4ba), the sequence counter (-0x16a) 0
+    m.g16(-0x490, 100)
+    m.g8(-0x4BA, 0)
+    m.g16(-0x16A, 0)
     if level != 1:
         def to_level(uc, address, size, _):
             m.g16(-0xF9C + 276 + 4, level)
@@ -129,12 +134,14 @@ TABLES, TABLES_END = -0x1680, -0x8C8
 
 def dump(m, frame, sounds):
     """One line per frame: the frame, level `-0x1648`, `-0x16a`, playing
-    `-0x8ca`, the robot's whole record (0x198 bytes from -0x1818, hex), the
-    level's tables (T: from -0x1680 to -0x8c8, the notes' end, hex) and
-    the sounds started (id:priority)."""
-    return (f"{frame} lv {m.g16(-0x1648)} seq {m.g16(-0x16A)} play {m.g8(-0x8CA)}"
-            f" R {bytes(m.read(-0x1818, 0x198)).hex()}"
+    `-0x8ca`, Random's seed, the robot's whole record (R: 0x198 bytes from
+    -0x1818, and on to the fifth projectile record's end, 0x1a0; hex), the
+    level's tables (T: from -0x1680 to -0x8c8, the notes' end, hex), the
+    bonus (B: -0x4ba to -0x48e, hex) and the sounds started (id:priority)."""
+    return (f"{frame} lv {m.g16(-0x1648)} seq {m.g16(-0x16A)} play {m.g8(-0x8CA)} rng {m.seed}"
+            f" R {bytes(m.read(-0x1818, 0x1A0)).hex()}"
             f" T {bytes(m.read(TABLES, TABLES_END - TABLES)).hex()}"
+            f" B {bytes(m.read(-0x4BA, 0x2C)).hex()}"
             + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else ""))
 
 
@@ -165,26 +172,29 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def scenarios():
-    """name | level | frames | script, from re/tools/sammy_scenarios.txt."""
+    """name | level | frames | script [| seed], from
+    re/tools/sammy_scenarios.txt (Random's seed 1 if not given)."""
     for line in open(os.path.join(HERE, "sammy_scenarios.txt")):
         if line.strip() and not line.startswith("#"):
-            name, level, frames, script = (f.strip() for f in line.split("|"))
-            yield name, int(level), int(frames), script
+            fields = [f.strip() for f in line.split("|")]
+            name, level, frames, script = fields[:4]
+            seed = int(fields[4]) if len(fields) > 4 else 1
+            yield name, int(level), int(frames), script, seed
 
 
 def run_scenarios(names):
     out_dir = os.path.join(WORK, "diff", "scenarios")
     os.makedirs(out_dir, exist_ok=True)
-    for name, level, frames, script in scenarios():
+    for name, level, frames, script, seed in scenarios():
         if names and name not in names:
             continue
         SOUNDS.clear()
-        m, inp = setup()
+        m, inp = setup(seed)
         new_game(m, level)
         out = []
         run(m, inp, frames, parse_script(script) if script != "-" else {}, out)
         with open(os.path.join(out_dir, name + ".txt"), "w") as f:
-            f.write(f"# {name} | {level} | {frames} | {script}\n")
+            f.write(f"# {name} | {level} | {frames} | {script} | {seed}\n")
             f.write("\n".join(out) + "\n")
         print(name, frames, "frames")
 

@@ -1,6 +1,6 @@
 # Scenarios for Sammy's frame runner (re/tools/sammy_frame.py --scenarios).
 # name | level (New Game into it) | frames | script (frame:input, input = "+"-list of keys a s d w q space,
-#   left right down up, click, mouse=x,y, or "-"; it holds until the next entry)
+#   left right down up, click, mouse=x,y, or "-"; it holds until the next entry) [| Random's seed, default 1]
 start_idle      | 1 | 120 | -
 roll_jump_l1    | 1 | 200 | 60:d 90:- 100:space 102:- 130:d+space 133:d 160:-
 walk_left_l1    | 1 | 260 | 45:a 200:-
@@ -10,7 +10,12 @@ pick_item_l1    | 1 | 200 | 45:d 55:- 70:q 72:-
 ladder_up_l1    | 1 | 420 | 45:d 165:- 175:w 330:- 350:a 360:-
 walk_l8         | 8 | 300 | 45:d 200:-
 walk_l20        | 20 | 300 | 45:d 200:-
-# waiting for Sammy's enemies (CODE 3 0x506a: kind 7 plays 411 in level 2 at
-# frame 18, level 21's enemy 1 differs in its first frame):
-# idle_l2         | 2 | 300 | -
+# the bonus (CODE 3 0x0): seeds that bring it in the first 40 frames from
+# x 345-371, so it falls onto the robot standing at the start (1 lives,
+# 2 projectiles and points, 3 invincibility)
+bonus_lives_l1      | 1 | 200 | - | 346
+bonus_shots_l1      | 1 | 200 | - | 4734
+bonus_invincible_l1 | 1 | 300 | - | 57037
+idle_l2         | 2 | 300 | -
+# waiting for kind 15 (6:0x3316):
 # jump_l21        | 21 | 300 | 45:d 80:d+space 83:d 120:- 150:space+q 152:-

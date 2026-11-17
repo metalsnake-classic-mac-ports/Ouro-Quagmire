@@ -37,6 +37,7 @@ impl Game {
                 12 => self.red_robot(i),
                 13 => self.slicer(i),
                 14 => self.guard(i),
+                k if self.is_sammy() => self.unported(format!("Sammy's enemy kind {k}")),
                 _ => {}
             }
         }
@@ -1462,7 +1463,10 @@ impl Game {
     /// seg3:0xc28: the enemies shown into the sprite queue (drawing); their
     /// rect becomes last frame's rect. Not shown: kind 4, kind 2 up to
     /// sub-state 100, kind 11 but at sub-state 5, kind 13 below +12 = 5.
+    /// Sammy's (CODE 3 0x188e) also leaves kind 16 out at sub-state 1, and
+    /// ends with the bonus (CODE 3 0x0).
     pub(crate) fn enemy_sprites(&mut self) {
+        let sammy = self.is_sammy();
         for (i, e) in self.level.enemies.iter_mut().enumerate().skip(1).take(7) {
             if !e.active || e.kind == 4 {
                 continue;
@@ -1470,8 +1474,14 @@ impl Game {
             if (e.kind == 2 && e.sub <= 100) || (e.kind == 11 && e.sub != 5) || (e.kind == 13 && e.p12 < 5) {
                 continue;
             }
+            if sammy && e.kind == 16 && e.sub == 1 {
+                continue;
+            }
             self.sprites.push(crate::game::Sprite { sheet: crate::game::Sheet::Enemy(e.kind), source: e.source, dest: e.rect, old: e.old_rect, id: 20 + i as u16 });
             e.old_rect = e.rect;
+        }
+        if sammy {
+            self.bonus();
         }
     }
 
