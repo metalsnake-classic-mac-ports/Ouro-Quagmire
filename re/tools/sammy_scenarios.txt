@@ -1,6 +1,16 @@
 # Scenarios for Sammy's frame runner (re/tools/sammy_frame.py --scenarios).
-# name | frames | script (frame:input, input = "+"-list of keys a s d w q space,
+# name | level (New Game into it) | frames | script (frame:input, input = "+"-list of keys a s d w q space,
 #   left right down up, click, mouse=x,y, or "-"; it holds until the next entry)
-# All start with New Game (level 1).
-start_idle      | 120 | -
-roll_jump_l1    | 200 | 60:d 90:- 100:space 102:- 130:d+space 133:d 160:-
+start_idle      | 1 | 120 | -
+roll_jump_l1    | 1 | 200 | 60:d 90:- 100:space 102:- 130:d+space 133:d 160:-
+walk_left_l1    | 1 | 260 | 45:a 200:-
+walk_right_l1   | 1 | 300 | 45:d 250:-
+duck_l1         | 1 | 140 | 50:s 90:- 110:s 113:-
+pick_item_l1    | 1 | 200 | 45:d 55:- 70:q 72:-
+ladder_up_l1    | 1 | 420 | 45:d 165:- 175:w 330:- 350:a 360:-
+walk_l8         | 8 | 300 | 45:d 200:-
+walk_l20        | 20 | 300 | 45:d 200:-
+# waiting for Sammy's enemies (CODE 3 0x506a: kind 7 plays 411 in level 2 at
+# frame 18, level 21's enemy 1 differs in its first frame):
+# idle_l2         | 2 | 300 | -
+# jump_l21        | 21 | 300 | 45:d 80:d+space 83:d 120:- 150:space+q 152:-

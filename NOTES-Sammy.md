@@ -426,11 +426,52 @@ Found on the way:
   leaves its caller's locals as they were (in Unicorn: whatever was on
   the stack).
 
-`tests/diff_sammy_frames.rs` compares the robot's whole record (0x198
-bytes, the port's fields written into Sammy's layout) and the sounds every
-frame with `re/tools/sammy_frame.py --scenarios` (`re/tools/
-sammy_scenarios.txt`): New Game, appearing, standing, rolling, the
-standing and the running jump, landing - 320 frames equal.
+- **The main loop in the port** (`Game::sammy_frame`, CODE 5 0x6b5e): the
+  robot's frame only while `-0x16a` (`Game::sequence`) is below 10 (10-15:
+  CODE 7 0x3780, above 16: CODE 7 0x3a00 - not ported, reported); the
+  robot's frame (CODE 6 0x720c) is states, walls (CODE 6 0x6fa2) and the
+  hook (CODE 6 0x40fe).
+- **Walls** (CODE 6 0x6fa2): the robot's rect narrowed as its feet for
+  landing, pushed out by the side it reaches past (Quagmire: by the way it
+  faces). Flying (+0xa) also the platforms' end pieces, both edges of each
+  trap door place (x - 13 and x + 25, also of the places with x 0) and both
+  ends of each mover push it sideways (CODE 6 0x6eea: an upright piece 6
+  px wide at x + 1, from y to y + 3 more; it reads the end pieces' stored
+  8 bytes as a rect, of which left, bottom and right are the piece's).
+- **The robot's sprite** (CODE 3 0x1132): mirrored facing left as in
+  Quagmire (the sheet is 397 px wide too); invincible (+0x12, time +0x10)
+  it blinks (the ordinary picture every third frame below 46), the time
+  runs down but in states 50, 55, 60, sound 434 every 16 frames below 50,
+  above 999 the status bar is drawn and 1000 taken off, at 0 +0x12 is
+  cleared and +0x10 = -5; and energy lost is given back. Then the hook (+4,
+  drawn from PICT 188) and the **helicopter** (PICT 186): starting (+0xb)
+  its step +0xc runs 1..7 (sounds 447 at 1, 439 at 16), at 7 flying (+0xa)
+  with steps 20..29; each round 2 fuel (sound 460), sound 436 below 14
+  fuel, out of fuel +0xe = 10; out of fuel at step 21 or disintegrating it
+  falls (state 10, 12 px wide, 1 px up). Not queued yet: the hook's and the
+  rotor's pictures.
+- **A life lost** (CODE 2 0x5284): also the helicopter, the hook and the
+  invincibility reset, energy 131; the game over sound is 452.
+- **Wide lifts**: a mover with its byte (+0x24) is 62 px wide, its picture
+  (0, 33, 62, 39) in the set sheet (CODE 2 0x3f7e).
+- The fall below the window: Sammy's window is 480 high (Quagmire 364).
+
+`tests/diff_sammy_frames.rs` compares every frame the robot's whole
+record (0x198 bytes, the port's fields written into Sammy's layout), the
+level's tables (every field the port keeps, from -0x1680 to -0x8c8: wires,
+lock, platforms, items, walls, ladders, movers with their rects,
+enemies, teleporters, notes) and the sounds with `re/tools/sammy_frame.py
+--scenarios` (`re/tools/sammy_scenarios.txt`; a scenario starts with New
+Game, into another level by the hidden teleporter's destination): level
+1 - appearing, standing, rolling, jumping, landing, walking off and
+falling out of the window, a life lost, ducking, picking an item up, the
+ladder - and walking in levels 8 and 20: 2240 frames equal. Planted bugs
+caught: the energy after a life lost, the landing's y, the old rect not
+taken over, +0x14 after landing. Not reached: the feet narrowed by the arm
+or the roll at a platform's edge, landing on a wall, the hook, flying -
+and levels with enemies of other kinds than Quagmire's (level 2: kind 7
+plays 411 at frame 18; level 21: enemy 1 differs in its first frame), which
+wait for Sammy's enemies.
 
 ## How it differs from Quagmire (first look)
 

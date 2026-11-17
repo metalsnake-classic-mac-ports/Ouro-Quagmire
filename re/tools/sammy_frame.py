@@ -74,10 +74,18 @@ def setup(seed=1):
 KEYS = {-0x2730: 0x00, -0x272E: 0x02, -0x272C: 0x01, -0x272A: 0x0D, -0x2728: 0x31, -0x2726: 0x0C}
 
 
-def new_game(m):
-    """File > New Game: CODE 2 0x5136 (a hidden teleporter into level 1)."""
+def new_game(m, level=1):
+    """File > New Game: CODE 2 0x5136 (a hidden teleporter into level 1);
+    another level: the hidden teleporter's destination (+4) set before
+    CODE 2 0x4fa6 goes through it (as Game::start_level does)."""
+    from unicorn import UC_HOOK_CODE
     for off, code in KEYS.items():
         m.g16(off, code)
+    if level != 1:
+        def to_level(uc, address, size, _):
+            m.g16(-0xF9C + 276 + 4, level)
+        at = m.address(2, 0x5194)
+        m.uc.hook_add(UC_HOOK_CODE, to_level, begin=at, end=at)
     m.call_pascal(2, 0x5136, [])
 
 
@@ -116,12 +124,17 @@ def step(m, inp):
     return True
 
 
+TABLES, TABLES_END = -0x1680, -0x8C8
+
+
 def dump(m, frame, sounds):
     """One line per frame: the frame, level `-0x1648`, `-0x16a`, playing
-    `-0x8ca`, the robot's whole record (0x198 bytes from -0x1818, hex) and
+    `-0x8ca`, the robot's whole record (0x198 bytes from -0x1818, hex), the
+    level's tables (T: from -0x1680 to -0x8c8, the notes' end, hex) and
     the sounds started (id:priority)."""
     return (f"{frame} lv {m.g16(-0x1648)} seq {m.g16(-0x16A)} play {m.g8(-0x8CA)}"
             f" R {bytes(m.read(-0x1818, 0x198)).hex()}"
+            f" T {bytes(m.read(TABLES, TABLES_END - TABLES)).hex()}"
             + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else ""))
 
 
@@ -152,26 +165,26 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def scenarios():
-    """name | frames | script, from re/tools/sammy_scenarios.txt."""
+    """name | level | frames | script, from re/tools/sammy_scenarios.txt."""
     for line in open(os.path.join(HERE, "sammy_scenarios.txt")):
         if line.strip() and not line.startswith("#"):
-            name, frames, script = (f.strip() for f in line.split("|"))
-            yield name, int(frames), script
+            name, level, frames, script = (f.strip() for f in line.split("|"))
+            yield name, int(level), int(frames), script
 
 
 def run_scenarios(names):
     out_dir = os.path.join(WORK, "diff", "scenarios")
     os.makedirs(out_dir, exist_ok=True)
-    for name, frames, script in scenarios():
+    for name, level, frames, script in scenarios():
         if names and name not in names:
             continue
         SOUNDS.clear()
         m, inp = setup()
-        new_game(m)
+        new_game(m, level)
         out = []
         run(m, inp, frames, parse_script(script) if script != "-" else {}, out)
         with open(os.path.join(out_dir, name + ".txt"), "w") as f:
-            f.write(f"# {name} | {frames} | {script}\n")
+            f.write(f"# {name} | {level} | {frames} | {script}\n")
             f.write("\n".join(out) + "\n")
         print(name, frames, "frames")
 

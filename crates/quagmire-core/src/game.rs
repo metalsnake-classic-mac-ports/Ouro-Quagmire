@@ -33,6 +33,9 @@ pub enum Sheet {
     Projectile,
     /// An enemy's sheet by its kind
     Enemy(i16),
+    /// Sammy: the robot blinking while invincible (`-0x185c` facing left,
+    /// `-0x1858` right; true: facing right)
+    RobotInvincible(bool),
 }
 
 /// One entry of the sprite queue (seg3:0x8b0): drawn in this order over
@@ -248,6 +251,10 @@ pub struct Game {
     pub key_kept: i16,
     /// A Command key menu command this frame.
     pub menu: Option<crate::input::MenuCommand>,
+    /// Sammy's `-0x16a`: a sequence counter (CODE 7 0x3780 ff.); below 10
+    /// the robot plays as usual
+    #[serde(default)]
+    pub sequence: i16,
     /// `-0xe86`: the scratch rect many routines share (Sammy's `-0x2702`)
     pub scratch: Rect,
     /// Sammy's two more scratch rects, `-0x26fa` and `-0x26f2`
@@ -348,6 +355,7 @@ impl Game {
             key_kept: crate::input::NO_KEY,
             menu: None,
             scratch: Rect::default(),
+            sequence: 0,
             scratch2: Rect::default(),
             scratch3: Rect::default(),
             wire_hooked: 0,
@@ -542,6 +550,9 @@ impl Game {
         }
         self.level_frames = self.level_frames.saturating_add(1);
         self.frames += 1;
+        if self.is_sammy() {
+            return self.sammy_frame(input);
+        }
         self.status_bar(true);
         // seg3:0x948: the sprite queue is cleared
         self.sprites.clear();
@@ -641,9 +652,9 @@ impl Game {
         }
         self.robot.lives -= 1;
         if self.robot.lives == -1 {
-            // waits until the sound channels are quiet, plays 416, fades,
-            // shows the title: the frontend's part
-            self.sound(416, 13);
+            // waits until the sound channels are quiet, plays 416 (Sammy
+            // 452), fades, shows the title: the frontend's part
+            self.sound(if self.is_sammy() { 452 } else { 416 }, 13);
             // seg1:0x552e: the window copied into the offscreen (before the
             // fade and the title)
             let all = Rect::new(0, 0, 364, 512);
@@ -661,6 +672,23 @@ impl Game {
         r.aim = 2;
         r.sub = 1;
         r.state = 1;
+        if self.level.title == crate::level::Title::Sammy {
+            // CODE 2 0x5284: no helicopter, hook or invincibility left
+            let s = &mut r.sammy;
+            s.wc = 0;
+            s.we = 0;
+            s.b12 = false;
+            s.w10 = 0;
+            s.ba = false;
+            s.bb = false;
+            s.b4 = false;
+            s.b5 = false;
+            r.energy = crate::sammy::ENERGY_FULL;
+            r.dying = false;
+            let t = self.arrival;
+            let p = self.level.teleporters[t as usize].platform;
+            return self.sammy_place(t, p);
+        }
         r.energy = ENERGY_FULL;
         r.dying = false;
         let t = self.arrival;
@@ -669,7 +697,7 @@ impl Game {
     }
 
     /// seg2:0x4cc4
-    fn death_check(&mut self) {
+    pub(crate) fn death_check(&mut self) {
         let r = &mut self.robot;
         if r.energy <= 0 && !r.dying {
             r.dying = true;
@@ -689,9 +717,15 @@ impl Game {
     }
 
     /// seg2:0x79a4
-    fn robot_frame(&mut self) {
+    pub(crate) fn robot_frame(&mut self) {
         self.robot_states();
-        self.walls();
+        if self.is_sammy() {
+            // CODE 6 0x720c: Sammy's walls and the hook
+            self.walls_sammy();
+            self.hook();
+        } else {
+            self.walls();
+        }
         let r = &self.robot;
         let hurt = r.energy < r.energy_shown && r.state != 45 && !(r.state == 10 && r.sub == 3);
         if hurt && self.playing {
@@ -780,7 +814,7 @@ impl Game {
 
     /// seg3:0xd38: the movers move and turn at the ends of their range; the
     /// robot steps on (mode 4, "platform" = the mover) or off (mode 1).
-    fn movers(&mut self) {
+    pub(crate) fn movers(&mut self) {
         for i in 1..=5 {
             let mut m = self.level.movers[i];
             if !m.active {
@@ -842,7 +876,7 @@ impl Game {
     }
 
     /// seg5:0x5e7a: the mouse sets the aim while the robot aims.
-    fn aim(&mut self, input: &Input) {
+    pub(crate) fn aim(&mut self, input: &Input) {
         if self.robot.state != 13 {
             return;
         }

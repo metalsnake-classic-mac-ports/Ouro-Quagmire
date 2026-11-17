@@ -15,7 +15,7 @@
 //! aim before +0xf2, aim +0xf4, five projectile records +0xd4 + 34 i.
 //! What only Sammy has is in [`SammyRobot`].
 
-use crate::game::{Game, Input};
+use crate::game::{Game, Input, Sheet, Sprite};
 use crate::level::{Builder, Call, Title};
 use crate::rect::Rect;
 
@@ -181,7 +181,7 @@ impl Game {
     /// CODE 1 0x6178(teleporter, platform, flag): the robot appears under
     /// teleporter `t` on platform `p` (Quagmire's seg1:0x5530; Sammy also
     /// clears +2).
-    fn sammy_place(&mut self, t: i16, p: i16) {
+    pub(crate) fn sammy_place(&mut self, t: i16, p: i16) {
         let dome = self.level.teleporters[t as usize].rect;
         self.scratch = dome;
         self.level.teleporters[t as usize].used = true;
@@ -338,4 +338,273 @@ impl Game {
         let over = feet.left < s.right && s.left < feet.right;
         over && s.top <= r.bottom && self.robot.old_rect.bottom < s.top && !self.trap_doors(i as i16, r)
     }
+}
+
+impl Game {
+    /// One pass of Sammy's main loop (CODE 5 0x6b5e) after the input,
+    /// while playing: like Quagmire's, with the sequence counter `-0x16a`
+    /// choosing what runs.
+    pub(crate) fn sammy_frame(&mut self, input: &Input) {
+        self.status_bar(true);
+        // CODE 3 0xa3c: the sprite queue (18 slots) cleared
+        self.sprites.clear();
+        if self.robot.state == 13 && self.robot.dying {
+            self.robot.state = 15;
+        }
+        self.death_check();
+        if self.sequence < 10 {
+            self.robot_frame();
+        } else if self.sequence < 16 {
+            self.unported("Sammy: CODE 7 0x3780 (sequence 10-15)");
+        }
+        if !self.playing {
+            return;
+        }
+        self.movers();
+        self.enemies();
+        if self.sequence < 16 {
+            self.robot_sprite_sammy();
+        }
+        // CODE 3 0x195c: the movers into the sprite queue; rect = rect2
+        for k in 1..=5 {
+            let m = self.level.movers[k];
+            if m.active {
+                self.sprites.push(Sprite { sheet: Sheet::Mover, source: m.source, dest: m.rect2, old: m.rect, id: 10 + k as u16 });
+                self.level.movers[k].rect = m.rect2;
+            }
+        }
+        self.enemy_sprites();
+        // CODE 3 0x1b88 (the projectiles hitting), CODE 7 0x3a00 (sequence
+        // above 16), CODE 3 0x1eee (the projectiles' flight): Sammy's five
+        // projectiles are not ported yet
+        if self.sequence > 16 {
+            self.unported("Sammy: CODE 7 0x3a00 (sequence above 16)");
+        }
+        // CODE 3 0x282: a lock's button pressed
+        if self.level.lock.active && self.level.lock.p1636 != 0 {
+            self.unported("Sammy: a lock's button (CODE 3 0x282)");
+        }
+        self.aim(input);
+    }
+
+    /// CODE 6 0x40fe (in the robot's frame): with the hook out (+4) and
+    /// not hooked (+5), +0x14 counts up to 11 and holds; set to 20 and more
+    /// (landed), it counts down to 20, which takes the hook in. Hooked,
+    /// the robot hangs 5 px under its wire.
+    pub(crate) fn hook(&mut self) {
+        let s = &mut self.robot.sammy;
+        if s.b4 && !s.b5 {
+            if s.w14 < 20 {
+                s.w14 += 1;
+                if s.w14 > 11 {
+                    s.w14 = 11;
+                }
+            } else {
+                s.w14 -= 1;
+                if s.w14 == 20 {
+                    // (and CODE 1 0x6134 moves the old rect by nothing)
+                    s.b4 = false;
+                }
+            }
+        } else if s.b5 {
+            let y = self.level.wires[self.robot.platform as usize].y;
+            let r = &mut self.robot.rect;
+            let top = r.top;
+            r.top = y + 5;
+            r.bottom = r.bottom - top + r.top;
+        }
+    }
+
+    /// CODE 6 0x6fa2: walls push the robot out (Quagmire's seg2:0x78c2, but
+    /// by the side it meets, with its feet narrowed as for landing); flying
+    /// (+0xa), the platforms' end pieces, the trap doors' edges and the
+    /// movers' ends too (CODE 6 0x6eea).
+    pub(crate) fn walls_sammy(&mut self) {
+        if !self.playing || self.robot.mode == 5 {
+            return;
+        }
+        for i in 1..=10 {
+            let w = self.level.walls[i];
+            if !w.active {
+                continue;
+            }
+            let mut body = self.robot.rect;
+            self.feet_for_landing(&mut body);
+            self.scratch3 = body;
+            self.scratch = Rect::set(w.x, w.y1, w.x + 8, w.y2);
+            let wall = self.scratch;
+            let met = crate::input::sect(body, wall);
+            self.scratch2 = if met { intersection(body, wall) } else { Rect::default() };
+            if met && (self.robot.state != 5 || self.robot.sub > 5) {
+                self.push_out(body, wall);
+            }
+        }
+        if !self.robot.sammy.ba {
+            return;
+        }
+        for i in 1..=10 {
+            let p = self.level.platforms[i];
+            if !p.active {
+                continue;
+            }
+            for e in p.ends {
+                self.edge(e.from, e.to, e.at);
+            }
+            for k in 0..3 {
+                let x = [p.f8, p.f10, p.f12][k];
+                self.edge(p.y, p.y + 10, x - 13);
+                self.edge(p.y, p.y + 10, x + 30 - 5);
+            }
+        }
+        for i in 1..=5 {
+            let m = self.level.movers[i];
+            if !m.active {
+                continue;
+            }
+            let from = if m.horizontal { m.rect2.top } else { m.rect2.top + 1 };
+            let shift = if m.horizontal { m.speed } else { 0 };
+            self.edge(from, m.rect2.bottom, m.rect2.left + shift);
+            self.edge(from, m.rect2.bottom, m.rect2.right - 8 + shift);
+        }
+    }
+
+    /// CODE 6 0x6eea: an upright piece 6 px wide at x `at` + 1, from y
+    /// `from` to `to` + 3, pushes the flying robot out sideways.
+    fn edge(&mut self, from: i16, to: i16, at: i16) {
+        let mut body = self.robot.rect;
+        self.feet_for_landing(&mut body);
+        self.scratch3 = body;
+        self.scratch = Rect::set(at + 1, from, at + 7, to + 3);
+        let piece = self.scratch;
+        let met = crate::input::sect(body, piece);
+        self.scratch2 = if met { intersection(body, piece) } else { Rect::default() };
+        if met {
+            if body.right > piece.right {
+                let d = piece.right - body.left;
+                self.robot.rect.left += d;
+                self.robot.rect.right += d;
+            } else if body.left < piece.left {
+                let d = piece.left - body.right;
+                self.robot.rect.left += d;
+                self.robot.rect.right += d;
+            }
+        }
+    }
+
+    /// The push of CODE 6 0x6fa2 for a wall met: out to its right side
+    /// when the robot reaches past it, else out to its left side.
+    fn push_out(&mut self, body: Rect, wall: Rect) {
+        let d = if body.right > wall.right { wall.right - body.left } else { wall.left - body.right };
+        self.robot.rect.left += d;
+        self.robot.rect.right += d;
+    }
+
+    /// CODE 3 0x1132: the robot into the sprite queue (facing left its
+    /// source mirrored in the 397 px sheet, CODE 3 0x104c), blinking while
+    /// invincible (+0x12, the time +0x10: energy lost is given back), then
+    /// the hook (+4) and the helicopter (+0xa flying, +0xb starting, +0xc
+    /// its step, +0xe 10 when out of fuel). The hook's and the rotor's
+    /// pictures are not queued yet (the frontend's part, to come).
+    pub(crate) fn robot_sprite_sammy(&mut self) {
+        let right = self.robot.facing_right;
+        if !right {
+            let r = &mut self.robot;
+            let w = r.source.right - r.source.left;
+            r.source.left = 397 - r.source.right;
+            r.source.right = r.source.left + w;
+        }
+        let r = self.robot.clone();
+        let sheet = if right { Sheet::RobotRight } else { Sheet::RobotLeft };
+        if !r.sammy.b12 {
+            self.sprites.push(Sprite { sheet, source: r.source, dest: r.rect, old: r.old_rect, id: 0 });
+        } else {
+            let t = r.sammy.w10;
+            // every third frame the ordinary picture, else the blinking one
+            let blink = !(t % 3 == 0 && t < 46);
+            let sheet = if blink { Sheet::RobotInvincible(right) } else { sheet };
+            self.sprites.push(Sprite { sheet, source: r.source, dest: r.rect, old: r.old_rect, id: 0 });
+            let s = &mut self.robot.sammy;
+            if !matches!(r.state, 55 | 60 | 50) {
+                s.w10 -= 1;
+            }
+            if (s.w10 + 5) % 16 == 0 && s.w10 < 50 {
+                self.sound(434, 9);
+            }
+            if self.robot.sammy.w10 > 999 {
+                self.status_bar(false);
+                self.robot.sammy.w10 -= 1000;
+            }
+            let rr = &mut self.robot;
+            if rr.sammy.w10 < 1 {
+                rr.sammy.b12 = false;
+                rr.sammy.w10 = -5;
+            }
+            if rr.energy < rr.energy_shown {
+                rr.energy = rr.energy_shown;
+            }
+        }
+        self.robot.old_rect = self.robot.rect;
+        let s = self.robot.sammy.clone();
+        if !s.ba {
+            if s.bb {
+                // starting or landing the helicopter: its step +0xc
+                if s.wc == 1 {
+                    self.sound(447, 2);
+                }
+                if s.wc == 16 {
+                    self.sound(439, 2);
+                }
+                let s = &mut self.robot.sammy;
+                if s.wc < 10 {
+                    s.wc += 1;
+                } else {
+                    s.wc -= 1;
+                }
+                if s.wc == 7 {
+                    s.ba = true;
+                    s.wc = 20;
+                } else if s.wc == 10 {
+                    s.bb = false;
+                    s.wc = 0;
+                }
+            }
+        } else {
+            // flying: the rotor's steps 20..29 in turn
+            let s = &mut self.robot.sammy;
+            if (20..=29).contains(&s.wc) {
+                s.wc = if s.wc == 29 { 20 } else { s.wc + 1 };
+            }
+            if s.wc == 25 {
+                s.fuel -= 2;
+                self.sound(460, 2);
+            }
+            let s = &self.robot.sammy;
+            if s.wc == 28 && s.fuel < 14 {
+                self.sound(436, 2);
+            }
+            if self.robot.sammy.fuel < 1 {
+                self.robot.sammy.we = 10;
+            }
+            let rr = &mut self.robot;
+            if rr.state == 30 || (rr.sammy.we == 10 && rr.sammy.wc == 21) {
+                // out of fuel (or disintegrating): it falls
+                rr.sammy.ba = false;
+                rr.sammy.wc = 17;
+                if rr.facing_right {
+                    rr.rect.right = rr.rect.left + 12;
+                } else {
+                    rr.rect.left = rr.rect.right - 12;
+                }
+                rr.rect.top -= 1;
+                rr.rect.bottom -= 1;
+                rr.state = 10;
+                rr.sub = 1;
+            }
+        }
+    }
+}
+
+/// QuickDraw `SectRect`'s result for overlapping rects.
+fn intersection(a: Rect, b: Rect) -> Rect {
+    Rect::set(a.left.max(b.left), a.top.max(b.top), a.right.min(b.right), a.bottom.min(b.bottom))
 }

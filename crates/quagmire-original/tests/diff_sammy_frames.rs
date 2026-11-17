@@ -129,11 +129,55 @@ fn record(g: &Game) -> Record {
     out
 }
 
-/// A dump line: (frame, the robot's record, the sounds (id, priority)).
-fn parse(line: &str) -> (u32, Vec<u8>, Vec<(i16, i16)>) {
+/// The first A5 offset of the tables in a dump line (`T`).
+const TABLES: i32 = -0x1680;
+
+/// The level's tables as the original keeps them, for every field the port
+/// has: the build's (common::sammy_layout) and the movers' rects, which
+/// the way into a level and the play set.
+fn tables(g: &Game) -> std::collections::BTreeMap<i32, u8> {
+    let mut out = common::Bytes(common::sammy_layout(&g.level));
+    for i in 1..=5 {
+        let (m, at) = (&g.level.movers[i as usize], -0x10d8 + 38 * i);
+        out.rect(at + 2, m.rect);
+        out.rect(at + 0xa, m.rect2);
+        out.rect(at + 0x12, m.source);
+    }
+    out.0
+}
+
+/// The table an A5 offset is in, for the messages.
+fn table_name(offset: i32) -> String {
+    let tables: [(i32, i32, i32, &str); 9] = [
+        (-0x1680, 8, 6, "wire"),
+        (-0x1600, 34, 10, "platform"),
+        (-0x1496, 12, 12, "item"),
+        (-0x1446, 76, 10, "wall"),
+        (-0x110a, 8, 10, "ladder"),
+        (-0x10d8, 38, 5, "mover"),
+        (-0x1028, 52, 7, "enemy"),
+        (-0xf9c, 276, 5, "teleporter"),
+        (-0x936, 18, 5, "note"),
+    ];
+    for (base, size, count, name) in tables {
+        let i = (offset - base).div_euclid(size);
+        if (1..=count).contains(&i) {
+            return format!("{name} {i} +{:#x}", offset - base - size * i);
+        }
+    }
+    format!("{offset:#x}")
+}
+
+/// A dump line: (frame, the robot's record, the tables, the sounds (id,
+/// priority)).
+fn parse(line: &str) -> (u32, Vec<u8>, Vec<u8>, Vec<(i16, i16)>) {
     let frame = line.split(' ').next().unwrap().parse().unwrap();
-    let hex = line.split(" R ").nth(1).unwrap().split(' ').next().unwrap();
-    let bytes = (0..hex.len()).step_by(2).map(|k| u8::from_str_radix(&hex[k..k + 2], 16).unwrap()).collect();
+    let hex_of = |tag: &str| {
+        let hex = line.split(tag).nth(1).unwrap().split(' ').next().unwrap();
+        (0..hex.len()).step_by(2).map(|k| u8::from_str_radix(&hex[k..k + 2], 16).unwrap()).collect::<Vec<u8>>()
+    };
+    let bytes = hex_of(" R ");
+    let table_bytes = hex_of(" T ");
     let sounds = line
         .split(" snd ")
         .nth(1)
@@ -146,7 +190,7 @@ fn parse(line: &str) -> (u32, Vec<u8>, Vec<(i16, i16)>) {
                 .collect()
         })
         .unwrap_or_default();
-    (frame, bytes, sounds)
+    (frame, bytes, table_bytes, sounds)
 }
 
 /// Runs one scenario; the first difference as an error.
@@ -164,12 +208,17 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
             })
             .collect()
     };
+    let level: i16 = header.split('|').nth(1).unwrap().trim().parse().unwrap();
     let mut game = Game::sammy(scripts.to_vec(), 1);
     let mut input = Input { ticks: 1000, ..Input::default() };
-    game.new_game(&input);
+    if level == 1 {
+        game.new_game(&input);
+    } else {
+        game.start_level(level, &input);
+    }
     let mut frames = 0;
     for line in text.lines().skip(1) {
-        let (frame, theirs, their_sounds) = parse(line);
+        let (frame, theirs, their_tables, their_sounds) = parse(line);
         if let Some((_, s)) = script.iter().find(|(f, _)| *f == frame) {
             apply(s, &mut input);
         }
@@ -185,6 +234,14 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
             .collect();
         if !differing.is_empty() {
             return Err(format!("{name} frame {frame}: robot differs:\n  {}", differing.join("\n  ")));
+        }
+        let differing: Vec<String> = tables(&game)
+            .into_iter()
+            .filter(|&(at, v)| their_tables[(at - TABLES) as usize] != v)
+            .map(|(at, v)| format!("{} ours {v:02x} theirs {:02x}", table_name(at), their_tables[(at - TABLES) as usize]))
+            .collect();
+        if !differing.is_empty() {
+            return Err(format!("{name} frame {frame}: tables differ:\n  {}", differing.join("\n  ")));
         }
         let our_sounds: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
         if our_sounds != their_sounds {

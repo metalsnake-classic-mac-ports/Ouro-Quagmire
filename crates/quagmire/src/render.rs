@@ -109,6 +109,8 @@ impl Assets {
             Sheet::Mover => self.sheets.get(&set),
             Sheet::Projectile => self.sheets.get(&PROJECTILE),
             Sheet::Enemy(k) => ENEMY_SHEETS.get(k as usize).and_then(|id| self.sheets.get(id)),
+            // Sammy's (drawn by crate::sammy, not here)
+            Sheet::RobotInvincible(_) => None,
         }
     }
 }

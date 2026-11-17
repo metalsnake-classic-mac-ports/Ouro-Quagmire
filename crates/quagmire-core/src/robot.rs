@@ -19,6 +19,11 @@ pub(crate) const WINDOW_BOTTOM: i16 = 364;
 const STAND: [i16; 4] = [78, 49, 90, 93];
 
 impl Game {
+    /// The play window's bottom: Quagmire's 364, Sammy's 480.
+    pub(crate) fn window_bottom(&self) -> i16 {
+        if self.is_sammy() { 480 } else { WINDOW_BOTTOM }
+    }
+
     /// The vertical step of jumps and falls: `round(single(gravity · 4 ·
     /// v)) - 6` (SANE in extended, rounded to single; seg1:0x4b9c rounds,
     /// halves down).
@@ -51,7 +56,7 @@ impl Game {
                     self.robot.sub = 11;
                     self.robot.v = step;
                 }
-                if self.robot.rect.top > WINDOW_BOTTOM {
+                if self.robot.rect.top > self.window_bottom() {
                     self.robot.sub = 3;
                     self.sound(413, 20);
                     self.robot.state = 10;
@@ -96,7 +101,7 @@ impl Game {
                     self.robot.sub = 11;
                     self.robot.v = step;
                 }
-                if self.robot.rect.top > WINDOW_BOTTOM {
+                if self.robot.rect.top > self.window_bottom() {
                     self.robot.sub = 3;
                     self.sound(413, 20);
                 }
@@ -142,7 +147,7 @@ impl Game {
                         self.robot.energy -= 2 * step;
                     }
                 }
-                if self.robot.rect.top > WINDOW_BOTTOM {
+                if self.robot.rect.top > self.window_bottom() {
                     self.robot.sub = 3;
                     self.sound(413, 20);
                     self.robot.state = 10;

@@ -1119,10 +1119,16 @@ impl Level {
                 continue;
             }
             m.source = Rect::set(19, 24, 50, 30);
+            // Sammy (CODE 2 0x3f7e): with its byte (+0x24) a lift twice as
+            // wide, its picture from the sheet's next row
+            let extra = if m.p24 != 0 { 31 } else { 0 };
+            if m.p24 != 0 {
+                m.source = Rect::set(0, 33, 62, 39);
+            }
             m.rect2 = if m.horizontal {
-                Rect::set(m.position, m.fixed, m.position + 31, m.fixed + 6)
+                Rect::set(m.position, m.fixed, m.position + 31 + extra, m.fixed + 6)
             } else {
-                Rect::set(m.fixed, m.position, m.fixed + 31, m.position + 6)
+                Rect::set(m.fixed, m.position, m.fixed + 31 + extra, m.position + 6)
             };
             m.rect = m.rect2;
         }

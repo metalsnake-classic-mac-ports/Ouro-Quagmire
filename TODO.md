@@ -64,12 +64,15 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       mover's +0x24), the wires, the note (0x31e2), the lock and its combination
 - [ ] Sammy's name box (CODE 2 0x3e5a) and its fonts
 - [ ] Sammy in the game (`Game::sammy`, checked by tests/diff_sammy_frames.rs against
-      re/tools/sammy_frame.py): done New Game, appearing, standing, rolling, jumping and
-      landing (with wires, walls, movers). Next: Sammy's main loop order in
-      `Game::frame` (`-0x16a`, CODE 6 0x40fe in the robot's frame, the sprite queue of
-      18), the rest of the robot's states by the diff against Quagmire's (NOTES-Sammy.md),
-      flying and wires, the five projectiles, the enemies, the frontend (640 x 480); the
-      game marks items taken, walls and enemies gone, levels solved
+      re/tools/sammy_frame.py): done New Game, the main loop's order, appearing,
+      standing, rolling, jumping, landing, falling, a life lost, ducking, items, the
+      ladder. Next: Sammy's enemies (CODE 3 0x506a; then the parked scenarios
+      idle_l2, jump_l21), scenarios for the hook, flying, landing on walls and at
+      platform edges, the rest of the robot's states by the diff against Quagmire's
+      (NOTES-Sammy.md), the five projectiles (CODE 3 0x1b88, 0x1eee), CODE 7 0x3780 /
+      0x3a00 (`-0x16a`), the lock's buttons (CODE 3 0x282), the frontend (640 x 480,
+      the hook's and rotor's pictures); the game marks items taken, walls and enemies
+      gone, levels solved
 - [ ] A pack for Sammy: the extract tool for its application (levels.txt is read
       and checked; pictures, sounds, frames to come)
 - [ ] The core for both games, steps 3-5 of NOTES-Sammy.md "Plan for the shared core"

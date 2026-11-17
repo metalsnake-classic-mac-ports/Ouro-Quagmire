@@ -213,10 +213,11 @@ impl Game {
                 27 => self.enemy_anim(i, 28, [16, 11, 25, 17], [0, 0, 0, 1]),
                 _ => {}
             }
+            let bottom = self.window_bottom();
             let e = &mut self.level.enemies[i];
             e.rect.top += 6;
             e.rect.bottom += 6;
-            if crate::robot::WINDOW_BOTTOM + 10 < e.rect.top {
+            if bottom + 10 < e.rect.top {
                 e.active = false;
             }
         }

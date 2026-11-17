@@ -279,6 +279,7 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
                         Sheet::Mover => "M".to_string(),
                         Sheet::Projectile => "P".to_string(),
                         Sheet::Enemy(k) => format!("E{k}"),
+                        Sheet::RobotInvincible(right) => format!("I{}", right as u8),
                     };
                     format!("{sheet}/{}/{}/{}", rr(s.source), rr(s.dest), rr(s.old))
                 })

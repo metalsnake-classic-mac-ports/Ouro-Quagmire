@@ -137,6 +137,7 @@ fn cuts_of(g: &Game, at: &str, out: &mut Vec<(i16, Rect, String)>) {
             Sheet::Mover => (world(g.level.number), s.source),
             Sheet::Projectile => (132, s.source),
             Sheet::Enemy(k) => (ENEMY_SHEETS[k as usize], s.source),
+            Sheet::RobotInvincible(_) => unreachable!("Sammy's sheet in a Quagmire game"),
         };
         out.push((sheet, src, at.to_string()));
     }
