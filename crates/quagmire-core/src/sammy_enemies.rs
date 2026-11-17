@@ -488,4 +488,304 @@ impl Game {
             self.stamps.push(Stamp::Mask { from: Source::Picture(sheet), mask: Source::Picture(mask), to, src, mask_rect: src, dst: item.rect });
         }
     }
+
+    /// Kind 17, the pelican (CODE 6 0x18f6; the help's "needs fuel for its
+    /// young"). Its nest sits on wall +12 (`zone` top and left; `zone`
+    /// bottom then counts the nest's mode: 1 waiting, 5 fuel taken, 10
+    /// feeding, 15 fed), its young are a second sprite (state +10, CODE 6
+    /// 0x185c). With the robot holding fuel (or after a hit) it flies
+    /// across at the robot's height from the side it faces (2; +0x2e 1-2,
+    /// 5 px a frame, following the robot's bottom - 10 up and down);
+    /// touching the robot's feet takes all its fuel (and, once hit, with
+    /// no fuel left, its life: +6 = -200). With fuel taken - or at
+    /// rand(800) = 5 - it flies to the nest (3-4), feeds the young for 45
+    /// frames (5-49) and leaves. Hit (500): sound 438, 2000 points, +6 =
+    /// -100 from then on.
+    pub(crate) fn pelican(&mut self, i: usize) {
+        let mut feet = self.robot.rect;
+        self.feet_for_landing(&mut feet);
+        let r = self.level.enemies[i].rect;
+        let body = Rect::set(r.left + 2, r.top + 2, r.right - 2, r.bottom);
+        let hit = sect(feet, body);
+        self.scratch3 = if hit { crate::game::intersection(feet, body) } else { Rect::default() };
+        let state = self.robot.state;
+        if hit && state != 55 && state != 1 && state != 50 {
+            let e = &mut self.level.enemies[i];
+            if e.p6 == -100 && self.robot.sammy.fuel == 0 && e.zone.bottom != 5 {
+                self.robot.energy = 0;
+                e.p6 = -200;
+            }
+            self.robot.sammy.fuel = 0;
+            self.level.enemies[i].zone.bottom = 5;
+        }
+        if self.level.enemies[i].sub == 500 {
+            let e = &mut self.level.enemies[i];
+            e.sub = e.p6;
+            self.sound(438, 4);
+            self.level.enemies[i].p6 = -100;
+            self.robot.score += 2000;
+        }
+        if matches!(self.level.enemies[i].zone.bottom, 5 | 10 | 15) {
+            self.pelican_young(i);
+        }
+        self.pelican_flies(i);
+        self.pelican_states(i);
+        self.pelican_follows(i);
+        let e = &mut self.level.enemies[i];
+        if e.p6 != -100 && e.p6 != -200 {
+            e.p6 = e.sub;
+        }
+    }
+
+    /// CODE 6 0x185c: the young's picture step: `src` from the sheet into
+    /// `scratch`, drawn `-dy` px high from the nest's top + 1, `dx` from its
+    /// left (`scratch2`; `scratch3` 2 px larger all round, what the sprite
+    /// pass restores), and their next state.
+    fn pelican_young_step(&mut self, i: usize, next: i16, src: [i16; 4], dx: i16, dy: i16) {
+        let z = self.level.enemies[i].zone;
+        self.scratch = Rect::set(src[0], src[1], src[2], src[3]);
+        let width = src[2] - src[0];
+        self.scratch2 = Rect::set(z.left + dx, z.top + dy + 1, z.left + dx + width, z.top + 1);
+        let mut around = self.scratch2;
+        grow(&mut around, -2, -2, 2, 2);
+        self.scratch3 = around;
+        self.level.enemies[i].p10 = next;
+    }
+
+    /// CODE 6 0x19f4: the young, while fuel is coming (5), fed (10) or
+    /// done (15): they rise out of the nest (1-6), open their beaks (10-15;
+    /// held at 12 while fed), sink back (25-29) and wait (1). States 7-9
+    /// and 16-24 draw the scratch rects as they are. Queued as a sprite
+    /// of the pelican's sheet (CODE 3 0x9a4).
+    fn pelican_young(&mut self, i: usize) {
+        const BEAK: [i16; 4] = [0, 89, 9, 0];
+        let tall = |h: i16| [BEAK[0], BEAK[1], BEAK[2], 89 + h];
+        let e = self.level.enemies[i];
+        match e.p10 {
+            1 => self.pelican_young_step(i, 2, tall(1), 4, -1),
+            2 => self.pelican_young_step(i, 3, tall(2), 4, -2),
+            3 => self.pelican_young_step(i, 4, tall(3), 4, -3),
+            4 => self.pelican_young_step(i, 5, tall(4), 4, -4),
+            5 => self.pelican_young_step(i, 6, tall(5), 4, -5),
+            6 => self.pelican_young_step(i, 10, tall(6), 4, -5),
+            10 => self.pelican_young_step(i, 11, [0, 83, 10, 88], 4, -5),
+            11 => self.pelican_young_step(i, 12, [0, 77, 10, 82], 4, -5),
+            12 => {
+                self.pelican_young_step(i, 13, [0, 71, 11, 76], 3, -5);
+                if e.zone.bottom == 10 {
+                    self.level.enemies[i].p10 -= 1;
+                }
+            }
+            13 => self.pelican_young_step(i, 14, [0, 77, 10, 82], 4, -5),
+            14 => self.pelican_young_step(i, 15, [0, 83, 10, 88], 4, -5),
+            15 => {
+                self.sound(443, 4);
+                self.pelican_young_step(i, 10, tall(6), 4, -6);
+                if e.zone.bottom == 15 {
+                    self.level.enemies[i].p10 = 25;
+                }
+            }
+            25 => self.pelican_young_step(i, 26, tall(5), 4, -5),
+            26 => self.pelican_young_step(i, 27, tall(4), 4, -4),
+            27 => self.pelican_young_step(i, 28, tall(3), 4, -3),
+            28 => self.pelican_young_step(i, 29, tall(2), 4, -2),
+            29 => {
+                self.pelican_young_step(i, 2, tall(1), 4, 0);
+                let e = &mut self.level.enemies[i];
+                if e.p6 == -200 {
+                    e.p6 = 0;
+                }
+                e.zone.bottom = 1;
+                e.p10 = 1;
+            }
+            _ => {}
+        }
+        let kind = self.level.enemies[i].kind;
+        self.sprites.push(crate::game::Sprite {
+            sheet: crate::game::Sheet::Enemy(kind),
+            source: self.scratch,
+            dest: self.scratch2,
+            old: self.scratch3,
+            id: 50 + i as u16,
+        });
+    }
+
+    /// CODE 6 0x1d3a: the pelican's flight by +0x2e: near the robot (1 ↔ 2
+    /// within 100 px: the other set of pictures, 1 px taller), to the nest
+    /// (3-4: 2 px a frame, landing on it within 9 / 3 px), feeding (5-49)
+    /// and leaving (50 → 1).
+    fn pelican_flies(&mut self, i: usize) {
+        let robot_left = self.robot.rect.left;
+        let e = &mut self.level.enemies[i];
+        let near = (robot_left - e.rect.left).abs();
+        if e.vx == 1 && near < 100 {
+            e.rect.bottom += 1;
+            e.sub += 10;
+            e.vx = 2;
+        }
+        if e.vx == 2 && near > 100 {
+            e.rect.bottom -= 1;
+            e.sub -= 10;
+            e.vx = 1;
+        }
+        let left = e.flag == 1;
+        if e.vx == 3 || e.vx == 4 {
+            let d = if left { -2 } else { 2 };
+            grow(&mut e.rect, d, 0, d, 0);
+            let (z, height) = (e.zone, e.source.bottom - e.source.top);
+            if e.rect.left - z.left < 9 && e.flag != 0 {
+                e.sub += 30;
+                e.rect = Rect::set(z.left + 5, z.top - 23, z.left + 45, z.top - 23 + height + 10);
+                e.vx = 5;
+                e.zone.bottom = 10;
+            }
+            let (z, height) = (e.zone, e.source.bottom - e.source.top);
+            if e.flag != 1 && z.left - e.rect.right + 3 < 0 {
+                e.sub += 30;
+                e.rect = Rect::set(z.left - 28, z.top - 23, z.left + 12, z.top - 23 + height + 10);
+                e.vx = 5;
+                e.zone.bottom = 10;
+            }
+        }
+        if e.vx > 4 {
+            e.vx += 1;
+            if e.vx == 50 {
+                e.vx = 1;
+                e.rect.bottom -= 10;
+                if e.flag != 0 {
+                    e.rect.left = e.rect.right - 34;
+                } else {
+                    e.rect.right = e.rect.left + 34;
+                }
+                e.sub -= 30;
+                e.p10 = 11;
+                e.zone.bottom = 15;
+            }
+        }
+    }
+
+    /// CODE 6 0x1f2a: the pelican's states.
+    fn pelican_states(&mut self, i: usize) {
+        match self.level.enemies[i].sub {
+            1 => {
+                // the nest on top of wall +12, stamped
+                let e = self.level.enemies[i];
+                let w = self.level.walls[e.p12 as usize];
+                let nest = Rect::set(w.x - 4, w.y1 - 7, w.x + 12, w.y1);
+                self.level.enemies[i].p6 = 0;
+                self.level.enemies[i].zone = nest;
+                self.scratch = Rect::set(0, 63, 16, 70);
+                self.stamp_enemy(i, self.scratch, nest);
+                let e = &mut self.level.enemies[i];
+                e.p10 = 1;
+                e.zone.bottom = 0;
+                e.zone.right = 0;
+                e.sub = 2;
+                e.flag = 1;
+                e.vx = 0;
+            }
+            2 => self.pelican_starts(i),
+            5 => self.enemy_anim(i, 6, [0, 15, 34, 26], [0, 3, 0, 0]),
+            6 => self.enemy_anim(i, 7, [0, 27, 34, 38], [0, 0, 0, 0]),
+            7 => self.enemy_anim(i, 8, [0, 39, 34, 50], [0, 0, 0, 0]),
+            8 => self.enemy_anim(i, 9, [0, 51, 34, 62], [0, 0, 0, 0]),
+            9 => self.enemy_anim(i, 10, [0, 39, 34, 50], [0, 0, 0, 0]),
+            10 => self.enemy_anim(i, 11, [0, 27, 34, 38], [0, 0, 0, 0]),
+            11 => self.enemy_anim(i, 12, [0, 15, 34, 26], [0, 0, 0, 0]),
+            12 => self.enemy_anim(i, 5, [0, 0, 34, 14], [0, -3, 0, 0]),
+            15 => self.enemy_anim(i, 16, [35, 16, 69, 28], [0, 3, 0, 0]),
+            16 => self.enemy_anim(i, 17, [35, 29, 69, 41], [0, 0, 0, 0]),
+            17 => self.enemy_anim(i, 18, [35, 42, 69, 54], [0, 0, 0, 0]),
+            18 => self.enemy_anim(i, 19, [35, 55, 69, 67], [0, 0, 0, 0]),
+            19 => self.enemy_anim(i, 20, [35, 42, 69, 54], [0, 0, 0, 0]),
+            20 => self.enemy_anim(i, 21, [35, 29, 69, 41], [0, 0, 0, 0]),
+            21 => self.enemy_anim(i, 22, [35, 16, 69, 28], [0, 0, 0, 0]),
+            22 => self.enemy_anim(i, 15, [35, 0, 69, 15], [0, -3, 0, 0]),
+            35 => self.enemy_anim(i, 36, [70, 25, 110, 46], [0, 3, 0, 0]),
+            36 => self.enemy_anim(i, 37, [70, 47, 110, 68], [0, 0, 0, 0]),
+            37 => self.enemy_anim(i, 38, [70, 69, 110, 90], [0, 0, 0, 0]),
+            38 => self.enemy_anim(i, 39, [70, 91, 110, 112], [0, 0, 0, 0]),
+            39 => self.enemy_anim(i, 40, [70, 69, 110, 90], [0, 0, 0, 0]),
+            40 => self.enemy_anim(i, 41, [70, 47, 110, 68], [0, 0, 0, 0]),
+            41 => self.enemy_anim(i, 42, [70, 25, 110, 46], [0, 0, 0, 0]),
+            42 => self.enemy_anim(i, 35, [70, 0, 110, 24], [0, -3, 0, 0]),
+            _ => {}
+        }
+    }
+
+    /// CODE 6 0x1fae, state 2 (waiting off the window): with the robot
+    /// holding fuel (or once hit) it comes at the robot's height from the
+    /// side it faces (650 / -50; 10 px higher when the robot ducks); then
+    /// with fuel taken - or at rand(800) = 5, drawn each such frame - it
+    /// flies to the nest at its height instead.
+    fn pelican_starts(&mut self, i: usize) {
+        let state = self.robot.state;
+        if state == 55 || state == 1 || state == 50 {
+            return;
+        }
+        let top = self.robot.rect.top;
+        let e = self.level.enemies[i];
+        if self.robot.sammy.fuel > 0 || e.p6 == -100 || e.p6 == -200 {
+            let e = &mut self.level.enemies[i];
+            e.rect = if e.flag != 0 { Rect::set(650, top + 15, 684, top + 29) } else { Rect::set(-50, top + 15, -16, top + 29) };
+            e.source = Rect::set(0, 0, 34, 14);
+            if state == 40 {
+                grow(&mut e.rect, 0, -10, 0, -10);
+            }
+            e.sub = 5;
+            e.vx = 1;
+        }
+        let fuel_taken = self.level.enemies[i].zone.bottom == 5;
+        let chance = self.rng.rand(800) == 5;
+        if fuel_taken || chance {
+            let e = &mut self.level.enemies[i];
+            e.vx = 3;
+            if e.zone.bottom != 5 {
+                e.p10 = 1;
+            }
+            e.zone.bottom = 5;
+            let z = e.zone;
+            e.rect = if e.flag != 0 { Rect::set(650, z.top - 25, 684, z.top - 11) } else { Rect::set(-50, z.top - 25, -16, z.top - 11) };
+            e.source = Rect::set(0, 0, 34, 14);
+            e.sub = 5;
+        }
+    }
+
+    /// CODE 6 0x2500: shot, from 35 on, its pictures 41 px further; flying
+    /// at the robot (+0x2e 1-2) it follows the robot's bottom - 10 (+0x32,
+    /// last frame's +0x30) 2 px a frame (up 1 px while the rotor starts)
+    /// and crosses 5 px a frame, turning back to waiting (2) off the
+    /// window; facing right its pictures are 152 px further.
+    fn pelican_follows(&mut self, i: usize) {
+        let robot_bottom = self.robot.rect.bottom;
+        let rotor_starting = self.robot.sammy.bb;
+        let e = &mut self.level.enemies[i];
+        if e.sub >= 35 && e.p6 == -200 {
+            grow(&mut e.source, 41, 0, 41, 0);
+        }
+        if e.vx == 1 || e.vx == 2 {
+            e.p50 = robot_bottom - 10;
+            if e.p50 > e.vy {
+                grow(&mut e.rect, 0, 2, 0, 2);
+            } else if e.p50 < e.vy {
+                let up = if rotor_starting { -1 } else { -2 };
+                grow(&mut e.rect, 0, up, 0, up);
+            }
+            e.vy = e.p50;
+            let d = if e.flag != 1 { 5 } else { -5 };
+            grow(&mut e.rect, d, 0, d, 0);
+            if e.rect.right + 5 < -10 && e.flag != 0 {
+                e.flag = 0;
+                e.sub = 2;
+                e.vx = 0;
+            } else if e.flag != 1 && e.rect.left > 655 {
+                e.flag = 1;
+                e.sub = 2;
+                e.vx = 0;
+            }
+        }
+        if e.flag != 1 && e.vx != 0 {
+            grow(&mut e.source, 152, 0, 152, 0);
+        }
+    }
 }

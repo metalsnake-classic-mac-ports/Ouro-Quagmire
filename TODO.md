@@ -67,7 +67,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       re/tools/sammy_frame.py): done New Game, the main loop's order, appearing,
       standing, rolling, jumping, landing, falling, a life lost, ducking, items, the
       ladder, the bonus, Quagmire's enemy kinds with Sammy's changes, the hopper
-      (15), the dog (22), kind 23. Next: the new kinds 16-21, 24, 25 (NOTES-Sammy.md "The enemies and the bonus";
+      (15), the dog (22), kind 23, the pelican (17). Next: the new kinds 16, 18-21, 24, 25 (NOTES-Sammy.md "The enemies and the bonus";
       the sweep lists the levels waiting), the drawing compared (stamps: saved
       backgrounds, fills, the enemies' own sheets), scenarios for the hook,
       flying, landing on walls and at

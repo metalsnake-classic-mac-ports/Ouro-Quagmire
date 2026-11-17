@@ -29,3 +29,7 @@ fall_gap_l7     | 7 | 300 | 45:a 55:a+space 58:a 90:-
 # it faces, turning in the air (20-31, 70-82) and changing its eyes
 hopper_turns_l7       | 7 | 500 | 45:a 60:a+space 63:a 90:- 130:a 140:- 155:d 185:- 230:a 260:-
 hopper_turns_short_l7 | 7 | 500 | 45:a 60:a+space 63:a 90:- 130:a 140:- 152:d 180:- 225:a 250:-
+# the pelican (kind 17): seeds where rand(800) = 5 sends it to its nest
+# early - flying there, feeding the young, leaving
+pelican_nest_l40   | 40 | 400 | - | 19
+pelican_nest9_l40  | 40 | 400 | - | 9

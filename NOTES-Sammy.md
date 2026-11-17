@@ -584,6 +584,35 @@ right (20) and is gone for good past x 650. Checked by the sweep (levels
 reached: a hit and the item (Sammy's projectiles are not ported), equal
 distances, the end's margin.
 
+**Kind 17, the pelican** (CODE 6 0x18f6; "needs fuel for its young"):
+its nest sits on wall +12 (state 1 stamps it: `zone` = (x - 4, y1 - 7, x
++ 12, y1), picture (0, 63, 16, 70)); `zone.bottom` then holds the nest's
+mode (1 waiting, 5 fuel taken, 10 feeding, 15 fed) and `zone.right` is
+0. The young are a second sprite (+10 their state, CODE 6 0x185c: a
+picture from the sheet drawn `-dy` px high over the nest's top, the
+sprite pass's old rect 2 px larger all round): they rise (1-6), open
+their beaks (10-15; held at 12 while fed; sound 443 at 15) and sink back
+(25-29); states 7-9 and 16-24 draw the scratch rects as they are. Waiting
+off the window (2): with the robot holding fuel (or once hit) it comes
+at the robot's height (top + 15) from the side it faces (650 / -50; 10 px
+higher when the robot ducks; +0x2e = 1), 5 px a frame, following the
+robot's bottom - 10 (2 px a frame, up 1 while the rotor starts), with
+the other pictures and 1 px taller within 100 px (+0x2e 2), back to
+waiting off the other side. Touching the robot's feet takes all its fuel
+(mode 5); once hit (+6 = -100) and with no fuel left, it takes its life
+(+6 = -200: the pictures 41 px further from 35 on, reset when the young
+sink). With fuel taken, or at rand(800) = 5 (drawn each waiting frame),
+it flies to the nest at its height (+0x2e 3-4, 2 px a frame), lands 9 /
+3 px from it (+30: pictures 35-42), feeds 45 frames (mode 10) and
+leaves (mode 15). Facing right its pictures are 152 px further. Hit
+(500): sound 438, 2000 points. Checked: the sweep (levels 38, 40, 55,
+58, 63, 68, 70: waiting) and `pelican_nest_l40`, `pelican_nest9_l40`
+(seeds 19, 9: to the nest, feeding, leaving, at the robot); planted bugs
+caught: the feeding's length, the beak held, the speed, the landing.
+Not reached: fuel taken (the robot has none: no fuel item picked up), a
+hit, the robot's death; the young's sprite is not compared (sprites are
+not).
+
 **The robot's footing** (found on the way): Sammy's `ground_lost` (CODE 2
 0x6248) never loses while flying (+0xa), takes a wall's top end as the
 support when the robot stands on a wall (+2), and with the robot on a
