@@ -40,6 +40,10 @@ class Input:
 # runner records what is drawn into the level's offscreen).
 DRAW = None
 
+# The global that holds the play window, which GetPort reports (Quagmire's
+# -0xd34; Sammy's -0x181c).
+WINDOW = -0xD34
+
 DRAWING = ("CopyMask", "CopyBits", "SetPort", "EraseRect", "PaintRect", "FrameRect", "FillRect", "MoveTo",
            "LineTo", "PenSize", "PenMode", "PenNormal", "ForeColor", "RGBForeColor")
 
@@ -289,7 +293,7 @@ def install(m, inp, dis=None):
         "CopyMask": ("IIIIII", 0, lambda *a: None),
         "CopyBits": ("IIIIhI", 0, lambda *a: None),
         "SetPort": ("I", 0, lambda p: None),
-        "GetPort": ("I", 0, lambda p: m.uc.mem_write(p, m.uc.mem_read(m_a5(m) - 0xd34, 4))),
+        "GetPort": ("I", 0, lambda p: m.uc.mem_write(p, m.uc.mem_read(m_a5(m) + WINDOW, 4))),
         "EraseRect": ("I", 0, lambda r: None),
         "PaintRect": ("I", 0, lambda r: None),
         "FrameRect": ("I", 0, lambda r: None),
@@ -320,6 +324,21 @@ def install(m, inp, dis=None):
         "GetNextEvent": ("hI", 2, lambda mask, e: False),
         "WaitNextEvent": ("hIiI", 2, lambda mask, e, sleep, rgn: False),
         "MenuKey": ("h", 4, lambda c: 0),
+        # Sammy's: pens, devices, clipping, regions, pictures, icons
+        "GetPen": ("I", 0, lambda pt: m.uc.mem_write(pt, b"\0\0\0\0")),
+        "GetGDevice": ("", 4, lambda: 0),
+        "SetGDevice": ("I", 0, lambda d: None),
+        "NewRgn": ("", 4, lambda: 0),
+        "DisposeRgn": ("I", 0, lambda r: None),
+        "RectRgn": ("II", 0, lambda rgn, r: None),
+        "UnionRgn": ("III", 0, lambda a, b, d: None),
+        "CopyRgn": ("II", 0, lambda a, b: None),
+        "SetClip": ("I", 0, lambda r: None),
+        "GetClip": ("I", 0, lambda r: None),
+        "ClipRect": ("I", 0, lambda r: None),
+        "DrawPicture": ("II", 0, lambda p, r: None),
+        "FrameRoundRect": ("Ihh", 0, lambda r, w, h: None),
+        "PlotCIcon": ("II", 0, lambda r, i: None),
     }
     for name in DRAWING:
         args, result, fn = table[name]

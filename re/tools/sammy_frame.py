@@ -1,0 +1,147 @@
+"""Sammy the Cyclebot: run its game logic frame by frame in Unicorn - New
+Game (CODE 2 0x5136), then the main loop's routines in the order of CODE 5
+0x6b5e, with scripted input. The base for Sammy's whole-frame
+differential tests (as emu_frame.py is Quagmire's).
+
+Usage: python3 -I re/tools/sammy_frame.py FRAMES "SCRIPT"
+  SCRIPT: "45:d 50:- 60:space" - from frame 45 the key D, from 50 none,
+  from 60 space; a "+"-list of key names, "click", "mouse=x,y".
+Prints one line per frame (dump()).
+"""
+import os
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sammy_levels import WORK, Machine  # noqa: E402
+from machine import A5  # noqa: E402
+import toolbox  # noqa: E402
+from toolbox import Input, hook_pascal, install, skip  # noqa: E402
+
+SOUNDS = []
+PORTS = 0xA00000
+SHEET = 0xB00000      # stand-in sheet "pointers" (never dereferenced)
+
+
+def entry(off):
+    """Jump table entry for `jsr off(a5)`."""
+    return (off - 34) // 8
+
+
+def setup(seed=1):
+    m = Machine(os.path.join(WORK, "app"))
+    m.seed = seed
+    m.stub_random()
+    inp = Input()
+    toolbox.WINDOW = -0x181C
+    install(m, inp, dis=os.path.join(WORK, "dis"))
+    # Sound: PlaySound(id, priority) (CODE 1 0x53e2) and "are the channels
+    # done" (CODE 1 0x5382: true)
+    hook_pascal(m, entry(0x26A), 4, lambda mm, a: SOUNDS.append(struct.unpack(">hh", a)))
+    hook_pascal(m, entry(0x25A), 0, lambda mm, a: 0x100, result=2)
+    # the play window (-0x181c) and the level's offscreen (-0x1884):
+    # GrafPorts with portRect at +0x10, 640 x 480
+    m.uc.mem_map(PORTS, 0x1000)
+    for i, off in enumerate((-0x181C, -0x1884)):
+        port = PORTS + 0x200 * i
+        m.uc.mem_write(port + 0x10, struct.pack(">4h", 0, 0, 480, 640))
+        m.g32(off, port)
+    m.write(-0xAA, struct.pack(">4h", 0, 0, 480, 640))      # screenBits.bounds
+    # presentation only: fades (CODE 2 0x3a08, 0x3a54), menus (0x3a98,
+    # 0x39e8), the palette (0x3932), the background pattern (0x4060)
+    for seg, off, n in ((2, 0x3A08, 4), (2, 0x3A54, 4), (2, 0x3A98, 0), (2, 0x39E8, 0),
+                        (2, 0x3932, 0), (2, 0x4060, 2)):
+        skip(m, seg, off, n)
+    return m, inp
+
+
+# default keys (Set Controls' defaults, CODE 2 0x2376), key codes: left,
+# right, down, up, jump, special
+KEYS = {-0x2730: 0x00, -0x272E: 0x02, -0x272C: 0x01, -0x272A: 0x0D, -0x2728: 0x31, -0x2726: 0x0C}
+
+
+def new_game(m):
+    """File > New Game: CODE 2 0x5136 (a hidden teleporter into level 1)."""
+    for off, code in KEYS.items():
+        m.g16(off, code)
+    m.call_pascal(2, 0x5136, [])
+
+
+def step(m, inp):
+    """One pass of the main loop CODE 5 0x6b92 (the tick wait left out):
+    input, then the game routines in the original's order. False when no
+    game frame ran (paused, not playing)."""
+    m.call_pascal(5, 0x665A, [])
+    if m.g8(-0x45E) != 0 or m.g8(-0x8CA) == 0:
+        inp.ticks += 1
+        return False
+    m.call_pascal(2, 0x53B2, [(">h", 0x0100)])
+    m.call_pascal(3, 0xA3C, [])
+    if m.g16(-0x17FE) == 13 and m.g8(-0x180F):
+        m.g16(-0x17FE, 15)
+    m.call_pascal(6, 0x4192, [])
+    beam = m.g16(-0x16A)
+    if beam < 10:
+        m.call_pascal(6, 0x720C, [(">I", A5 - 0x1818)])
+    elif beam < 16:
+        m.call_pascal(7, 0x3780, [])
+    if m.g8(-0x8CA):
+        m.call_pascal(3, 0x19B8, [])
+        m.call_pascal(3, 0x506A, [(">I", A5 - 0x1678)])
+        if m.g16(-0x16A) < 16:
+            m.call_pascal(3, 0x1132, [(">I", A5 - 0x1818)])
+        for off in (0x195C, 0x188E, 0x1B88):
+            m.call_pascal(3, off, [])
+        if m.g16(-0x16A) > 16:
+            m.call_pascal(7, 0x3A00, [])
+        m.call_pascal(3, 0x1EEE, [])
+        m.call_pascal(3, 0x282, [])
+        m.call_pascal(3, 0x778, [])
+        m.call_pascal(5, 0x6336, [])
+    inp.ticks += max(1, m.g16(-0x47E))
+    return True
+
+
+def dump(m, frame, sounds):
+    """One line per frame: the robot's record as words (changes are what
+    matter while its fields are being named) and the sounds."""
+    words = struct.unpack(">204h", m.read(-0x1818, 0x198))
+    return (f"{frame} lv {m.g16(-0x1648)} beam {m.g16(-0x16A)} R " + " ".join(str(w) for w in words)
+            + (" snd " + ",".join(f"{i}:{p}" for i, p in sounds) if sounds else ""))
+
+
+KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "space": 0x31,
+            "left": 0x7B, "right": 0x7C, "down": 0x7D, "up": 0x7E}
+
+
+def parse_script(text):
+    return {int(k): v for k, v in (t.split(":", 1) for t in text.split())}
+
+
+def run(m, inp, frames, script, out):
+    for f in range(frames):
+        if f in script:
+            names = [n for n in script[f].split("+") if n not in ("-", "")]
+            inp.button = "click" in names
+            for n in names:
+                if n.startswith("mouse="):
+                    x, y = n[6:].split(",")
+                    inp.mouse = (int(x), int(y))
+            inp.keys = {KEYCODES[k] for k in names if k in KEYCODES}
+        n = len(SOUNDS)
+        step(m, inp)
+        out.append(dump(m, f, SOUNDS[n:]))
+
+
+def main():
+    frames = int(sys.argv[1]) if len(sys.argv) > 1 else 60
+    script = parse_script(sys.argv[2]) if len(sys.argv) > 2 else {}
+    m, inp = setup()
+    new_game(m)
+    out = []
+    run(m, inp, frames, script, out)
+    print("\n".join(out))
+
+
+if __name__ == "__main__":
+    main()
