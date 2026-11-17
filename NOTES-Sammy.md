@@ -337,6 +337,101 @@ Floyd-Steinberg onto the system palette, MAME), the stored colours look
 best. QuickDraw's exact dither was not read; a faithful 8-bit view
 would need it. Listed in NOTES.md, "Port improvements".
 
+## The main loop and New Game (2026-11-17)
+
+**New Game** (File menu, CODE 2 0x5136; Quagmire's seg2:0x13ba): ticks
+per frame `-0x47e` = 2, gravity `-0x466` = 0.2 (SANE), the keys page's
+fade (0x3a08), level `-0x1648` = 5, `-0x8c4` = 0, playing `-0x8ca` = 1,
+a hidden teleporter (CODE 5 0x3122(1, 0, 0, 1, 1, 1, false): to level 1)
+and the robot's reset (CODE 1 0x6446(-0x1818)), then **CODE 2 0x4fa6**(1)
+(Quagmire's seg2:0x1222): through teleporter 1 into its level - the
+build (CODE 4 0x2d9c), the drawing (0x3f7e), the status bar, the robot
+put at the arrival (CODE 1 0x6178). The other New Game, CODE 2 0x50d0
+(level, teleporter), is Password Continue's.
+
+**The keys** (`-0x2730` .. `-0x2726`: left, right, down, up, jump,
+special) are key codes, compared with the bit number of `GetKeys`'s map
+(`-0x400`); the keys page's defaults (CODE 2 0x2376): A, D, S, W, space,
+Q. The prefs file holds the player's.
+
+**The main loop** (CODE 5 0x6b5e; Quagmire's seg5:0x6b4c), per pass:
+input (CODE 5 0x665a), then with playing and not paused (`-0x45e`):
+
+| Routine | What (Quagmire's) |
+|---|---|
+| `TickCount` → `-0x3e4` | the frame's start |
+| CODE 2 0x53b2(true) | status bar |
+| CODE 3 0xa3c | the sprite queue cleared (18 slots) |
+| | state `-0x17fe` 13 while `-0x180f` → 15 |
+| CODE 6 0x4192 | death check |
+| CODE 6 0x720c(-0x1818) | the robot's frame - only while `-0x16a` < 10; from 10 to 15 CODE 7 0x3780 instead |
+| | if still playing: |
+| CODE 3 0x19b8 | movers |
+| CODE 3 0x506a(-0x1678) | enemies |
+| CODE 3 0x1132(-0x1818) | the robot into the sprite queue (while `-0x16a` < 16) |
+| CODE 3 0x195c, 0x188e | movers', enemies' sprites |
+| CODE 3 0x1b88 | projectiles hitting (Sammy's five) |
+| CODE 7 0x3a00 | (while `-0x16a` > 16) |
+| CODE 3 0x1eee | projectiles' flight |
+| CODE 3 0x282 | (Sammy's: CopyMask) |
+| CODE 3 0x778 | the sprite pass |
+| CODE 5 0x6336 | aiming by the mouse (window current) |
+
+Then it waits until `TickCount - start >= -0x47e` - but with `-0x16a`
+above 20 for 5 ticks. `-0x16a` is a sequence counter (CODE 7 0x3780 ff.:
+still to name). `re/tools/sammy_frame.py` runs this in Unicorn (New Game,
+then the loop with scripted keys; one dump line per frame).
+
+**The robot's record** `-0x1818` (0x198 bytes; Quagmire's `-0xd30`):
++0x1a state, +0x1c sub-state, +0x22 rect, +0x2a old rect, +0x32 source
+rect in the robot sheet, +0x3e / +0x40 energy shown / energy (131 full),
+the projectiles at +0xee ff. (records of 34 bytes, `-0x1744` + 34 i,
+i 1..5). Seen in level 1: state 1 (appear, 43 frames), 13 (standing with
+a projectile ready), 5 (roll, sound 428), 6 (stop), 7 (jump, sound 426).
+
+## The game in the port (2026-11-17)
+
+Sammy plays in Quagmire's core (`Game::sammy`; `crate::sammy` holds what
+only Sammy does). Its robot record is Quagmire's 0x10 bytes further on
+from the state (list in `crate::sammy`), so the robot's routines are
+shared and differ where Sammy's code does: a normalising diff of the two
+state machines (Quagmire's seg2:0x4d2a against CODE 6 0x41f8: addresses
+dropped, Quagmire's record offsets moved, globals and callees through the
+routine map) finds 92 % equal; the rest are table sizes the port does not
+have, and some real changes (a new state, the wires, the hook, the five
+projectiles).
+
+Found on the way:
+- **Landing** (CODE 2 0x647c; Quagmire's seg2:0x391a): first the wires -
+  jumping up with the hook out (+4 set, +5 not, +0x14 6..19) the hook's tip
+  (4..7 px above the head, less +0x14) meeting a wire's line from above
+  hooks the robot (sound 455, priority 6; +5 set, `-0x3e8` = 1, the
+  robot hangs 6 px under the wire, +0x14 = 11; not counted as landed);
+  then platforms (setting mode flag +1, clearing +2), then the **tops of
+  walls** (their first end piece; sets +2; an enemy of kind 17 on that
+  wall gets +8 = 500) - with the trap doors of the *platform* of the
+  wall's number looked up (CODE 2 0x5c6c(rect, i)), then movers. Landed:
+  +0x14 below 20 gets 20 more.
+- The feet (CODE 2 0x5b7c): 4 / 6 px off for the arm (Quagmire 3 / 5), 6
+  for the roll (4), and the running jump narrowed as the roll.
+- Trap doors are 11 px high (Quagmire 8); opened, the platform's
+  background is put back from the buffer (`-0x193a`) instead of erased.
+- CODE 6 0x40fe (in the robot's frame): with the hook out (+4) and not
+  hooked, +0x14 counts up to 11 (and above 20 down to 20, which takes
+  the hook in: +4 cleared); hooked (+5), the robot hangs under its wire.
+- The status bar: energy up to 131, fuel (+0x42) up to 655, +0x10 at -5
+  set to 0.
+- The frame runner needs the Sound Tool's state: CODE 1 0x2d40 reports the
+  channels' priorities only with the tool open (`-0x3272`), else it
+  leaves its caller's locals as they were (in Unicorn: whatever was on
+  the stack).
+
+`tests/diff_sammy_frames.rs` compares the robot's whole record (0x198
+bytes, the port's fields written into Sammy's layout) and the sounds every
+frame with `re/tools/sammy_frame.py --scenarios` (`re/tools/
+sammy_scenarios.txt`): New Game, appearing, standing, rolling, the
+standing and the running jump, landing - 320 frames equal.
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈

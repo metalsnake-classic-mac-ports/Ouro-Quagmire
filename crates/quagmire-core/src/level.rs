@@ -832,7 +832,7 @@ impl Level {
 
     /// Sammy's builders (CODE 5; NOTES-Sammy.md, "Levels: the builders and
     /// their tables"). Byte arguments hold their value.
-    fn call_sammy(&mut self, c: &Call, rng: &mut Random) {
+    pub(crate) fn call_sammy(&mut self, c: &Call, rng: &mut Random) {
         let a = &c.args;
         let i = a[0] as usize;
         let number = self.number;

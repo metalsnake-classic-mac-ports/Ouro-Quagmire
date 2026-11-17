@@ -180,12 +180,17 @@ impl Game {
 
     /// seg2:0x3516: the feet narrowed by the arm (aiming, throwing) or the
     /// roll.
+    /// Sammy's (CODE 2 0x5b7c): 4 and 6 px for the arm, 6 for the roll,
+    /// and the running jump (state 11) narrowed as the roll.
     pub(crate) fn feet_for_landing(&self, feet: &mut Rect) {
         let r = &self.robot;
+        let sammy = self.is_sammy();
         if r.state == 13 || r.state == 14 {
-            let n = match r.aim {
-                4..=7 | 12..=14 => 3,
-                8..=11 => 5,
+            let n = match (r.aim, sammy) {
+                (4..=7 | 12..=14, false) => 3,
+                (8..=11, false) => 5,
+                (4..=7 | 12..=14, true) => 4,
+                (8..=11, true) => 6,
                 _ => 0,
             };
             if n != 0 {
@@ -196,7 +201,14 @@ impl Game {
                 }
             }
         }
-        if r.state == 5 && r.sub >= 3 {
+        let rolling = r.state == 5 && r.sub >= 3;
+        if sammy && (rolling || r.state == 11) {
+            if r.facing_right {
+                feet.left += 6;
+            } else {
+                feet.right -= 6;
+            }
+        } else if rolling {
             if r.facing_right {
                 feet.left += 4;
             } else {
@@ -208,6 +220,9 @@ impl Game {
     /// seg2:0x391a: has the robot landed on a platform (not over a trap
     /// door) or a mover? Puts it on top.
     pub(crate) fn landing(&mut self) -> bool {
+        if self.is_sammy() {
+            return self.landing_sammy();
+        }
         let mut landed = false;
         for i in 1..=10 {
             let p = self.level.platforms[i];

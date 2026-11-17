@@ -19,3 +19,4 @@ pub mod random;
 mod real;
 pub mod rect;
 mod robot;
+pub mod sammy;

@@ -200,6 +200,9 @@ pub struct Robot {
     /// +0xb0, +0xb2 (`-0xc80`, `-0xc7e`): its speed
     pub p_vx: i16,
     pub p_vy: i16,
+    /// What only Sammy's record has (`crate::sammy`)
+    #[serde(default)]
+    pub sammy: crate::sammy::SammyRobot,
 }
 
 /// The game state the original keeps in its globals.
@@ -245,8 +248,16 @@ pub struct Game {
     pub key_kept: i16,
     /// A Command key menu command this frame.
     pub menu: Option<crate::input::MenuCommand>,
-    /// `-0xe86`: the scratch rect many routines share
+    /// `-0xe86`: the scratch rect many routines share (Sammy's `-0x2702`)
     pub scratch: Rect,
+    /// Sammy's two more scratch rects, `-0x26fa` and `-0x26f2`
+    #[serde(default)]
+    pub scratch2: Rect,
+    #[serde(default)]
+    pub scratch3: Rect,
+    /// Sammy's `-0x3e8`: set to 1 when the robot hooks onto a wire
+    #[serde(default)]
+    pub wire_hooked: i16,
     /// Sounds started this frame.
     pub sounds: Vec<Sound>,
     /// No lives left (seg2:0x141e): the frontend waits for the sounds,
@@ -305,6 +316,13 @@ pub struct Game {
 pub(crate) const ENERGY_FULL: i16 = 114;
 
 impl Game {
+    /// Full energy: Quagmire's 114, Sammy's 131.
+    pub(crate) fn energy_full(&self) -> i16 {
+        if self.is_sammy() { crate::sammy::ENERGY_FULL } else { ENERGY_FULL }
+    }
+}
+
+impl Game {
     pub fn new(scripts: Vec<Script>, seed: u32) -> Game {
         Game {
             scripts,
@@ -330,6 +348,9 @@ impl Game {
             key_kept: crate::input::NO_KEY,
             menu: None,
             scratch: Rect::default(),
+            scratch2: Rect::default(),
+            scratch3: Rect::default(),
+            wire_hooked: 0,
             sounds: Vec::new(),
             game_over: false,
             cheated: false,
@@ -379,6 +400,9 @@ impl Game {
     }
 
     fn new_game_to(&mut self, level: i16, input: &Input) {
+        if self.is_sammy() {
+            return self.sammy_new_game(level, input);
+        }
         self.deaths = 0;
         self.frames = 0;
         self.ticks_per_frame = 2;
@@ -551,13 +575,29 @@ impl Game {
     /// seg2:0x14f0(sound): the status bar. Its drawing is the frontend's;
     /// these are the rules inside it (seg2:0x16b8, 0x17c8, 0x1988, 0x15e6).
     pub(crate) fn status_bar(&mut self, sound: bool) {
+        let full = self.energy_full();
+        let sammy = self.is_sammy();
         let r = &mut self.robot;
-        // energy bar: 0..114 (but -100 stays), then shown
-        if r.energy > ENERGY_FULL {
-            r.energy = ENERGY_FULL;
+        // energy bar: 0..114 (Sammy 131; but -100 stays), then shown
+        if r.energy > full {
+            r.energy = full;
         }
         if r.energy < 0 && r.energy != -100 {
             r.energy = 0;
+        }
+        if sammy {
+            // CODE 2 0x569a: +0x10 at -5 is set to 0 by the energy bar
+            if r.sammy.w10 == -5 {
+                r.sammy.w10 = 0;
+            }
+            // CODE 2 0x5564: the fuel, 0..655 (but -100 stays)
+            if r.sammy.fuel > 655 {
+                r.sammy.fuel = 655;
+            }
+            if r.sammy.fuel < 0 && r.sammy.fuel != -100 {
+                r.sammy.fuel = 0;
+            }
+            r.sammy.fuel_shown = r.sammy.fuel;
         }
         r.energy_shown = r.energy;
         // score: an extra life when passing 10 000 and 20 000 only

@@ -1,0 +1,6 @@
+# Scenarios for Sammy's frame runner (re/tools/sammy_frame.py --scenarios).
+# name | frames | script (frame:input, input = "+"-list of keys a s d w q space,
+#   left right down up, click, mouse=x,y, or "-"; it holds until the next entry)
+# All start with New Game (level 1).
+start_idle      | 120 | -
+roll_jump_l1    | 200 | 60:d 90:- 100:space 102:- 130:d+space 133:d 160:-

@@ -4,9 +4,12 @@ Game (CODE 2 0x5136), then the main loop's routines in the order of CODE 5
 differential tests (as emu_frame.py is Quagmire's).
 
 Usage: python3 -I re/tools/sammy_frame.py FRAMES "SCRIPT"
+       python3 -I re/tools/sammy_frame.py --scenarios [NAME ...]
   SCRIPT: "45:d 50:- 60:space" - from frame 45 the key D, from 50 none,
   from 60 space; a "+"-list of key names, "click", "mouse=x,y".
-Prints one line per frame (dump()).
+Prints one line per frame (dump()); --scenarios runs those of
+re/tools/sammy_scenarios.txt into re/work/sammy/diff/scenarios/NAME.txt
+(the reference of tests/diff_sammy_frames.rs).
 """
 import os
 import struct
@@ -47,6 +50,17 @@ def setup(seed=1):
         m.uc.mem_write(port + 0x10, struct.pack(">4h", 0, 0, 480, 640))
         m.g32(off, port)
     m.write(-0xAA, struct.pack(">4h", 0, 0, 480, 640))      # screenBits.bounds
+    # what start-up sets from the prefs: mouse aiming on (-0x111; Quagmire's
+    # -0x10e), sound on (-0x2698; Quagmire's -0xe1c)
+    m.g8(-0x111, 1)
+    m.g8(-0x2698, 1)
+    # the Sound Tool's state (CODE 1 0x2d40, "which priorities do the two
+    # channels play"): open (-0x3272), its record (-0x3252) with no sound in
+    # either channel (+6, +0x1a nil), so both report -1 (idle) - without it
+    # the routine leaves its caller's locals as they are
+    m.g8(-0x3272, 1)
+    m.uc.mem_write(PORTS + 0x800, bytes(0x40))
+    m.g32(-0x3252, PORTS + 0x800)
     # presentation only: fades (CODE 2 0x3a08, 0x3a54), menus (0x3a98,
     # 0x39e8), the palette (0x3932), the background pattern (0x4060)
     for seg, off, n in ((2, 0x3A08, 4), (2, 0x3A54, 4), (2, 0x3A98, 0), (2, 0x39E8, 0),
@@ -103,11 +117,12 @@ def step(m, inp):
 
 
 def dump(m, frame, sounds):
-    """One line per frame: the robot's record as words (changes are what
-    matter while its fields are being named) and the sounds."""
-    words = struct.unpack(">204h", m.read(-0x1818, 0x198))
-    return (f"{frame} lv {m.g16(-0x1648)} beam {m.g16(-0x16A)} R " + " ".join(str(w) for w in words)
-            + (" snd " + ",".join(f"{i}:{p}" for i, p in sounds) if sounds else ""))
+    """One line per frame: the frame, level `-0x1648`, `-0x16a`, playing
+    `-0x8ca`, the robot's whole record (0x198 bytes from -0x1818, hex) and
+    the sounds started (id:priority)."""
+    return (f"{frame} lv {m.g16(-0x1648)} seq {m.g16(-0x16A)} play {m.g8(-0x8CA)}"
+            f" R {bytes(m.read(-0x1818, 0x198)).hex()}"
+            + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else ""))
 
 
 KEYCODES = {"a": 0x00, "s": 0x01, "d": 0x02, "w": 0x0D, "q": 0x0C, " ": 0x31, "space": 0x31,
@@ -133,7 +148,38 @@ def run(m, inp, frames, script, out):
         out.append(dump(m, f, SOUNDS[n:]))
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def scenarios():
+    """name | frames | script, from re/tools/sammy_scenarios.txt."""
+    for line in open(os.path.join(HERE, "sammy_scenarios.txt")):
+        if line.strip() and not line.startswith("#"):
+            name, frames, script = (f.strip() for f in line.split("|"))
+            yield name, int(frames), script
+
+
+def run_scenarios(names):
+    out_dir = os.path.join(WORK, "diff", "scenarios")
+    os.makedirs(out_dir, exist_ok=True)
+    for name, frames, script in scenarios():
+        if names and name not in names:
+            continue
+        SOUNDS.clear()
+        m, inp = setup()
+        new_game(m)
+        out = []
+        run(m, inp, frames, parse_script(script) if script != "-" else {}, out)
+        with open(os.path.join(out_dir, name + ".txt"), "w") as f:
+            f.write(f"# {name} | {frames} | {script}\n")
+            f.write("\n".join(out) + "\n")
+        print(name, frames, "frames")
+
+
 def main():
+    if sys.argv[1:2] == ["--scenarios"]:
+        run_scenarios(sys.argv[2:])
+        return
     frames = int(sys.argv[1]) if len(sys.argv) > 1 else 60
     script = parse_script(sys.argv[2]) if len(sys.argv) > 2 else {}
     m, inp = setup()

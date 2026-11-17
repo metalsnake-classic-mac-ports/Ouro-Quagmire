@@ -451,7 +451,9 @@ impl Game {
             if x == 0 {
                 continue;
             }
-            let door = Rect::set(x, plat.y, x + 30 - 12, plat.y + 8);
+            // Sammy's door is 11 px high (CODE 2 0x5c6c)
+            let height = if self.is_sammy() { 11 } else { 8 };
+            let door = Rect::set(x, plat.y, x + 30 - 12, plat.y + height);
             if !sect(door, feet) {
                 continue;
             }
