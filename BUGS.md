@@ -108,6 +108,15 @@ port does (kept / fixed / option) and why.
   enemy hit by a projectile) into 1, but seg3:0xede leaves spikes out, so
   projectiles fly through them. Port: kept (dead code).
 
+- **Sammy's knight divides by zero** (Sammy CODE 6 0x2d2, 0x620, kind
+  19): flying level (23 / 43), the lance goes down once |its right - the
+  target's x| / |its top - the target's y| is 5 or less - a `divs` by the
+  second distance as it is. With the lance's top level with the target
+  (the robot's top + 10 when thrown) it is 0: a divide-by-zero exception,
+  a system error. Not seen (the lance starts 10 px below the knight's
+  top and rises). Port: **fixed** outright (a crash): a distance of 0
+  counts as a slope above 5, the lance flies on level.
+
 ## Oddities (seen)
 
 - **Sammy's witch dodge starts from her number** (Sammy CODE 3 0x3a2e):

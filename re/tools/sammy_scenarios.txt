@@ -33,3 +33,11 @@ hopper_turns_short_l7 | 7 | 500 | 45:a 60:a+space 63:a 90:- 130:a 140:- 152:d 18
 # early - flying there, feeding the young, leaving
 pelican_nest_l40   | 40 | 400 | - | 19
 pelican_nest9_l40  | 40 | 400 | - | 9
+# the laser (kind 20): the robot falling into the gap below it turns it
+# down to 8 and draws a bolt that way; jumping close in front of the one
+# of level 66 turns it up to 2 (no bolt up: the robot dies first)
+laser_down_l72  | 72 | 200 | 45:d 110:- 130:space 132:-
+laser_up_l66    | 66 | 200 | 45:a 75:- 80:space 82:- 120:space 122:-
+# the knight (kind 19): the robot runs past the first one of level 96,
+# which turns and throws its lance to the right (80-85, 30-47)
+knight_right_l96 | 96 | 300 | 45:d 80:-

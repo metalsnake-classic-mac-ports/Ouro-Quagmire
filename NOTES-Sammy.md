@@ -613,6 +613,108 @@ Not reached: fuel taken (the robot has none: no fuel item picked up), a
 hit, the robot's death; the young's sprite is not compared (sprites are
 not).
 
+**Kind 20, the laser** (CODE 7 0x149a): a gun on a wall. Built (1) at
+the x of wall +12, y +10, 20 x 9, on the wall's left side with the flag
++1 (x - 20) or its right (x + 8); +12 then counts the frames. Each frame
+it turns one step towards the robot - sub-states 2 (up) to 8 (down), 5
+level, pictures (0, 0 / 24 / 46 / 63 / 73 / 90 / 112), the rect growing
+or shrinking at its top or bottom; facing left the pictures are 46 px
+further and it keeps its right side: the direction comes from dy = its
+top (+14 / +12 / +7 for 2 / 3 / 4) - (the robot's top + 15) and dx = its
+near side - the robot's (0 → 1), by integer division: |dy / dx| >= 2: 2
+or 8; else |dx / dy| >= 4: 5; >= 2: 4 or 6; else 3 or 7. With the robot
+on its side, +12 above 15 and no bolt in flight it fires (sound 441): the
+bolt (+0x26; +0x30 its direction) starts at the muzzle and moves (3, -7),
+(5, -5), (7, -3), (8, 0), (7, 3), (5, 5), (3, 7) a frame (x mirrored
+facing left), a sprite of its sheet; off the window (bottom < 0, right <
+-10, top > 500, left > 650) it is gone and +12 starts again. On the
+robot's feet (CODE 2 0x5b7c) it empties the energy. Shot (500): its
+direction back from its picture, 150 points, sound 445, one of its +6
+hits gone, and a flash over the muzzle for 3 frames (+0x2e 10-12; a
+picture by the hits left, none at 1; wiped from the window through its
+mask at 12). With no hits left (sound 448) it turns down (+0x2e = 100),
+then (200) stamps its wreck (32, 58) into the window and the offscreen,
+wipes the bolt and is gone for good. Checked: the sweep (14 levels: the
+bolts left and right, the robot shot) and `laser_down_l72` (the robot
+falls below it: turned down to 8, a bolt down), `laser_up_l66` (jumping
+close: turned up to 2); planted bugs caught: the bolt's speed level, the
+16 frames, the window's edges, the ratio 4, the robot's top + 15, the
+right side kept, the bolt's start down. Not reached: a bolt up (2: the
+robot dies first), the hits (no projectiles yet: the flash, the turn
+down, the wreck); the flash, the bolt and the stamps are not compared.
+
+**Kind 21, falling ice** (CODE 7 0x116a): an icicle of rand(3) sizes
+(+0x32; 9 x 14, 19, 24, pictures (0, 0 / 15 / 35), 10 px further when
+the flag +1 is not 1). It starts above the window at its column (+12 =
+its x), comes down 1 px every +10 frames (10) until its top is in the
+window, then hangs (20) wobbling by +1, -2, +2, -1 px every +10 frames;
+at each wobble rand(7) = 2 lets it fall (sound 457), as does a hit
+(500): back to its column, +0x30 = 6 and counting, falling by
+round(gravity · +0x30) a frame (30). Touching the robot (its whole rect:
+the feet narrowed by CODE 2 0x5b7c are overwritten) once (+0x28 5 → 1)
+costs 30 energy per size. Below y 540 it waits 14 · +10 frames (sub-state
+counting) and comes again (1).
+
+**Kind 24, the bomber** (CODE 7 0x0): waiting (1) with no bomb out, at
+rand(25) = 5 it comes in at y +10 from beyond the edge it faces (the
+flag +1: from x 650, else -50; 40 x 8, pictures (0, 0) / (41, 0), the
+second frame 9 px lower, changing every 6 frames by +12) and flies 8 px
+a frame (2). With no bomb out and the robot's bottom at least twice as
+far below as the bomber's left + 20 is from the robot's right + 50
+(facing left; - 50 facing right) it drops one (sound 437): 6 x 3 at
+(left + 15, top + 5), moving +-4 px and falling by round(gravity ·
++0x2e) a frame (+0x2e from 9 on), gone below y 510. It explodes (sound
+400, priority 30; +0x2e 200-205, picture (82, 0) 42 x 27 standing on
+the surface) on a platform's or mover's top it passed this frame
+strictly between its ends - the platforms first, each tested with the
+rect the one before may have moved, then the movers unless one hit. The
+explosion empties the energy on the robot's feet. Past the far edge (x
+645 / -5) it turns and waits (1). A hit (500) gives 100 points and sound
+449 and changes nothing (+6 keeps last frame's sub-state).
+
+**Kind 18, the inchworm** (CODE 6 0x1038): on wire +12 (6 px high, its
+bottom 1 px under the wire), crawling in cycles of 9 steps of 1-2 px:
+10-18 to the left (the flag +1 set), 60-68 to the right; at the cycle's
+start it turns round (21-27 / 71-77, sound 453) 10 px before the wire's
+end, at rand(15) = 5 (drawn at every start) or after a hit (500: +0x2a
+= 5, 50 points, back to its sub-state). Touching the robot's feet (17
+px taller) while it hangs on a wire (+5) knocks it off: +5 cleared,
++0x14 + 20 below 20, `-0x3e8` = -5, state 7 sub-state 10 v 9 (a jump),
+44 px tall, 12 px wide at its back. +10 not 1: its other colour, 63 px
+lower in the sheet.
+
+**Kind 19, the knight** (CODE 6 0x62): walks its platform +12 in steps
+of 3 pictures (10-12, 15-17 to the left, the flag +1 set; 20-22, 25-27
+to the right; which pictures by the way it faces, +2 set: left), turning
+10 px before an end; between steps (1) it turns to face the robot (30-37
+to the left, 40-47 to the right, sound 451, priority 2). After 20 steps
+(+10), with no lance out, the robot within 80 px in y and rand(8) = 5
+(drawn every step) it throws its lance (70-75 facing left, 80-85 right,
+the picture 25 px wider; sound 429) at the robot's top + 10, left + 6
+(+0x32, +0x30). The lance (+0x26, its state +0x2e; CODE 6 0x0 a step:
+picture, move, next state) rises and levels out (10-22 left, 30-42
+right), flies level (23 / 43) and goes down 1 px a frame (24 / 44) once
+|its right - the target's x| / |its top - the target's y| is 5 or less
+(a 0 below: BUGS.md); with +6 above 0 it falls in an arc instead (27 /
+47: 2 px a frame, round(gravity · +0x30)). Off the window it is over
+(+0x2e, +10 = 0); +6 then counts down, held at 2 or less. It empties the
+energy on the robot's feet. Shot: nothing in this routine (500 is no
+state).
+
+Checked (18, 19, 21, 24): the sweep (levels 27, 45, 53, 74, 75; 86, 87,
+94, 96; 51-53, 56, 66-68, 71, 87, 88; 71, 73, 75, 80, 84, 90-92: the
+inchworm's cycles and turns, the knight's walk, turns, throw to the left
+and its lance's flight and arc, the icicles' wobble and fall, the bombs
+and explosions) and `knight_right_l96` (the throw and lance to the
+right). Planted bugs caught: the icicle's roll, wobble and wait below, the
+bomber's roll, the drop's ratio, the explosion's length, the inchworm's end
+margin, roll and a step, the knight's roll, steps, slope, end margin, a turn
+step, the lance's steps both ways and its arc. Not caught: the icicle's
+damage (it never touches the robot), the bomb landing exactly from a
+platform's height. Not reached: the icicle coming again, a robot on a wire
+knocked off, the hits (no projectiles yet); the bomb, the lance and the
+stamps are not compared.
+
 **The robot's footing** (found on the way): Sammy's `ground_lost` (CODE 2
 0x6248) never loses while flying (+0xa), takes a wall's top end as the
 support when the robot stands on a wall (+2), and with the robot on a

@@ -67,13 +67,14 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       re/tools/sammy_frame.py): done New Game, the main loop's order, appearing,
       standing, rolling, jumping, landing, falling, a life lost, ducking, items, the
       ladder, the bonus, Quagmire's enemy kinds with Sammy's changes, the hopper
-      (15), the dog (22), kind 23, the pelican (17). Next: the new kinds 16, 18-21, 24, 25 (NOTES-Sammy.md "The enemies and the bonus";
-      the sweep lists the levels waiting), the drawing compared (stamps: saved
+      (15), the dog (22), kind 23, the pelican (17), the inchworm (18), the knight
+      (19), the laser (20), the falling ice (21), the bomber (24). Next: the wizard
+      (16, 25; levels 35, 70, 100) with CODE 7 0x3780 / 0x3a00 (`-0x16a`), the drawing compared (stamps: saved
       backgrounds, fills, the enemies' own sheets), scenarios for the hook,
       flying, landing on walls and at
       platform edges, the rest of the robot's states by the diff against Quagmire's
-      (NOTES-Sammy.md), the five projectiles (CODE 3 0x1b88, 0x1eee), CODE 7 0x3780 /
-      0x3a00 (`-0x16a`), the lock's buttons (CODE 3 0x282), the frontend (640 x 480,
+      (NOTES-Sammy.md), the five projectiles (CODE 3 0x1b88, 0x1eee) and the hits
+      on enemies, the lock's buttons (CODE 3 0x282), the frontend (640 x 480,
       the hook's and rotor's pictures); the game marks items taken, walls and enemies
       gone, levels solved
 - [ ] A pack for Sammy: the extract tool for its application (levels.txt is read

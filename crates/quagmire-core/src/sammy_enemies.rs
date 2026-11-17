@@ -788,4 +788,1029 @@ impl Game {
             grow(&mut e.source, 152, 0, 152, 0);
         }
     }
+
+    /// Kind 20, the laser (CODE 7 0x149a): a gun on a wall (+12 the wall,
+    /// +10 its y; the flag +1: on the wall's left side, facing left). It
+    /// turns towards the robot one step a frame through seven directions,
+    /// sub-states 2 (up) to 8 (down), 5 level, and fires a bolt in its
+    /// direction (+0x30) when the robot is on its side and the last bolt
+    /// left the window 16 frames ago (+12 counts the frames). The bolt
+    /// (+0x26) flies 8 px a frame and empties the energy. Shot (500): it
+    /// flashes for 3 frames (+0x2e 10-12; 150 points, sound 445) and loses
+    /// one of its +6 hits; with none left it turns down (+0x2e = 100,
+    /// sound 448) and stays as a wreck (200), stamped into the level.
+    pub(crate) fn laser(&mut self, i: usize) {
+        if self.level.enemies[i].sub == 1 {
+            self.laser_mounts(i);
+        }
+        let e = self.level.enemies[i];
+        if e.sub == 500 || (e.vx > 0 && e.vx != 100 && e.vx != 200) {
+            self.laser_hit(i);
+        }
+        let e = self.level.enemies[i];
+        if e.vx == 100 || (e.sub != 1 && e.vx != 200) {
+            self.laser_aims(i);
+        }
+        let e = self.level.enemies[i];
+        let robot_left = self.robot.rect.left;
+        let facing = (robot_left < e.rect.left && e.flag != 0) || (robot_left > e.rect.left && e.flag == 0);
+        if e.p12 > 15 && (e.vy != 0 || (facing && e.vx != 100 && e.vx != 200)) {
+            self.laser_bolt(i);
+        }
+        let e = self.level.enemies[i];
+        if e.vx == 100 && e.sub == 8 {
+            self.level.enemies[i].vx = 200;
+        } else if e.vx == 200 {
+            self.laser_wrecked(i);
+        }
+        let e = &mut self.level.enemies[i];
+        e.p12 += 1;
+        // facing left its pictures are 46 px to the right in the sheet
+        if e.source.right < 46 && e.flag != 0 {
+            grow(&mut e.source, 46, 0, 46, 0);
+        }
+    }
+
+    /// CODE 7 0x14b4: built: level, at the wall's x (+12, the wall's
+    /// number), 20 x 9; +12 then counts the frames.
+    fn laser_mounts(&mut self, i: usize) {
+        self.enemy_anim(i, 5, [0, 63, 20, 72], [0, 0, 0, 0]);
+        let e = self.level.enemies[i];
+        let x = self.level.walls.get(e.p12 as usize).map_or(0, |w| w.x);
+        let e = &mut self.level.enemies[i];
+        let y = e.p10;
+        e.rect = if e.flag != 0 { Rect::set(x - 20, y, x, y + 9) } else { Rect::set(x + 8, y, x + 28, y + 9) };
+        e.p12 = 0;
+    }
+
+    /// CODE 7 0x1544: shot (500) or flashing (+0x2e 10-12): its direction
+    /// back from its picture; the flash (by the hits left: 5 and more,
+    /// 4, 3, 2, none for 1) over its muzzle end, queued as a sprite, wiped
+    /// from the window at 12 through the flash's mask.
+    fn laser_hit(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        let sub = match e.source.top {
+            0 => Some(2),
+            24 => Some(3),
+            46 => Some(4),
+            63 => Some(5),
+            73 => Some(6),
+            90 => Some(7),
+            // 58: the wreck's picture
+            58 | 112 => Some(8),
+            _ => None,
+        };
+        if let Some(sub) = sub {
+            self.level.enemies[i].sub = sub;
+        }
+        self.scratch = match e.p6 {
+            5.. => Rect::set(21, 58, 31, 77),
+            4 => Rect::set(21, 78, 31, 97),
+            3 => Rect::set(21, 98, 31, 117),
+            2 => Rect::set(21, 118, 31, 137),
+            1 => Rect::set(0, 0, 0, 0),
+            _ => Rect::set(21, 58, 31, 77),
+        };
+        let e = self.level.enemies[i];
+        // the muzzle end: lower when it points up, higher when down
+        let (from_top, from_bottom) = match e.sub {
+            2 => (14, 0),
+            3 => (12, 0),
+            4 => (7, 0),
+            6 => (0, 7),
+            7 => (0, 12),
+            8 => (0, 14),
+            _ => (0, 0),
+        };
+        let mut mask_rect = Rect::set(21, 58, 31, 77);
+        if e.flag != 0 {
+            grow(&mut self.scratch, 46, 0, 46, 0);
+            grow(&mut mask_rect, 46, 0, 46, 0);
+        }
+        let r = e.rect;
+        let (top, bottom) = (r.top + from_top - 5, r.bottom - from_bottom + 5);
+        self.scratch2 =
+            if e.flag != 0 { Rect::set(r.right - 10, top, r.right, bottom) } else { Rect::set(r.left, top, r.left + 10, bottom) };
+        if self.scratch.top == 0 {
+            self.scratch2 = Rect::set(r.right, r.top, r.right, r.top);
+        }
+        let kind = e.kind;
+        if e.vx == 12 {
+            let e = &mut self.level.enemies[i];
+            e.old_rect.top -= 6;
+            e.old_rect.bottom += 6;
+            // its slot's mask: the kind's (the laser's sheet is never changed)
+            let flash = self.scratch2;
+            self.stamps.push(Stamp::Mask {
+                from: Source::Offscreen,
+                mask: Source::EnemyMask(kind),
+                to: Surface::Window,
+                src: flash,
+                mask_rect,
+                dst: flash,
+            });
+        } else {
+            self.sprites.push(crate::game::Sprite {
+                sheet: crate::game::Sheet::Enemy(kind),
+                source: self.scratch,
+                dest: self.scratch2,
+                old: self.scratch2,
+                id: LASER_FLASH_SPRITE + i as u16,
+            });
+        }
+        let e = &mut self.level.enemies[i];
+        if e.vx == 0 {
+            self.robot.score += 150;
+            e.vx = 10;
+            e.p6 -= 1;
+            self.sound(445, 4);
+        } else {
+            e.vx += 1;
+        }
+        let e = &mut self.level.enemies[i];
+        if e.vx > 12 {
+            e.vx = 0;
+            if e.p6 == 0 {
+                e.vx = 100;
+                self.sound(448, 8);
+            }
+        }
+    }
+
+    /// CODE 7 0x1856: the direction towards the robot's top + 15 from the
+    /// muzzle (its top, lower when pointing up) and its near side, by the
+    /// ratio of the distances (integer division); turning down (8) once
+    /// its hits are gone. One step a frame; facing left it keeps its right
+    /// side where it is.
+    fn laser_aims(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        let robot = self.robot.rect;
+        let muzzle = match e.sub {
+            2 => 14,
+            3 => 12,
+            4 => 7,
+            _ => 0,
+        };
+        let mut dy = e.rect.top + muzzle - (robot.top + 15);
+        let mut dx = if e.flag == 1 { e.rect.right - robot.right } else { e.rect.left - robot.left };
+        if dy == 0 {
+            dy = 1;
+        }
+        if dx == 0 {
+            dx = 1;
+        }
+        // divs.w, the quotient made positive
+        let ratio = |a: i16, b: i16| (a as i32 / b as i32).abs();
+        let mut aim = e.sub;
+        if ratio(dy, dx) >= 2 {
+            aim = if dy > 0 { 2 } else { 8 };
+        } else if ratio(dx, dy) >= 4 {
+            aim = 5;
+        } else if ratio(dx, dy) >= 2 {
+            aim = if dy > 0 { 4 } else { 6 };
+        } else if ratio(dy, dx) >= 1 || ratio(dx, dy) >= 1 {
+            aim = if dy > 0 { 3 } else { 7 };
+        }
+        if e.vx == 100 {
+            aim = 8;
+        }
+        self.scratch = e.rect;
+        if aim > e.sub {
+            match e.sub {
+                2 => self.enemy_anim(i, 3, [0, 24, 18, 45], [0, 2, 5, 0]),
+                3 => self.enemy_anim(i, 4, [0, 46, 20, 62], [0, 5, 2, 0]),
+                4 => self.enemy_anim(i, 5, [0, 63, 20, 72], [0, 7, 0, 0]),
+                5 => self.enemy_anim(i, 6, [0, 73, 20, 89], [0, 0, 0, 7]),
+                6 => self.enemy_anim(i, 7, [0, 90, 18, 111], [0, 0, -2, 5]),
+                7 => self.enemy_anim(i, 8, [0, 112, 13, 135], [0, 0, -5, 2]),
+                _ => {}
+            }
+        } else if aim < e.sub {
+            match e.sub {
+                3 => self.enemy_anim(i, 2, [0, 0, 13, 23], [0, -2, -5, 0]),
+                4 => self.enemy_anim(i, 3, [0, 24, 18, 45], [0, -5, -2, 0]),
+                5 => self.enemy_anim(i, 4, [0, 46, 20, 62], [0, -7, 0, 0]),
+                6 => self.enemy_anim(i, 5, [0, 63, 20, 72], [0, 0, 0, -7]),
+                7 => self.enemy_anim(i, 6, [0, 73, 20, 89], [0, 0, 2, -5]),
+                8 => self.enemy_anim(i, 7, [0, 90, 18, 111], [0, 0, 5, -2]),
+                _ => {}
+            }
+        }
+        let e = &mut self.level.enemies[i];
+        if e.flag != 0 {
+            let shift = e.rect.right - self.scratch.right;
+            e.rect.right -= shift;
+            e.rect.left -= shift;
+        }
+    }
+
+    /// CODE 7 0x1c10: the bolt: started (sound 441) in the laser's
+    /// direction at its muzzle, it moves each frame (queued as a sprite,
+    /// not once the laser is a wreck) and is gone off the window; on the
+    /// robot's feet it empties the energy.
+    fn laser_bolt(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        if e.vy == 0 {
+            let r = e.rect;
+            let start = match e.sub {
+                2 => Some(Rect::set(r.right - 3, r.top - 15, r.right + 2, r.top)),
+                3 => Some(Rect::set(r.right, r.top - 13, r.right + 13, r.top)),
+                4 => Some(Rect::set(r.right, r.top - 5, r.right + 15, r.top)),
+                5 => Some(Rect::set(r.right, r.top + 3, r.right + 16, r.top + 4)),
+                6 => Some(Rect::set(r.right, r.bottom - 3, r.right + 15, r.bottom + 2)),
+                7 => Some(Rect::set(r.right, r.bottom, r.right + 13, r.bottom + 13)),
+                8 => Some(Rect::set(r.right - 3, r.bottom, r.right + 2, r.bottom + 15)),
+                _ => None,
+            };
+            let e = &mut self.level.enemies[i];
+            e.vy = e.sub;
+            if let Some(z) = start {
+                e.zone = z;
+            }
+            e.p50 = 5;
+            // facing left: as wide, ending at its left side
+            if e.flag != 0 {
+                let width = e.zone.right - e.zone.left;
+                e.zone.left = r.left - width;
+                e.zone.right = e.zone.left + width;
+            }
+            self.sound(441, 4);
+        }
+        let e = self.level.enemies[i];
+        let old = e.zone;
+        let picture = match e.vy {
+            2 => Some(Rect::set(21, 14, 26, 29)),
+            3 => Some(Rect::set(21, 44, 34, 57)),
+            4 => Some(Rect::set(21, 0, 36, 5)),
+            5 => Some(Rect::set(21, 6, 37, 7)),
+            6 => Some(Rect::set(21, 8, 36, 13)),
+            7 => Some(Rect::set(21, 30, 34, 43)),
+            8 => Some(Rect::set(27, 14, 32, 29)),
+            _ => None,
+        };
+        if let Some(p) = picture {
+            self.scratch = p;
+        }
+        if e.flag != 0 {
+            grow(&mut self.scratch, 46, 0, 46, 0);
+        }
+        // its step (left, top) of a rect in `-0x26fa`
+        let step = match e.vy {
+            2 => Some(Rect::set(3, -7, 2, -6)),
+            3 => Some(Rect::set(5, -5, 5, -5)),
+            4 => Some(Rect::set(7, -3, 6, -2)),
+            5 => Some(Rect::set(8, 0, 8, 0)),
+            6 => Some(Rect::set(7, 3, 6, 2)),
+            7 => Some(Rect::set(5, 5, 5, 5)),
+            8 => Some(Rect::set(3, 7, 2, 6)),
+            _ => None,
+        };
+        if let Some(s) = step {
+            self.scratch2 = s;
+        }
+        let (dx, dy) = (self.scratch2.left, self.scratch2.top);
+        let dx = if e.flag == 1 { -dx } else { dx };
+        let kind = e.kind;
+        let e = &mut self.level.enemies[i];
+        grow(&mut e.zone, dx, dy, dx, dy);
+        if e.vx != 200 {
+            let bolt = e.zone;
+            self.sprites.push(crate::game::Sprite {
+                sheet: crate::game::Sheet::Enemy(kind),
+                source: self.scratch,
+                dest: bolt,
+                old,
+                id: LASER_BOLT_SPRITE + i as u16,
+            });
+        } else {
+            e.zone = old;
+        }
+        let e = &mut self.level.enemies[i];
+        e.p50 += 1;
+        let z = e.zone;
+        if z.bottom < 0 || z.right < -10 || z.top > 500 || z.left > 650 {
+            e.p50 = 0;
+            e.vy = 0;
+            e.p12 = 0;
+        }
+        let mut feet = self.robot.rect;
+        self.feet_for_landing(&mut feet);
+        let hit = sect(feet, z);
+        self.scratch3 = if hit { crate::game::intersection(feet, z) } else { Rect::default() };
+        let state = self.robot.state;
+        if hit && state != 55 && state != 1 && state != 50 {
+            self.robot.energy = 0;
+        }
+    }
+
+    /// CODE 7 0x2072: the wreck stamped into the window and the level's
+    /// offscreen, the bolt wiped from the window; gone for good.
+    fn laser_wrecked(&mut self, i: usize) {
+        let mut source = Rect::set(32, 58, 45, 81);
+        if self.level.enemies[i].flag != 0 {
+            grow(&mut source, 46, 0, 46, 0);
+        }
+        self.level.enemies[i].source = source;
+        let e = self.level.enemies[i];
+        self.stamp_enemy(i, source, e.rect);
+        self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: e.zone, dst: e.zone });
+        self.level.enemies[i].vx = 200;
+        self.gone_for_good(i);
+        self.level.enemies[i].active = false;
+    }
+
+    /// Kind 21, falling ice (CODE 7 0x116a): an icicle of three sizes
+    /// (+0x32 = rand(3): 14, 19 or 24 px long) comes down into the window
+    /// one px every +10 frames (10), hangs there wobbling by +1, -2, +2, -1
+    /// px every +10 frames (20) and falls at rand(7) = 2 then (sound 457)
+    /// or when shot (500): from its column (+12), +0x30 counting from 6, by
+    /// round(gravity · +0x30) a frame. Touching the robot once costs 30
+    /// energy per size step. Below y 540 it waits 14 · +10 frames and comes
+    /// again (1).
+    pub(crate) fn falling_ice(&mut self, i: usize) {
+        let e = &mut self.level.enemies[i];
+        if e.sub >= 500 {
+            e.rect.left = e.p12;
+            e.rect.right = e.rect.left + 9;
+            e.vy = 6;
+            e.sub = 30;
+        }
+        if e.sub == 10 {
+            e.vx += 1;
+            if e.vx == e.p10 {
+                e.vx = 0;
+                e.vy = 1;
+                grow(&mut e.rect, 0, 1, 0, 1);
+                if e.rect.top >= 0 {
+                    e.sub = 20;
+                }
+            }
+        }
+        if self.level.enemies[i].sub == 20 {
+            self.falling_ice_wobbles(i);
+        }
+        if self.level.enemies[i].sub >= 30 {
+            self.falling_ice_falls(i);
+        }
+        if self.level.enemies[i].sub == 1 {
+            self.falling_ice_comes(i);
+        }
+    }
+
+    /// CODE 7 0x11f0: hanging: every +10 frames a step of +0x30 px in x,
+    /// the next one of 1 → -2 → 2 → -1 → 1, and the roll for falling.
+    fn falling_ice_wobbles(&mut self, i: usize) {
+        let e = &mut self.level.enemies[i];
+        e.vx += 1;
+        if e.vx != e.p10 {
+            return;
+        }
+        e.vx = 0;
+        let step = e.vy;
+        grow(&mut e.rect, step, 0, step, 0);
+        e.vy = match step {
+            -2 => 2,
+            -1 => 1,
+            1 => -2,
+            2 => -1,
+            other => other,
+        };
+        if self.rng.rand(7) == 2 {
+            self.sound(457, 4);
+            let e = &mut self.level.enemies[i];
+            e.rect.left = e.p12;
+            e.rect.right = e.rect.left + 9;
+            e.vy = 6;
+            e.sub = 30;
+        }
+    }
+
+    /// CODE 7 0x1298: falling, and counting below the window.
+    fn falling_ice_falls(&mut self, i: usize) {
+        // the robot's feet are narrowed (CODE 2 0x5b7c) into `-0x26f2`, but
+        // the test takes the robot's whole rect and overwrites them
+        let mut feet = self.robot.rect;
+        self.feet_for_landing(&mut feet);
+        let e = self.level.enemies[i];
+        let robot = self.robot.rect;
+        let hit = sect(robot, e.rect);
+        self.scratch3 = if hit { crate::game::intersection(robot, e.rect) } else { Rect::default() };
+        let state = self.robot.state;
+        if hit && state != 55 && state != 1 && state != 50 && e.zone.left == 5 {
+            self.robot.energy -= e.p50.wrapping_mul(30);
+            self.level.enemies[i].zone.left = 1;
+        }
+        if e.rect.top <= 540 {
+            // round(single(gravity · t)), SANE as in the hopper's flight
+            let fall = crate::real::round_real((self.gravity as f64 * e.vy as f64) as f32);
+            grow(&mut self.level.enemies[i].rect, 0, fall, 0, fall);
+        }
+        let e = &mut self.level.enemies[i];
+        e.vy += 1;
+        if e.rect.top > 540 {
+            e.sub += 1;
+            if e.sub == e.p10.wrapping_mul(14).wrapping_add(30) {
+                e.sub = 1;
+            }
+        }
+    }
+
+    /// CODE 7 0x13b6: a new icicle above the window at its column, its size
+    /// by rand(3); facing right (the flag +1 not 1) its pictures are 10 px
+    /// to the right.
+    fn falling_ice_comes(&mut self, i: usize) {
+        let size = self.rng.rand(3);
+        let e = &mut self.level.enemies[i];
+        e.zone.left = 5;
+        e.p50 = size;
+        e.p12 = e.rect.left;
+        e.rect = Rect::set(e.rect.left, -14, e.rect.left + 9, 0);
+        match size {
+            1 => self.enemy_anim(i, 10, [0, 0, 9, 14], [0, 0, 0, 0]),
+            2 => self.enemy_anim(i, 10, [0, 15, 9, 34], [0, -5, 0, 0]),
+            3 => self.enemy_anim(i, 10, [0, 35, 9, 59], [0, -10, 0, 0]),
+            _ => {}
+        }
+        let e = &mut self.level.enemies[i];
+        e.vx = 0;
+        if e.flag != 1 {
+            grow(&mut e.source, 10, 0, 10, 0);
+        }
+    }
+
+    /// Kind 24, the bomber (CODE 7 0x0): at rand(25) = 5 it comes in at y
+    /// +10 from beyond an edge (the flag +1: from the right) and flies
+    /// across 8 px a frame, its two frames changing every 6. Over the
+    /// robot - twice as far below as 50 px behind its right side - it drops
+    /// a bomb (sound 437; one at a time) that flies on 4 px a frame and
+    /// falls by round(gravity · t), and explodes on a platform or a mover
+    /// it reaches from above (sound 400): 6 frames that empty the energy on
+    /// the robot's feet. Shot (500): 100 points, sound 449, flies on. Past
+    /// the far edge it turns and waits again (1).
+    pub(crate) fn bomber(&mut self, i: usize) {
+        let mut feet = self.robot.rect;
+        self.feet_for_landing(&mut feet);
+        self.scratch3 = feet;
+        let e = self.level.enemies[i];
+        if e.vx > 199 {
+            let hit = sect(feet, e.zone);
+            self.scratch3 = if hit { crate::game::intersection(feet, e.zone) } else { Rect::default() };
+            let state = self.robot.state;
+            if hit && state != 55 && state != 1 && state != 50 {
+                self.robot.energy = 0;
+            }
+        }
+        if e.sub == 500 {
+            // back to what it did (+6 keeps last frame's sub-state)
+            self.level.enemies[i].sub = e.p6;
+            self.sound(449, 4);
+            self.robot.score += 100;
+        }
+        let e = self.level.enemies[i];
+        if e.sub == 1 && e.vx == 0 && self.rng.rand(25) == 5 {
+            self.level.enemies[i].rect = Rect::set(0, 0, 0, 0);
+            let y = e.p10;
+            if e.flag != 0 {
+                self.enemy_anim(i, 2, [0, 0, 40, 8], [650, y, 690, y + 8]);
+            } else {
+                self.enemy_anim(i, 2, [41, 0, 81, 8], [-50, y, -10, y + 8]);
+            }
+            self.level.enemies[i].p12 = 0;
+        }
+        if self.level.enemies[i].sub == 2 {
+            self.bomber_flies(i);
+        }
+        let e = self.level.enemies[i];
+        if e.vx > 199 {
+            self.bomber_explodes(i);
+        } else if e.vx > 0 {
+            self.bomber_bomb_falls(i);
+        }
+        let e = &mut self.level.enemies[i];
+        e.p6 = e.sub;
+    }
+
+    /// CODE 7 0x120: flying across, dropping a bomb, turning past the far
+    /// edge.
+    fn bomber_flies(&mut self, i: usize) {
+        let robot = self.robot.rect;
+        let e = &mut self.level.enemies[i];
+        let left = e.flag != 0;
+        let step = if left { -8 } else { 8 };
+        grow(&mut e.rect, step, 0, step, 0);
+        e.p12 += 1;
+        if e.p12 == 26 {
+            grow(&mut e.source, 0, -9, 0, -9);
+            e.p12 = 0;
+        }
+        if e.p12 == 6 {
+            grow(&mut e.source, 0, 9, 0, 9);
+            e.p12 = 20;
+        }
+        if e.vx == 0 {
+            let behind = robot.right + if left { 50 } else { -50 };
+            let mut dx = (e.rect.left + 20 - behind).wrapping_abs();
+            let mut dy = (e.rect.bottom - robot.bottom).wrapping_abs();
+            if dx == 0 {
+                dx = 1;
+            }
+            if dy == 0 {
+                dy = 1;
+            }
+            if dy / dx > 1 {
+                e.vx = 8;
+                e.vy = if left { -4 } else { 4 };
+                let r = e.rect;
+                e.zone = Rect::set(r.left + 15, r.top + 5, r.left + 21, r.top + 8);
+                self.sound(437, 4);
+            }
+        }
+        let e = &mut self.level.enemies[i];
+        if (e.rect.right < -5 && e.flag != 0) || (e.rect.left > 645 && e.flag == 0) {
+            e.flag = if e.flag != 0 { 0 } else { 1 };
+            e.sub = 1;
+        }
+    }
+
+    /// CODE 7 0x27e: the explosion (+0x2e 200-205, picture (82, 0) 42 x
+    /// 27), queued as a sprite over the bomb's last place; at 206 it is
+    /// over.
+    fn bomber_explodes(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        if e.vx == 200 {
+            self.sound(400, 30);
+        }
+        self.scratch2 = Rect::set(82, 0, 124, 27);
+        let e = &mut self.level.enemies[i];
+        e.vx += 1;
+        self.scratch = e.zone;
+        // what the sprite pass restores reaches down to the bomb's last place
+        if e.p50 > self.scratch.bottom {
+            self.scratch.bottom = e.p50;
+            e.p50 = 0;
+        }
+        if e.vx == 206 {
+            let z = e.zone;
+            e.zone = Rect::set(z.left, z.top, z.left, z.top);
+            self.scratch2 = Rect::set(0, 0, 0, 0);
+            e.vx = 0;
+        }
+        let (kind, dest) = (e.kind, e.zone);
+        self.sprites.push(crate::game::Sprite {
+            sheet: crate::game::Sheet::Enemy(kind),
+            source: self.scratch2,
+            dest,
+            old: self.scratch,
+            id: BOMB_SPRITE + i as u16,
+        });
+    }
+
+    /// CODE 7 0x336: the bomb falls (picture (0, 18) 6 x 3), gone below y
+    /// 510; it explodes on a platform's or mover's top it passed this
+    /// frame, strictly between its ends (the last of them wins).
+    fn bomber_bomb_falls(&mut self, i: usize) {
+        let e = &mut self.level.enemies[i];
+        e.vx += 1;
+        self.scratch = e.zone;
+        self.scratch2 = Rect::set(0, 18, 6, 21);
+        let fall = crate::real::round_real((self.gravity as f64 * e.vx as f64) as f32);
+        let vy = e.vy;
+        grow(&mut e.zone, vy, fall, vy, fall);
+        let (kind, dest) = (e.kind, e.zone);
+        self.sprites.push(crate::game::Sprite {
+            sheet: crate::game::Sheet::Enemy(kind),
+            source: self.scratch2,
+            dest,
+            old: self.scratch,
+            id: BOMB_SPRITE + i as u16,
+        });
+        let e = &mut self.level.enemies[i];
+        if e.zone.top > 510 {
+            e.vx = 0;
+        }
+        let before = self.scratch.top;
+        let lands = |z: Rect, y: i16, x1: i16, x2: i16| before <= y && z.bottom >= y && z.left > x1 && z.right < x2;
+        for k in 1..=10 {
+            let p = self.level.platforms[k];
+            let e = &mut self.level.enemies[i];
+            if p.active && lands(e.zone, p.y, p.x1, p.x2) {
+                e.vx = 200;
+                e.p50 = e.zone.bottom;
+                e.zone = Rect::set(e.zone.left - 18, p.y - 27, e.zone.right + 18, p.y);
+            }
+        }
+        if self.level.enemies[i].vx == 200 {
+            return;
+        }
+        for k in 1..=5 {
+            let m = self.level.movers[k];
+            let r = m.rect2;
+            let e = &mut self.level.enemies[i];
+            if m.active && lands(e.zone, r.top, r.left, r.right) {
+                e.vx = 200;
+                e.p50 = e.zone.bottom;
+                e.zone = Rect::set(e.zone.left - 18, r.top - 27, e.zone.right + 18, r.top);
+            }
+        }
+    }
+
+    /// Kind 18, the inchworm (CODE 6 0x1038): it crawls along its wire
+    /// (+12) 1-2 px a frame in 9-step cycles, to the left (10-18; the flag
+    /// +1 set) or the right (60-68), and turns round (21-27, 71-77) 10 px
+    /// before an end, at rand(15) = 5 (drawn at every 10 and 60), or once
+    /// shot (500: +0x2a = 5, 50 points). Touching the robot's feet (17 px
+    /// taller) while it hangs on a wire knocks it off into a jump. +10 not
+    /// 1: its other colour (63 px further down in the sheet).
+    pub(crate) fn inchworm(&mut self, i: usize) {
+        let mut feet = self.robot.rect;
+        self.feet_for_landing(&mut feet);
+        feet.top -= 17;
+        let body = self.level.enemies[i].rect;
+        let hit = sect(feet, body);
+        self.scratch3 = if hit { crate::game::intersection(feet, body) } else { Rect::default() };
+        let state = self.robot.state;
+        if hit && state != 55 && state != 1 && state != 50 && self.robot.energy > 0 && self.robot.sammy.b5 {
+            self.inchworm_knocks_off();
+        }
+        let e = &mut self.level.enemies[i];
+        if e.sub == 500 {
+            e.sub = e.p6;
+            e.zone.bottom = 5;
+            self.robot.score += 50;
+        }
+        let e = self.level.enemies[i];
+        let wire = self.level.wires.get(e.p12 as usize).copied().unwrap_or_default();
+        match e.sub {
+            1 => {
+                let e = &mut self.level.enemies[i];
+                e.zone.bottom = 1;
+                e.source = if e.flag != 0 { Rect::set(0, 56, 21, 62) } else { Rect::set(0, 0, 21, 6) };
+                e.rect = Rect::set(e.rect.left, wire.y - 5, e.rect.left + 21, wire.y + 1);
+                e.old_rect = e.rect;
+                e.sub = if e.flag != 0 { 10 } else { 60 };
+            }
+            10 => {
+                // Pascal's `or`: the roll is drawn every time
+                let near_end = e.rect.left - 10 < wire.from;
+                let roll = self.rng.rand(15) == 5;
+                if near_end || roll || e.zone.bottom == 5 {
+                    self.enemy_anim(i, 21, [0, 49, 19, 55], [2, 0, 0, 0]);
+                    self.level.enemies[i].zone.bottom = 1;
+                    self.sound(453, 4);
+                } else {
+                    self.enemy_anim(i, 11, [22, 28, 42, 34], [0, 0, -1, 0]);
+                }
+            }
+            11 => self.enemy_anim(i, 12, [22, 35, 40, 41], [0, 0, -2, 0]),
+            12 => self.enemy_anim(i, 13, [22, 42, 38, 48], [0, 0, -2, 0]),
+            13 => self.enemy_anim(i, 14, [22, 49, 36, 55], [0, 0, -2, 0]),
+            14 => self.enemy_anim(i, 15, [22, 49, 36, 55], [0, 0, 0, 0]),
+            15 => self.enemy_anim(i, 16, [22, 42, 38, 48], [-2, 0, 0, 0]),
+            16 => self.enemy_anim(i, 17, [22, 35, 40, 41], [-2, 0, 0, 0]),
+            17 => self.enemy_anim(i, 18, [22, 28, 42, 34], [-2, 0, 0, 0]),
+            18 => self.enemy_anim(i, 10, [0, 56, 21, 62], [-1, 0, 0, 0]),
+            21 => self.enemy_anim(i, 22, [0, 42, 19, 48], [0, 0, 0, 0]),
+            22 => self.enemy_anim(i, 23, [0, 35, 19, 41], [0, 0, 0, 0]),
+            23 => self.enemy_anim(i, 24, [0, 28, 19, 34], [0, 0, 0, 0]),
+            24 => self.enemy_anim(i, 25, [0, 21, 19, 27], [0, 0, 0, 0]),
+            25 => self.enemy_anim(i, 26, [0, 14, 19, 20], [0, 0, 0, 0]),
+            26 => self.enemy_anim(i, 27, [0, 7, 19, 13], [0, 0, 0, 0]),
+            27 => {
+                self.enemy_anim(i, 60, [0, 0, 21, 6], [0, 0, 2, 0]);
+                self.level.enemies[i].flag = 0;
+            }
+            60 => {
+                let near_end = e.rect.right + 10 > wire.to;
+                let roll = self.rng.rand(15) == 5;
+                if near_end || roll || e.zone.bottom == 5 {
+                    self.enemy_anim(i, 71, [0, 7, 19, 13], [0, 0, -2, 0]);
+                    self.level.enemies[i].zone.bottom = 1;
+                    self.sound(453, 4);
+                } else {
+                    self.enemy_anim(i, 61, [22, 0, 42, 6], [1, 0, 0, 0]);
+                }
+            }
+            61 => self.enemy_anim(i, 62, [22, 7, 40, 13], [2, 0, 0, 0]),
+            62 => self.enemy_anim(i, 63, [22, 14, 38, 20], [2, 0, 0, 0]),
+            63 => self.enemy_anim(i, 64, [22, 21, 36, 27], [2, 0, 0, 0]),
+            64 => self.enemy_anim(i, 65, [22, 21, 36, 27], [0, 0, 0, 0]),
+            65 => self.enemy_anim(i, 66, [22, 14, 38, 20], [0, 0, 2, 0]),
+            66 => self.enemy_anim(i, 67, [22, 7, 40, 13], [0, 0, 2, 0]),
+            67 => self.enemy_anim(i, 68, [22, 0, 42, 6], [0, 0, 2, 0]),
+            68 => self.enemy_anim(i, 60, [0, 0, 21, 6], [0, 0, 1, 0]),
+            71 => self.enemy_anim(i, 72, [0, 14, 19, 20], [0, 0, 0, 0]),
+            72 => self.enemy_anim(i, 73, [0, 21, 19, 27], [0, 0, 0, 0]),
+            73 => self.enemy_anim(i, 74, [0, 28, 19, 34], [0, 0, 0, 0]),
+            74 => self.enemy_anim(i, 75, [0, 35, 19, 41], [0, 0, 0, 0]),
+            75 => self.enemy_anim(i, 76, [0, 42, 19, 48], [0, 0, 0, 0]),
+            76 => self.enemy_anim(i, 77, [0, 49, 19, 55], [0, 0, 0, 0]),
+            77 => {
+                self.enemy_anim(i, 10, [0, 56, 21, 62], [-2, 0, 0, 0]);
+                self.level.enemies[i].flag = 1;
+            }
+            _ => {}
+        }
+        let e = &mut self.level.enemies[i];
+        if e.p10 != 1 {
+            grow(&mut e.source, 0, 63, 0, 63);
+        }
+        e.p6 = e.sub;
+    }
+
+    /// CODE 6 0x10c8: the robot falls off its wire into a jump (state 7,
+    /// sub-state 10, v 9), 44 px tall, 12 px wide at its back side.
+    fn inchworm_knocks_off(&mut self) {
+        let r = &mut self.robot;
+        r.sammy.b5 = false;
+        if r.sammy.w14 < 20 {
+            r.sammy.w14 += 20;
+        }
+        self.wire_hooked = -5;
+        r.state = 7;
+        r.sub = 10;
+        r.v = 9;
+        r.rect.bottom = r.rect.top + 44;
+        if r.facing_right {
+            r.rect.right = r.rect.left + 12;
+        } else {
+            r.rect.left = r.rect.right - 12;
+        }
+    }
+
+    /// Kind 19, the knight (CODE 6 0x62): walks its platform (+12) - 10-12
+    /// and 15-17 to the left (the flag +1 set), 20-22 and 25-27 to the
+    /// right, by which way it faces (+2 set: left) - turning at 10 px
+    /// before an end (1 decides each step), and turns to face the robot
+    /// (30-37 to the left, 40-47 to the right; sound 451). With 20 steps
+    /// walked (+10), no lance out, the robot within 80 px in y and rand(8)
+    /// = 5 (drawn every step) it throws its lance (70-75 facing left, 80-85
+    /// right; sound 429) at the robot's top + 10 and left + 6 (+0x32,
+    /// +0x30). The lance (+0x26; +0x2e its state) flies up and level
+    /// (10-23 to the left, 30-43 to the right), then on level (23 / 43),
+    /// down 1 px a frame (24 / 44) once the target is within a slope of 5,
+    /// or with +6 above 0 falls in an arc (27 / 47); it empties the energy
+    /// on the robot's feet. +6 counts down once a lance is over, held at
+    /// 2 or less.
+    pub(crate) fn knight(&mut self, i: usize) {
+        if self.level.enemies[i].vx != 0 {
+            self.knight_lance(i);
+        }
+        let e = self.level.enemies[i];
+        match e.sub {
+            1 => self.knight_decides(i),
+            70 => {
+                self.enemy_anim(i, 71, [185, 0, 230, 38], [-25, 0, 0, 0]);
+                self.knight_aims(i, 10);
+            }
+            80 => {
+                self.enemy_anim(i, 81, [0, 39, 45, 77], [0, 0, 25, 0]);
+                self.knight_aims(i, 30);
+            }
+            71..=74 | 81..=84 => self.level.enemies[i].sub += 1,
+            75 => self.enemy_anim(i, 1, [164, 0, 184, 38], [25, 0, 0, 0]),
+            85 => self.enemy_anim(i, 1, [0, 0, 20, 38], [0, 0, -25, 0]),
+            30 => self.enemy_anim(i, 31, [21, 0, 39, 38], [2, 0, 0, 0]),
+            31 => self.enemy_anim(i, 32, [40, 0, 57, 38], [2, 0, 1, 0]),
+            32 => self.enemy_anim(i, 33, [58, 0, 75, 38], [1, 0, 1, 0]),
+            33 => self.enemy_anim(i, 34, [76, 0, 93, 38], [2, 0, 2, 0]),
+            34 => self.enemy_anim(i, 35, [94, 0, 109, 38], [3, 0, 1, 0]),
+            35 => self.enemy_anim(i, 36, [110, 0, 126, 38], [2, 0, 3, 0]),
+            36 => self.enemy_anim(i, 37, [127, 0, 144, 38], [2, 0, 3, 0]),
+            37 => self.enemy_anim(i, 1, [145, 0, 163, 38], [0, 0, 1, 0]),
+            40 => self.enemy_anim(i, 41, [145, 0, 163, 38], [2, 0, 0, 0]),
+            41 => self.enemy_anim(i, 42, [127, 0, 144, 38], [2, 0, 1, 0]),
+            42 => self.enemy_anim(i, 43, [110, 0, 126, 38], [1, 0, 0, 0]),
+            43 => self.enemy_anim(i, 44, [94, 0, 109, 38], [1, 0, 0, 0]),
+            44 => self.enemy_anim(i, 45, [76, 0, 93, 38], [1, 0, 3, 0]),
+            45 => self.enemy_anim(i, 46, [58, 0, 75, 38], [0, 0, 0, 0]),
+            46 => self.enemy_anim(i, 47, [40, 0, 57, 38], [0, 0, 0, 0]),
+            47 => self.enemy_anim(i, 1, [21, 0, 39, 38], [0, 0, 1, 0]),
+            10 => self.enemy_anim(i, 11, [161, 39, 181, 77], [-1, 0, -1, 0]),
+            11 => self.enemy_anim(i, 12, [137, 39, 160, 77], [-4, 0, -1, 0]),
+            12 => self.enemy_anim(i, 1, [114, 39, 136, 77], [-1, 0, -2, 0]),
+            15 => self.enemy_anim(i, 16, [91, 39, 113, 77], [-3, 0, -1, 0]),
+            16 => self.enemy_anim(i, 17, [67, 39, 90, 77], [-2, 0, -1, 0]),
+            17 => self.enemy_anim(i, 1, [46, 39, 66, 77], [-1, 0, -4, 0]),
+            20 => self.enemy_anim(i, 21, [46, 39, 66, 77], [1, 0, 1, 0]),
+            21 => self.enemy_anim(i, 22, [67, 39, 90, 77], [1, 0, 4, 0]),
+            22 => self.enemy_anim(i, 1, [91, 39, 113, 77], [2, 0, 1, 0]),
+            25 => self.enemy_anim(i, 26, [114, 39, 136, 77], [1, 0, 3, 0]),
+            26 => self.enemy_anim(i, 27, [137, 39, 160, 77], [1, 0, 2, 0]),
+            27 => self.enemy_anim(i, 1, [161, 39, 181, 77], [4, 0, 1, 0]),
+            _ => {}
+        }
+    }
+
+    /// CODE 6 0xa50 / 0xa92: the lance's state and its target.
+    fn knight_aims(&mut self, i: usize, lance: i16) {
+        let robot = self.robot.rect;
+        let e = &mut self.level.enemies[i];
+        e.vx = lance;
+        e.p50 = robot.top + 10;
+        e.vy = robot.left + 6;
+    }
+
+    /// CODE 6 0x7b2: a step done: the walking pictures' x fixed up, then
+    /// the throw, the walk's next steps, the turn to the robot or at the
+    /// platform's ends.
+    fn knight_decides(&mut self, i: usize) {
+        let e = &mut self.level.enemies[i];
+        match e.source.left {
+            91 => e.rect.left += 2,
+            114 => e.rect.right -= 2,
+            145 => e.rect.right += 2,
+            21 => e.rect.left -= 2,
+            _ => {}
+        }
+        e.p10 += 1;
+        let e = self.level.enemies[i];
+        let robot = self.robot.rect;
+        // Pascal's `and`: the roll is drawn every time
+        let ready = e.p10 >= 20 && e.vx == 0 && (robot.top - e.rect.top).wrapping_abs() < 80;
+        let roll = self.rng.rand(8) == 5;
+        let facing_left = e.visible;
+        if ready && roll {
+            if facing_left {
+                self.enemy_anim(i, 70, [164, 0, 184, 38], [0, 0, 0, 0]);
+            } else {
+                self.enemy_anim(i, 80, [0, 0, 20, 38], [0, 0, 0, 0]);
+            }
+            self.sound(429, 4);
+            return;
+        }
+        let walking_left = e.flag != 0;
+        match (walking_left, facing_left) {
+            (true, true) => self.enemy_anim(i, 10, [164, 0, 184, 38], [0, 0, 0, 0]),
+            (true, false) => self.enemy_anim(i, 15, [0, 0, 20, 38], [0, 0, 0, 0]),
+            (false, false) => self.enemy_anim(i, 20, [0, 0, 20, 38], [0, 0, 0, 0]),
+            (false, true) => self.enemy_anim(i, 25, [164, 0, 184, 38], [0, 0, 0, 0]),
+        }
+        let e = self.level.enemies[i];
+        let platform = self.level.platforms.get(e.p12 as usize).copied().unwrap_or_default();
+        let e = &mut self.level.enemies[i];
+        if !e.visible && robot.right < e.rect.left {
+            e.sub = 30;
+            e.visible = true;
+            self.sound(451, 2);
+        } else if robot.left > e.rect.right && e.visible {
+            e.sub = 40;
+            e.visible = false;
+            self.sound(451, 2);
+        } else if e.rect.left - 10 < platform.x1 && e.flag != 0 {
+            e.flag = 0;
+            e.sub = if e.visible { 25 } else { 20 };
+        } else if e.flag == 0 && e.rect.right + 10 > platform.x2 {
+            e.flag = 1;
+            e.sub = if e.visible { 10 } else { 15 };
+        }
+    }
+
+    /// CODE 6 0x0: a step of the lance: its picture (`scratch`), its rect
+    /// moved, its next state; `scratch3` takes `scratch2` (CODE 6 0x44).
+    fn knight_lance_step(&mut self, i: usize, next: i16, src: [i16; 4], d: [i16; 4]) {
+        self.scratch = Rect::set(src[0], src[1], src[2], src[3]);
+        let e = &mut self.level.enemies[i];
+        grow(&mut e.zone, d[0], d[1], d[2], d[3]);
+        self.scratch3 = self.scratch2;
+        e.vx = next;
+    }
+
+    /// CODE 6 0x7c: the lance's frame (+0x2e 10-47), queued as a sprite of
+    /// the knight's sheet, then its hit on the robot's feet.
+    fn knight_lance(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        let old = e.zone;
+        let lance = e.vx;
+        // round(single(gravity · t)) for the arcs, t = +0x30 counting
+        let arc = |g: &Game, t: i16| crate::real::round_real((g.gravity as f64 * t as f64) as f32);
+        match lance {
+            10 => {
+                let r = e.rect;
+                self.level.enemies[i].zone = Rect::set(r.left, r.top + 10, r.left + 16, r.top + 19);
+                self.knight_lance_step(i, 11, [203, 43, 219, 52], [0, 0, 0, 0]);
+            }
+            11..=13 => self.knight_lance_step(i, lance + 1, [203, 43, 219, 52], [-5, -2, -5, -2]),
+            14 => self.knight_lance_step(i, 15, [202, 53, 219, 61], [-6, -1, -5, -2]),
+            15..=17 => self.knight_lance_step(i, lance + 1, [202, 53, 219, 61], [-5, -1, -5, -1]),
+            18 => self.knight_lance_step(i, 19, [201, 62, 219, 67], [-6, 3, -5, 0]),
+            19..=21 => self.knight_lance_step(i, lance + 1, [201, 62, 219, 67], [-5, 0, -5, 0]),
+            22 => self.knight_lance_step(i, 23, [201, 39, 219, 42], [-5, 2, -5, 0]),
+            23 => {
+                self.knight_lance_step(i, 23, [201, 39, 219, 42], [-5, 0, -5, 0]);
+                self.knight_lance_levels(i, 3, 27, 24);
+                if self.level.enemies[i].zone.right < -10 {
+                    self.knight_lance_gone(i);
+                }
+            }
+            24 => {
+                self.knight_lance_step(i, 24, [201, 39, 219, 42], [-5, 1, -5, 1]);
+                if self.level.enemies[i].zone.right < -10 {
+                    self.knight_lance_gone(i);
+                }
+            }
+            27 => {
+                self.level.enemies[i].vy += 1;
+                let fall = arc(self, self.level.enemies[i].vy);
+                self.knight_lance_step(i, 27, [201, 39, 219, 42], [-2, fall, -2, fall]);
+                if self.level.enemies[i].zone.top > 500 {
+                    self.knight_lance_gone(i);
+                }
+            }
+            30 => {
+                let r = e.rect;
+                self.level.enemies[i].zone = Rect::set(r.right - 16, r.top + 10, r.right, r.top + 19);
+                self.knight_lance_step(i, 31, [182, 43, 198, 52], [0, 0, 0, 0]);
+            }
+            31..=33 => self.knight_lance_step(i, lance + 1, [182, 43, 198, 52], [5, -2, 5, -2]),
+            34 => self.knight_lance_step(i, 35, [182, 53, 199, 61], [5, -1, 6, -2]),
+            35..=37 => self.knight_lance_step(i, lance + 1, [182, 53, 199, 61], [5, -1, 5, -1]),
+            38 => self.knight_lance_step(i, 39, [182, 62, 200, 67], [5, 3, 6, 0]),
+            39..=41 => self.knight_lance_step(i, lance + 1, [182, 62, 200, 67], [5, 0, 5, 0]),
+            42 => self.knight_lance_step(i, 43, [182, 39, 200, 42], [5, 2, 5, 0]),
+            43 => {
+                self.knight_lance_step(i, 43, [182, 39, 200, 42], [5, 0, 5, 0]);
+                self.knight_lance_levels(i, -3, 47, 44);
+                if self.level.enemies[i].zone.left > 650 {
+                    self.knight_lance_gone(i);
+                }
+            }
+            44 => {
+                self.knight_lance_step(i, 44, [182, 39, 200, 42], [5, 1, 5, 1]);
+                if self.level.enemies[i].zone.left > 650 {
+                    self.knight_lance_gone(i);
+                }
+            }
+            47 => {
+                self.level.enemies[i].vy += 1;
+                let fall = arc(self, self.level.enemies[i].vy);
+                self.knight_lance_step(i, 47, [182, 39, 200, 42], [2, fall, 2, fall]);
+                if self.level.enemies[i].zone.top > 500 {
+                    self.knight_lance_gone(i);
+                }
+            }
+            _ => {}
+        }
+        let e = self.level.enemies[i];
+        self.sprites.push(crate::game::Sprite {
+            sheet: crate::game::Sheet::Enemy(e.kind),
+            source: self.scratch,
+            dest: e.zone,
+            old,
+            id: KNIGHT_LANCE_SPRITE + i as u16,
+        });
+        let mut feet = self.robot.rect;
+        self.feet_for_landing(&mut feet);
+        let hit = sect(feet, e.zone);
+        self.scratch3 = if hit { crate::game::intersection(feet, e.zone) } else { Rect::default() };
+        let state = self.robot.state;
+        if hit && state != 55 && state != 1 && state != 50 && self.robot.energy > 0 {
+            self.robot.energy = 0;
+        }
+        let e = &mut self.level.enemies[i];
+        if e.vx == 0 {
+            if e.p6 > 0 {
+                e.p6 -= 1;
+            }
+            if e.p6 > 2 {
+                e.p6 = 2;
+            }
+        }
+    }
+
+    /// CODE 6 0x290 / 0x5de: level flight: with +6 above 0 an arc (back
+    /// `back` px, +0x30 = 5), else down 1 px a frame once the target is
+    /// within a slope of 5 (|dx| / |dy| <= 5, dx from the lance's right).
+    /// The original divides by dy as it is: 0 (the lance level with the
+    /// target) stops it with a divide-by-zero error; the port takes it as
+    /// a slope above 5 (on level) - BUGS.md.
+    fn knight_lance_levels(&mut self, i: usize, back: i16, arc: i16, down: i16) {
+        let e = &mut self.level.enemies[i];
+        if e.p6 > 0 {
+            grow(&mut e.zone, back, 0, back, 0);
+            e.vy = 5;
+            e.vx = arc;
+        } else {
+            let dx = (e.zone.right - e.vy).wrapping_abs() as i32;
+            let dy = (e.zone.top - e.p50).wrapping_abs() as i32;
+            if dy != 0 && dx / dy <= 5 {
+                e.vx = down;
+            }
+        }
+    }
+
+    /// The lance gone (off the window): +0x2e and the steps (+10) start
+    /// again.
+    fn knight_lance_gone(&mut self, i: usize) {
+        let e = &mut self.level.enemies[i];
+        e.vx = 0;
+        e.p10 = 0;
+    }
 }
+
+/// The sprite queue's ids of the laser's flash and bolt (see
+/// [`crate::game::Sprite::id`]).
+const LASER_FLASH_SPRITE: u16 = 60;
+const LASER_BOLT_SPRITE: u16 = 70;
+/// The sprite queue's ids of the bomber's bomb and the knight's lance.
+const BOMB_SPRITE: u16 = 80;
+const KNIGHT_LANCE_SPRITE: u16 = 90;

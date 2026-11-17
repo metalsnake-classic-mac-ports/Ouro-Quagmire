@@ -52,7 +52,9 @@ pub struct Sprite {
     pub old: Rect,
     /// What it shows, the same from frame to frame (not the original's):
     /// 0 the robot, 10 + k mover k, 20 + i enemy i, 30 the projectile, 40
-    /// Sammy's bonus - for
+    /// Sammy's bonus, 50 + i the pelican's young, 60 + i the laser's flash,
+    /// 70 + i its bolt, 80 + i the bomber's bomb, 90 + i the knight's lance
+    /// - for
     /// drawing between frames
     pub id: u16,
 }

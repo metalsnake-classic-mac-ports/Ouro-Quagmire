@@ -39,8 +39,13 @@ impl Game {
                 14 => self.guard(i),
                 15 if self.is_sammy() => self.hopper(i),
                 17 if self.is_sammy() => self.pelican(i),
+                18 if self.is_sammy() => self.inchworm(i),
+                19 if self.is_sammy() => self.knight(i),
+                20 if self.is_sammy() => self.laser(i),
+                21 if self.is_sammy() => self.falling_ice(i),
                 22 if self.is_sammy() => self.dog(i),
                 23 if self.is_sammy() => self.carrier(i),
+                24 if self.is_sammy() => self.bomber(i),
                 k if self.is_sammy() => self.unported(format!("Sammy's enemy kind {k}")),
                 _ => {}
             }
@@ -63,7 +68,7 @@ impl Game {
     /// Sammy: an enemy killed stays gone when its level is entered again -
     /// where an enemy goes out, Sammy's routines clear its flag in the
     /// level's table (`-0x259b + 8 level + i`, read by the builder).
-    fn gone_for_good(&mut self, i: usize) {
+    pub(crate) fn gone_for_good(&mut self, i: usize) {
         if self.is_sammy() {
             let level = self.level.number;
             self.level.kept.set_enemy(level, i, false);
