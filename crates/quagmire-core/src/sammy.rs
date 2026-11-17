@@ -16,6 +16,7 @@
 //! What only Sammy has is in [`SammyRobot`].
 
 use crate::game::{Game, Input, Sheet, Sprite};
+use crate::ladder::grow;
 use crate::level::{Builder, Call, Title};
 use crate::rect::Rect;
 
@@ -376,7 +377,7 @@ impl Game {
         if self.sequence < 10 {
             self.robot_frame();
         } else if self.sequence < 16 {
-            self.unported("Sammy: CODE 7 0x3780 (sequence 10-15)");
+            self.robot_to_middle();
         }
         if !self.playing {
             return;
@@ -395,17 +396,47 @@ impl Game {
             }
         }
         self.enemy_sprites();
-        // CODE 3 0x1b88 (the projectiles hitting), CODE 7 0x3a00 (sequence
-        // above 16), CODE 3 0x1eee (the projectiles' flight): Sammy's five
-        // projectiles are not ported yet
+        // CODE 3 0x1b88 (the projectiles hitting), CODE 7 0x3a00 (the
+        // ending, `sequence` above 16), CODE 3 0x1eee (the projectiles'
+        // flight): Sammy's five projectiles are not ported yet
         if self.sequence > 16 {
-            self.unported("Sammy: CODE 7 0x3a00 (sequence above 16)");
+            self.ending(input);
         }
         // CODE 3 0x282: a lock's button pressed
         if self.level.lock.active && self.level.lock.p1636 != 0 {
             self.unported("Sammy: a lock's button (CODE 3 0x282)");
         }
         self.aim(input);
+    }
+
+    /// CODE 7 0x3780 (in place of the robot's frame while `sequence` is
+    /// 10-15, the wizard's last stand in level 100): the robot, 12 x 44 in
+    /// its picture (78, 49), facing left, drifts 1 px a frame to (320, 300):
+    /// its bottom to 300, its left down to 320 but up only while its
+    /// *bottom* is below 320 (the original tests the bottom twice, so it
+    /// may swing between 320 and 321); there it sets `sequence` to 15.
+    fn robot_to_middle(&mut self) {
+        let r = &mut self.robot;
+        r.source = Rect::set(78, 49, 90, 93);
+        r.rect.right = r.rect.left + 12;
+        r.rect.bottom = r.rect.top + 44;
+        r.facing_right = false;
+        if self.sequence == 15 {
+            return;
+        }
+        if r.rect.bottom > 300 {
+            grow(&mut r.rect, 0, -1, 0, -1);
+        } else if r.rect.bottom < 300 {
+            grow(&mut r.rect, 0, 1, 0, 1);
+        }
+        if r.rect.left > 320 {
+            grow(&mut r.rect, -1, 0, -1, 0);
+        } else if r.rect.bottom < 320 {
+            grow(&mut r.rect, 1, 0, 1, 0);
+        }
+        if r.rect.bottom == 300 && r.rect.left == 320 {
+            self.sequence = 15;
+        }
     }
 
     /// CODE 6 0x40fe (in the robot's frame): with the hook out (+4) and

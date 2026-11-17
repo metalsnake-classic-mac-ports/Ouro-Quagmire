@@ -38,6 +38,7 @@ impl Game {
                 13 => self.slicer(i),
                 14 => self.guard(i),
                 15 if self.is_sammy() => self.hopper(i),
+                16 | 25 if self.is_sammy() => self.wizard(i),
                 17 if self.is_sammy() => self.pelican(i),
                 18 if self.is_sammy() => self.inchworm(i),
                 19 if self.is_sammy() => self.knight(i),

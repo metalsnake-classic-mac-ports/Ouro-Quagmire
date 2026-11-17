@@ -119,6 +119,14 @@ port does (kept / fixed / option) and why.
 
 ## Oddities (seen)
 
+- **Sammy's robot drifts to the middle by its bottom** (Sammy CODE 7
+  0x3814, level 100's end): bringing the robot to (320, 300) it moves left
+  while its left is above 320, else right while its *bottom* - not its
+  left - is below 320. Below 320 at the bottom (always: it drifts to 300)
+  it swings between 320 and 321 until its bottom reaches 300 on a frame
+  its left is 320. Seen in the recorded ending. Port: **kept** (it only
+  changes the frame the ending starts).
+
 - **Sammy's witch dodge starts from her number** (Sammy CODE 3 0x3a2e):
   the result register d7 is not set before the loop over the five
   projectiles, so it starts as the caller left it - the witch's number i

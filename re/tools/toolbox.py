@@ -293,7 +293,7 @@ def install(m, inp, dis=None):
         "CopyMask": ("IIIIII", 0, lambda *a: None),
         "CopyBits": ("IIIIhI", 0, lambda *a: None),
         "SetPort": ("I", 0, lambda p: None),
-        "GetPort": ("I", 0, lambda p: m.uc.mem_write(p, m.uc.mem_read(m_a5(m) + WINDOW, 4))),
+        "GetPort": ("I", 0, lambda p: m.uc.mem_write(p, bytes(m.uc.mem_read(m_a5(m) + WINDOW, 4)))),
         "EraseRect": ("I", 0, lambda r: None),
         "PaintRect": ("I", 0, lambda r: None),
         "FrameRect": ("I", 0, lambda r: None),

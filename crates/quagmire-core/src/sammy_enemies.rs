@@ -1805,6 +1805,272 @@ impl Game {
         e.vx = 0;
         e.p10 = 0;
     }
+
+    /// Kinds 16 and 25, the wizard (CODE 6 0x266c; levels 35, 70 and 100,
+    /// where 25 is the second one). Waiting (1), at rand(15) = 5 (drawn
+    /// every frame) he appears at a random place away from the robot,
+    /// blinks (2-7) and at rand(3) = 1 (drawn every 5) after 8 blinks
+    /// casts (20-24, sound 446), shrinks into a ball (30-34) and flies at
+    /// where the robot was (35: +-(+10 - 2 · +6) px a frame in x and y,
+    /// homing on one axis at a time, `zone` the target), which empties
+    /// the energy; off the window he waits again. Shot (500) while
+    /// blinking or casting: one of +6 hits gone (not while `sequence` is
+    /// 5) - 500 points and a turn back (150-158, sound 448), or with none
+    /// left 2500 points and he falls away (100-101, sound 430). Shot as a
+    /// ball, with the robot not on a mover, it flies back (+12 = 5). In
+    /// level 100 he drives the ending through `sequence`.
+    pub(crate) fn wizard(&mut self, i: usize) {
+        let mut feet = self.robot.rect;
+        self.feet_for_landing(&mut feet);
+        let r = self.level.enemies[i].rect;
+        let body = Rect::set(r.left + 2, r.top + 2, r.right - 2, r.bottom);
+        let hit = sect(feet, body);
+        self.scratch3 = if hit { crate::game::intersection(feet, body) } else { Rect::default() };
+        let state = self.robot.state;
+        if hit && self.level.enemies[i].sub == 35 && state != 55 && state != 1 && state != 50 {
+            self.robot.energy = 0;
+        }
+        if self.level.enemies[i].sub == 500 {
+            self.wizard_hit(i);
+        }
+        let e = self.level.enemies[i];
+        match e.sub {
+            1 => self.wizard_appears(i),
+            2 => self.enemy_anim(i, 3, [60, 0, 89, 47], [0, 0, 0, 0]),
+            3 => self.enemy_anim(i, 4, [90, 0, 119, 47], [0, 0, 0, 0]),
+            4 => self.enemy_anim(i, 5, [120, 0, 149, 47], [0, 0, 0, 0]),
+            5 => {
+                // Pascal's `and`: the roll is drawn every time
+                let roll = self.rng.rand(3) == 1;
+                let sequence = self.sequence;
+                if roll && e.vx > 7 && (sequence < 10 || sequence == 15) {
+                    self.enemy_anim(i, 20, [0, 0, 29, 47], [0, 0, 0, 0]);
+                    if sequence != 15 {
+                        self.sound(446, 4);
+                    }
+                } else {
+                    self.enemy_anim(i, 6, [90, 0, 119, 47], [0, 0, 0, 0]);
+                }
+                let e = &mut self.level.enemies[i];
+                e.flag = 1;
+                e.vx += 1;
+            }
+            6 => self.enemy_anim(i, 7, [60, 0, 89, 47], [0, 0, 0, 0]),
+            7 => self.enemy_anim(i, 2, [30, 0, 59, 47], [0, 0, 0, 0]),
+            20 => self.enemy_anim(i, 21, [150, 0, 179, 47], [0, 0, 0, 0]),
+            21 => self.enemy_anim(i, 22, [180, 0, 209, 47], [0, 0, 0, 0]),
+            22 => self.enemy_anim(i, 23, [210, 0, 241, 47], [-1, 0, 1, 0]),
+            23 => self.enemy_anim(i, 24, [242, 0, 277, 47], [-2, 0, 2, 0]),
+            24 => {
+                self.level.enemies[i].sub += 1;
+                // the ending: his last spell (CODE 7 0x3780 brought the
+                // robot to the middle)
+                if self.sequence == 15 {
+                    self.enemy_anim(i, 20, [242, 0, 277, 47], [0, 0, 0, 0]);
+                    self.sequence = 20;
+                    self.level.enemies[i].active = false;
+                }
+            }
+            25..=29 => self.level.enemies[i].sub += 1,
+            30 => self.enemy_anim(i, 31, [278, 0, 307, 38], [3, 4, -3, -5]),
+            31 => self.enemy_anim(i, 32, [308, 0, 333, 29], [2, 4, -2, -5]),
+            32 => self.enemy_anim(i, 33, [334, 0, 355, 21], [2, 4, -2, -4]),
+            33 => self.enemy_anim(i, 34, [356, 0, 371, 15], [3, 3, -3, -3]),
+            34 => {
+                let robot = self.robot.rect;
+                let e = &mut self.level.enemies[i];
+                e.sub = 35;
+                e.vx = 0;
+                e.vy = 0;
+                e.zone = robot;
+                e.p12 = 0;
+            }
+            35 => self.wizard_flies(i),
+            100 => {
+                self.enemy_anim(i, 101, [372, 0, 399, 45], [0, 0, 0, 0]);
+                let e = &mut self.level.enemies[i];
+                e.rect.right = e.rect.left + 27;
+                e.rect.bottom = e.rect.top + 45;
+                e.p50 = 0;
+            }
+            101 => {
+                let e = &mut self.level.enemies[i];
+                e.p50 += 1;
+                grow(&mut e.rect, 0, 6, 0, 6);
+                if e.rect.top > 500 {
+                    e.sub = 1;
+                    e.active = false;
+                }
+            }
+            150 => {
+                self.enemy_anim(i, 151, [210, 0, 241, 47], [0, 0, 0, 0]);
+                let e = &mut self.level.enemies[i];
+                e.rect.right = e.rect.left + 31;
+            }
+            151 => self.enemy_anim(i, 152, [180, 0, 209, 47], [1, 0, -1, 0]),
+            152 => self.enemy_anim(i, 153, [150, 0, 179, 47], [0, 0, 0, 0]),
+            153 => self.enemy_anim(i, 154, [120, 0, 149, 47], [0, 0, 0, 0]),
+            154 => self.enemy_anim(i, 155, [90, 0, 119, 47], [0, 0, 0, 0]),
+            155 => self.enemy_anim(i, 156, [60, 0, 89, 47], [0, 0, 0, 0]),
+            156 => self.enemy_anim(i, 157, [30, 0, 59, 47], [0, 0, 0, 0]),
+            157 => self.enemy_anim(i, 158, [30, 0, 30, 0], [15, 25, -14, -22]),
+            158 => self.level.enemies[i].sub = 1,
+            _ => {}
+        }
+        let e = &mut self.level.enemies[i];
+        e.p50 = e.sub;
+    }
+
+    /// CODE 6 0x26f8: shot (500); +0x32 holds last frame's sub-state.
+    fn wizard_hit(&mut self, i: usize) {
+        let e = self.level.enemies[i];
+        let on_mover = self.robot.mode_flags[2];
+        if e.p50 > 1 && e.p50 < 30 {
+            let e = &mut self.level.enemies[i];
+            if self.sequence != 5 {
+                e.p6 -= 1;
+            }
+            if e.p6 == 0 {
+                e.sub = 100;
+                self.sound(430, 4);
+                self.robot.score += 2500;
+            } else {
+                self.robot.score += 500;
+                e.sub = 150;
+                self.sound(448, 4);
+            }
+        } else if e.p50 == 35 && !on_mover && self.sequence != 5 {
+            let e = &mut self.level.enemies[i];
+            e.sub = 35;
+            e.vy = -e.vy;
+            e.vx = -e.vx;
+            e.p12 = 5;
+        } else {
+            self.level.enemies[i].sub = e.p50;
+        }
+    }
+
+    /// CODE 6 0x2972: waiting; he appears 29 x 47 at a random place: at
+    /// the robot's height to the right with the robot on a horizontal
+    /// mover, else at y rand(346) (80 px lower if that is the robot's
+    /// height) and x away from the robot (80 px further if on it). Sound
+    /// 444 and `sequence` = 1; in level 100 the second wizard alone plays
+    /// 452 and sets 5, the first alone (the robot not appearing) stands in
+    /// the middle and sets 10.
+    fn wizard_appears(&mut self, i: usize) {
+        let roll = self.rng.rand(15) == 5;
+        let level = self.level.number;
+        let robot = self.robot.rect;
+        let state = self.robot.state;
+        if !(roll && (level != 100 || i == 2 || state != 1)) {
+            return;
+        }
+        let platform = self.robot.platform;
+        let horizontal_mover = self.level.movers.get(platform as usize).is_some_and(|m| m.horizontal);
+        if self.robot.mode_flags[2] && horizontal_mover {
+            self.level.enemies[i].rect = Rect::set(600, robot.top - 80, 629, robot.top - 33);
+        } else {
+            if i == 2 && !self.level.enemies[1].active && level == 100 {
+                self.sequence = 5;
+                self.sound(452, 8);
+            } else {
+                // `-0x16c` is cleared too; nothing reads it
+                self.sequence = 1;
+                self.sound(444, 4);
+            }
+            let top = self.rng.rand(346);
+            let e = &mut self.level.enemies[i];
+            e.rect.top = top;
+            e.rect.bottom = top + 47;
+            if robot.top - 5 < e.rect.top && robot.bottom + 7 > e.rect.bottom {
+                grow(&mut e.rect, 0, 80, 0, 80);
+            }
+            let left = if robot.left < 150 {
+                self.rng.rand(300) + 300
+            } else if robot.right > 490 {
+                self.rng.rand(300)
+            } else if !self.robot.facing_right {
+                self.rng.rand(640 - robot.right) + robot.right
+            } else {
+                self.rng.rand(robot.left)
+            };
+            let e = &mut self.level.enemies[i];
+            e.rect.left = left;
+            e.rect.right = left + 29;
+            if robot.left - 5 < e.rect.left && robot.right + 7 > e.rect.right {
+                grow(&mut e.rect, 80, 0, 80, 0);
+            }
+            if i == 1 && !self.level.enemies[2].active && level == 100 && state != 1 {
+                self.level.enemies[i].rect = Rect::set(230, 248, 259, 295);
+                self.sequence = 10;
+            }
+        }
+        self.enemy_anim(i, 2, [30, 0, 59, 47], [0, 0, 0, 0]);
+        let e = &mut self.level.enemies[i];
+        e.flag = 0;
+        e.vx = 1;
+    }
+
+    /// CODE 6 0x2e8c: the ball flies at the target (`zone`; it follows a
+    /// horizontal mover the robot stands on in y): a speed is taken on
+    /// an axis while it is 0 and the target lies beyond the ball on it;
+    /// near the target on one axis the other speed stops (+12 = 5: no new
+    /// speeds). Its picture by the direction (16 x 16 at row 48); off the
+    /// window (top > 500, bottom < -20, left > 660, right < -20) it waits
+    /// again.
+    fn wizard_flies(&mut self, i: usize) {
+        let platform = self.robot.platform;
+        let mover = self.level.movers.get(platform as usize).copied().unwrap_or_default();
+        let on_mover = self.robot.mode_flags[2] && mover.horizontal;
+        let e = &mut self.level.enemies[i];
+        if on_mover {
+            let height = e.zone.bottom - e.zone.top;
+            e.zone.bottom = mover.fixed;
+            e.zone.top = e.zone.bottom - height;
+        }
+        let speed = e.p10 - 2 * e.p6;
+        let (r, z) = (e.rect, e.zone);
+        if r.left > z.right && e.vx == 0 && e.p12 != 5 {
+            e.vx = -speed;
+        }
+        if r.right < z.left && e.vx == 0 && e.p12 != 5 {
+            e.vx = speed;
+        }
+        if r.top > z.bottom && e.vy == 0 && e.p12 != 5 {
+            e.vy = -speed;
+        }
+        if r.bottom < z.top && e.vy == 0 && e.p12 != 5 {
+            e.vy = speed;
+        }
+        if z.bottom - 5 > r.bottom && z.bottom - 40 < r.top && e.vx != 0 {
+            e.vy = 0;
+            e.p12 = 5;
+        }
+        if z.right + 4 > r.right && z.left - 4 < r.left && e.vy != 0 {
+            e.vx = 0;
+            e.p12 = 5;
+        }
+        let column = match (e.vx.signum(), e.vy.signum()) {
+            (-1, 0) => Some(0),
+            (0, -1) => Some(16),
+            (1, 0) => Some(32),
+            (0, 1) => Some(48),
+            (-1, 1) => Some(64),
+            (-1, -1) => Some(80),
+            (1, -1) => Some(96),
+            (1, 1) => Some(112),
+            _ => None,
+        };
+        if let Some(x) = column {
+            e.source = Rect::set(x, 48, x + 15, 63);
+        }
+        let (vx, vy) = (e.vx, e.vy);
+        grow(&mut e.rect, vx, vy, vx, vy);
+        let r = e.rect;
+        if r.top > 500 || r.bottom < -20 || r.left > 660 || r.right < -20 {
+            e.sub = 1;
+        }
+    }
 }
 
 /// The sprite queue's ids of the laser's flash and bolt (see

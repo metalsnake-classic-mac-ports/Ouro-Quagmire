@@ -29,7 +29,7 @@ fn key(name: &str) -> Option<usize> {
     })
 }
 
-fn apply(script: &str, input: &mut Input) {
+fn apply(script: &str, input: &mut Input, game: &mut Game) {
     let names: Vec<&str> = script.split('+').filter(|n| *n != "-" && !n.is_empty()).collect();
     input.button = names.contains(&"click");
     input.keymap = [0; 16];
@@ -37,6 +37,9 @@ fn apply(script: &str, input: &mut Input) {
         if let Some(m) = n.strip_prefix("mouse=") {
             let (x, y) = m.split_once(',').unwrap();
             input.mouse = (x.parse().unwrap(), y.parse().unwrap());
+        } else if let Some(i) = n.strip_prefix("gone=") {
+            // the recorder's shortcut: enemy i gone, as if shot
+            game.level.enemies[i.parse::<usize>().unwrap()].active = false;
         } else if let Some(k) = key(n) {
             input.keymap[k >> 3] |= 1 << (k & 7);
         }
@@ -204,23 +207,27 @@ fn table_name(offset: i32) -> String {
     format!("{offset:#x}")
 }
 
-/// A dump line: (frame, Random's seed, the robot's record, the tables, the
-/// bonus, the sounds (id, priority)).
-type Line = (u32, u32, Vec<u8>, Vec<u8>, Vec<u8>, Vec<(i16, i16)>);
+/// A dump line of the recorder.
+struct Line {
+    frame: u32,
+    /// `-0x16a`
+    sequence: i16,
+    /// Random's seed
+    seed: u32,
+    /// the robot's record, the tables, the bonus
+    robot: Vec<u8>,
+    tables: Vec<u8>,
+    bonus: Vec<u8>,
+    /// the ending's globals (`-0x160` to `-0x138`), in newer dumps
+    ending: Option<Vec<u8>>,
+    /// the sounds started (id, priority)
+    sounds: Vec<(i16, i16)>,
+}
 
 fn parse(line: &str) -> Line {
-    let frame = line.split(' ').next().unwrap().parse().unwrap();
-    let seed = line.split(" rng ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
-    let hex_of = |tag: &str| {
-        let hex = line.split(tag).nth(1).unwrap().split(' ').next().unwrap();
-        (0..hex.len()).step_by(2).map(|k| u8::from_str_radix(&hex[k..k + 2], 16).unwrap()).collect::<Vec<u8>>()
-    };
-    let bytes = hex_of(" R ");
-    let table_bytes = hex_of(" T ");
-    let bonus_bytes = hex_of(" B ");
-    let sounds = line
-        .split(" snd ")
-        .nth(1)
+    let field = |tag: &str| line.split(tag).nth(1).map(|rest| rest.split(' ').next().unwrap());
+    let hex = |text: &str| (0..text.len()).step_by(2).map(|k| u8::from_str_radix(&text[k..k + 2], 16).unwrap()).collect::<Vec<u8>>();
+    let sounds = field(" snd ")
         .map(|s| {
             s.split(',')
                 .map(|v| {
@@ -230,7 +237,34 @@ fn parse(line: &str) -> Line {
                 .collect()
         })
         .unwrap_or_default();
-    (frame, seed, bytes, table_bytes, bonus_bytes, sounds)
+    Line {
+        frame: line.split(' ').next().unwrap().parse().unwrap(),
+        sequence: field(" seq ").unwrap().parse().unwrap(),
+        seed: field(" rng ").unwrap().parse().unwrap(),
+        robot: hex(field(" R ").unwrap()),
+        tables: hex(field(" T ").unwrap()),
+        bonus: hex(field(" B ").unwrap()),
+        ending: field(" E ").map(hex),
+        sounds,
+    }
+}
+
+/// Sammy's ending's globals from `-0x160` (`crate::sammy_ending`), as the
+/// port keeps them; the pictures' ports (`-0x148`, `-0x144`) are left out.
+fn ending(g: &Game) -> Record {
+    let e = &g.ending;
+    let mut out = Record::new(0x28);
+    for (at, r, name) in [(0, e.source, "ending source"), (8, e.dest, "ending dest"), (0x10, e.old, "ending old")] {
+        out.word(at, r.top, name);
+        out.word(at + 2, r.left, name);
+        out.word(at + 4, r.bottom, name);
+        out.word(at + 6, r.right, name);
+    }
+    out.word(0x20, e.text_width, "ending text width");
+    out.word(0x22, e.text_time, "ending text time");
+    out.word(0x24, e.count_b, "ending count b");
+    out.word(0x26, e.count_a, "ending count a");
+    out
 }
 
 /// The start of the error for a part the port lacks.
@@ -263,9 +297,11 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
     }
     let mut frames = 0;
     for line in text.lines().skip(1) {
-        let (frame, their_seed, theirs, their_tables, their_bonus, their_sounds) = parse(line);
+        let theirs_line = parse(line);
+        let Line { frame, seed: their_seed, robot: theirs, tables: their_tables, bonus: their_bonus, sounds: their_sounds, .. } = &theirs_line;
+        let (frame, their_seed) = (*frame, *their_seed);
         if let Some((_, s)) = script.iter().find(|(f, _)| *f == frame) {
-            apply(s, &mut input);
+            apply(s, &mut input, &mut game);
         }
         game.frame(&input);
         input.ticks += if game.paused || !game.playing { 1 } else { game.ticks_per_frame.max(1) as i32 };
@@ -296,11 +332,24 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
         if !differing.is_empty() {
             return Err(format!("{name} frame {frame}: bonus differs:\n  {}", differing.join("\n  ")));
         }
+        if game.sequence != theirs_line.sequence {
+            return Err(format!("{name} frame {frame}: sequence (-0x16a) ours {} theirs {}", game.sequence, theirs_line.sequence));
+        }
+        if let Some(their_ending) = &theirs_line.ending {
+            let ours = ending(&game);
+            let differing: Vec<String> = (0..0x28)
+                .filter(|&k| ours.names[k] != "?" && ours.bytes[k] != their_ending[k])
+                .map(|k| format!("+{k:#x} {} ours {:02x} theirs {:02x}", ours.names[k], ours.bytes[k], their_ending[k]))
+                .collect();
+            if !differing.is_empty() {
+                return Err(format!("{name} frame {frame}: ending differs:\n  {}", differing.join("\n  ")));
+            }
+        }
         if game.rng.seed != their_seed {
             return Err(format!("{name} frame {frame}: Random's seed ours {} theirs {their_seed}", game.rng.seed));
         }
         let our_sounds: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
-        if our_sounds != their_sounds {
+        if our_sounds != *their_sounds {
             return Err(format!("{name} frame {frame}: sounds ours {our_sounds:?} theirs {their_sounds:?}"));
         }
         frames += 1;

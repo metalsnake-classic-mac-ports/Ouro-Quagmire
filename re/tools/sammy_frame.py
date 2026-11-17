@@ -75,6 +75,26 @@ def setup(seed=1):
         mm.uc.mem_write(port + 0x10, struct.pack(">4h", 0, 0, height, width))
         mm.uc.mem_write(var, struct.pack(">I", port))
     hook_pascal(m, entry(0x2A2), 10, new_offscreen)
+    # its mask (CODE 1 0x56d2, the same arguments; the ending's picture 312)
+    hook_pascal(m, entry(0x2AA), 10, new_offscreen)
+    # the ending's text line (CODE 7 0x384c(text, time)): drawn in the font
+    # "Star Trek" (presentation); what the logic keeps: the time `-0x13e`,
+    # `-0x16a` + 1, and the line's x and width (`-0x13c`, `-0x140`), here
+    # 320 and 0 for a width the recorder cannot measure (Game::ending_text
+    # does the same)
+    from unicorn import UC_HOOK_CODE
+    from unicorn.m68k_const import UC_M68K_REG_A7
+
+    def ending_text(uc, address, size, _):
+        sp = uc.reg_read(UC_M68K_REG_A7)
+        time, _text = struct.unpack(">hI", bytes(uc.mem_read(sp + 4, 6)))
+        m.g16(-0x140, 0)
+        m.g16(-0x13C, 320)
+        m.g16(-0x13E, time)
+        m.g16(-0x16A, m.g16(-0x16A) + 1)
+    skip(m, 7, 0x384C, 6)
+    at = m.address(7, 0x384C)
+    m.uc.hook_add(UC_HOOK_CODE, ending_text, begin=at, end=at)
     # presentation only: fades (CODE 2 0x3a08, 0x3a54), menus (0x3a98,
     # 0x39e8), the palette (0x3932), the background pattern (0x4060), the
     # title picture after a game over (0x3d5c)
@@ -152,11 +172,13 @@ def dump(m, frame, sounds):
     `-0x8ca`, Random's seed, the robot's whole record (R: 0x198 bytes from
     -0x1818, and on to the fifth projectile record's end, 0x1a0; hex), the
     level's tables (T: from -0x1680 to -0x8c8, the notes' end, hex), the
-    bonus (B: -0x4ba to -0x48e, hex) and the sounds started (id:priority)."""
+    bonus (B: -0x4ba to -0x48e, hex), the ending's globals (E: -0x160 to
+    -0x138, hex) and the sounds started (id:priority)."""
     return (f"{frame} lv {m.g16(-0x1648)} seq {m.g16(-0x16A)} play {m.g8(-0x8CA)} rng {m.seed}"
             f" R {bytes(m.read(-0x1818, 0x1A0)).hex()}"
             f" T {bytes(m.read(TABLES, TABLES_END - TABLES)).hex()}"
             f" B {bytes(m.read(-0x4BA, 0x2C)).hex()}"
+            f" E {bytes(m.read(-0x160, 0x28)).hex()}"
             + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else ""))
 
 
@@ -177,6 +199,10 @@ def run(m, inp, frames, script, out):
                 if n.startswith("mouse="):
                     x, y = n[6:].split(",")
                     inp.mouse = (int(x), int(y))
+                elif n.startswith("gone="):
+                    # a test's shortcut: enemy i gone (its active byte
+                    # cleared), as if shot - the projectiles are not ported
+                    m.uc.mem_write(A5 - 0x1028 + 52 * int(n[5:]), b"\0")
             inp.keys = {KEYCODES[k] for k in names if k in KEYCODES}
         n = len(SOUNDS)
         step(m, inp)

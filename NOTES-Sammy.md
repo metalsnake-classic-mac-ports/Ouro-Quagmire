@@ -715,6 +715,91 @@ platform's height. Not reached: the icicle coming again, a robot on a wire
 knocked off, the hits (no projectiles yet); the bomb, the lance and the
 stamps are not compared.
 
+**Kinds 16 and 25, the wizard** (CODE 6 0x266c; levels 35, 70, 100 -
+in 100 a second one, kind 25, at enemy 2; `crate::sammy_enemies`).
+Waiting (1; kind 16 is then not shown), at rand(15) = 5 - drawn every
+frame, and in level 100 only for enemy 2 or with the robot not appearing
+- he appears 29 x 47: with the robot on a horizontal mover at (600, its
+top - 80), else at y rand(346) (80 px lower if that overlaps the robot's
+height) and x: rand(300) + 300 with the robot left of 150, rand(300)
+right of 490, else behind it (rand(640 - right) + right facing left,
+rand(left) facing right), 80 px further if that overlaps it; sound 444
+(4) and `-0x16a` = 1 (`-0x16c` cleared: nothing reads it). He blinks
+(2-7, pictures (30-149, 0) of sheet 16), and from the 8th blink at
+rand(3) = 1 (drawn every 5) casts (20-24, sound 446), shrinks into a
+ball (30-34; 15 x 15) and flies (35) at where the robot was then
+(`zone`): a speed of +-(+10 - 2 · +6) px is taken on an axis while 0 and
+the target lies beyond the ball on it; level with the target's lower
+part (bottom - 5 .. bottom - 40) the y speed stops, over it the x speed
+(+12 = 5: no new speeds); the target follows a horizontal mover the
+robot stands on in y; its picture (16 px columns at row 48) by the
+direction. Touching the robot's feet (his rect 2 px smaller, not at the
+bottom) as a ball empties the energy. Off the window (top > 500, bottom
+< -20, left > 660, right < -20) he waits again. Shot (500, by +0x32,
+last frame's sub-state): blinking or casting (2-29) one of his +6 hits
+is gone (not while `-0x16a` is 5): 500 points and a turn back (150-158,
+sound 448), or none left: 2500 points, sound 430, he falls away
+(100-101, 6 px a frame; gone below 500). As a ball, with the robot not
+on a mover and `-0x16a` not 5, a shot sends it back (speeds negated, +12
+= 5); else nothing.
+
+**Level 100 and `-0x16a`**: the second wizard alone (enemy 1 gone) plays
+452 (8) and sets 5 - his hits then cost nothing: he cannot be beaten; the
+first alone (enemy 2 gone, the robot not appearing) appears at (230,
+248) and sets 10. From 10 the main loop runs CODE 7 0x3780 instead of the
+robot's frame and the input routine (CODE 5 0x665a) lets no key act: the
+robot gets the picture (78, 49) 12 x 44, faces left and drifts 1 px a
+frame towards (320, 300) - its bottom to 300; its left down to 320, but
+up only while its *bottom* is below 320 (the original compares the bottom
+there too: BUGS.md) - and there sets 15. His next cast (5 → 20, no sound
+at 15) ends at 24 with `-0x16a` = 20 and him gone: from above 16 the
+robot's sprite is left out and CODE 7 0x3a00 runs, the ending
+(`crate::sammy_ending`):
+
+- 20: the figure (pictures 311 / 312, made here as offscreens 92 x 230)
+  at the wizard's rect, (0, 0) 35 x 47; then each frame one step of
+  `-0x16a`: 21-30 (36, 0), 31 one column, 32-50 widening 2 px a frame
+  (sound 431), 51-52 growing up from its foot to 52 px (sound 430), from
+  55 twelve text lines (55-77 odd; CODE 7 0x384c: centred at y 220 in
+  the font "Star Trek", 18 point, white; `-0x16a` + 1 when drawn, + 1 when
+  wiped at time 20 - the mouse button cuts the time to 20 -, + 1 at time
+  2, but not at 80 or 98), 79-81 a second figure rises out of the floor
+  at (260, 247) (sound 444) and flies up off the window, twice, 83-87
+  three more lines and 20 000 points (the robot from 87 in picture 311's
+  (191, 0), 12 x 53), 91-93 two lines, 95-97 the figure changes (sound
+  425), 98 both fly up 5 px a frame off the window, 100 a picture (0, 66)
+  173 x 26 stamped at (233, 170) into window and offscreen (sound 425),
+  101 50 frames, 110 the last line, "Password: " and the password
+  `-0x2754` (time 200, sound 431), 112: 200.
+- At 200 the input routine sends Cmd-W (Abort Game, CODE 4 0x6c46) and
+  sets `-0x16a` to 0.
+- While `-0x16a` is above 20 a frame lasts 5 ticks (CODE 5 0x6c52;
+  `Game::frame_ticks`), else `-0x47e`.
+- The texts: Sammy's thanks, the story of the Blue Sect and the three
+  High Cardinal Counsels, Sammy annointed High Protector (the strings at
+  CODE 7 0x42fc-0x4602).
+
+Checked: the sweep (35, 70, 100: appearing, blinking, casting, the ball)
+and `wizard_second_l100`, `wizard_first_l100` - with the scenario command
+`gone=i` (the recorder clears enemy i's active byte, the test does the
+same: the projectiles are not ported) - the whole ending to `-0x16a` 0 at
+frame 2077; the dump now has the ending's globals (E: `-0x160` to
+`-0x138`), and the test compares `-0x16a` too. The recorder stubs the
+text line (CODE 7 0x384c: the time, `-0x16a` + 1, and x / width 320 / 0
+in place of the font's - the port keeps the same; they only place the
+wipe) and the mask's offscreen (CODE 1 0x56d2). Planted bugs caught: the
+wizard's roll, y range, the move away from the robot, the blinks, the
+ball's speed and window edges, the shrinking, sound 452, the middle's
+picture; the ending's column, widening, growing, a text's time, the
+rising's length and count, the points, the pause at 101, the pause not
+at 98, the High Protector's height. Not caught: the robot's drift
+compared by its left (the same in this run), both or either flying off
+(they leave together), 87 or 88 for the High Protector (87 counts on to
+88 first), the old rect at 52 (only the sprite). Not reached:
+the hits (no projectiles), a wizard sent back, the robot on a mover, the
+mouse button cutting a text short; the drawing (the text, the pictures)
+is not compared.
+
 **The robot's footing** (found on the way): Sammy's `ground_lost` (CODE 2
 0x6248) never loses while flying (+0xa), takes a wall's top end as the
 support when the robot stands on a wall (+2), and with the robot on a

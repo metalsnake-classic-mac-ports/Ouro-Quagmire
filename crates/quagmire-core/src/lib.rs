@@ -22,3 +22,4 @@ pub mod rect;
 mod robot;
 pub mod sammy;
 mod sammy_enemies;
+pub mod sammy_ending;

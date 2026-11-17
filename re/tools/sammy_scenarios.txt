@@ -1,6 +1,7 @@
 # Scenarios for Sammy's frame runner (re/tools/sammy_frame.py --scenarios).
 # name | level (New Game into it) | frames | script (frame:input, input = "+"-list of keys a s d w q space,
-#   left right down up, click, mouse=x,y, or "-"; it holds until the next entry) [| Random's seed, default 1]
+#   left right down up, click, mouse=x,y, or "-"; it holds until the next entry; gone=i clears enemy i's
+#   active byte once, as if shot) [| Random's seed, default 1]
 start_idle      | 1 | 120 | -
 roll_jump_l1    | 1 | 200 | 60:d 90:- 100:space 102:- 130:d+space 133:d 160:-
 walk_left_l1    | 1 | 260 | 45:a 200:-
@@ -41,3 +42,10 @@ laser_up_l66    | 66 | 200 | 45:a 75:- 80:space 82:- 120:space 122:-
 # the knight (kind 19): the robot runs past the first one of level 96,
 # which turns and throws its lance to the right (80-85, 30-47)
 knight_right_l96 | 96 | 300 | 45:d 80:-
+# the wizard (kinds 16, 25) in level 100 with one of them gone (gone=i:
+# the projectiles are not ported): the first alone stands in the middle
+# (`-0x16a` 10), CODE 7 0x3780 brings the robot there (15), his next spell
+# starts the ending (20: CODE 7 0x3a00, to 200 and back to 0 at frame
+# 2077); the second alone plays 452 and sets 5
+wizard_first_l100  | 100 | 2100 | 50:gone=2
+wizard_second_l100 | 100 | 400 | 50:gone=1

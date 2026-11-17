@@ -38,6 +38,8 @@ pub enum Sheet {
     RobotInvincible(bool),
     /// Sammy's bonus (picture 220, mask 221; CODE 3 0x0)
     Bonus,
+    /// Sammy's ending (picture 311, mask 312; `crate::sammy_ending`)
+    Ending,
 }
 
 /// One entry of the sprite queue (seg3:0x8b0): drawn in this order over
@@ -115,6 +117,13 @@ pub enum Stamp {
     /// A level was entered (seg2:0x1222): its picture replaces both
     /// surfaces before the stamps after this one
     Level,
+    /// Sammy's ending: text line `line` (of `crate::sammy_ending::ENDING_LINES`)
+    /// drawn centred at y 220 into the window (font "Star Trek", 18 point,
+    /// white)
+    EndingText { line: u8 },
+    /// Sammy's ending: the last text line wiped (the offscreen copied over
+    /// it)
+    EndingTextWipe,
 }
 
 /// A level left through a teleporter (the Ouro ports' level records): one
@@ -286,6 +295,9 @@ pub struct Game {
     /// Sammy's `-0x3e8`: set to 1 when the robot hooks onto a wire
     #[serde(default)]
     pub wire_hooked: i16,
+    /// Sammy's ending (CODE 7 0x3a00)
+    #[serde(default)]
+    pub ending: crate::sammy_ending::Ending,
     /// Sammy's bonus flying across the window (CODE 3 0x0)
     #[serde(default)]
     pub bonus: crate::bonus::Bonus,
@@ -385,6 +397,7 @@ impl Game {
             key_kept: crate::input::NO_KEY,
             menu: None,
             scratch: Rect::default(),
+            ending: Default::default(),
             sequence: 0,
             scratch2: Rect::default(),
             scratch3: Rect::default(),

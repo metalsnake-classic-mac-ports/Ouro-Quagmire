@@ -184,6 +184,13 @@ impl Game {
             self.option_keys(&map, input.ticks);
         }
         self.option_gravity_speed(&map, input.ticks);
+        // Sammy (CODE 5 0x67ce): the ending over, Cmd-W - Abort Game
+        if self.is_sammy() && self.sequence == 200 {
+            self.menu = Some(MenuCommand::Abort);
+            self.sequence = 0;
+        }
+        // Sammy (CODE 5 0x688e, 0x6908): no key acts from `sequence` 10 on
+        let keys_act = !self.is_sammy() || self.sequence < 10;
         if down(&map, COMMAND) {
             self.menu = if down(&map, 0x00) {
                 Some(MenuCommand::Abort)
@@ -196,7 +203,7 @@ impl Game {
             } else {
                 None
             };
-        } else {
+        } else if keys_act {
             let [left, right, down_, up, ..] = self.keys;
             // released since last frame (seg5:0x687e)
             for code in 0..128 {
