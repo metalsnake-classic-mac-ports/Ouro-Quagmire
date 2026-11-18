@@ -126,7 +126,7 @@ fn stamps(game: &Game) -> Vec<String> {
         Source::SmallMask => "PM".to_string(),
         Source::Enemy(k) => format!("E{k}"),
         Source::EnemyMask(k) => format!("EM{k}"),
-        Source::Saved(_) | Source::Slot(_) | Source::Picture(_) => unreachable!("Sammy's pictures in a Quagmire game"),
+        Source::Saved(_) | Source::Slot(_) | Source::Picture(_) | Source::Buffer(_) => unreachable!("Sammy's pictures in a Quagmire game"),
     };
     game.stamps
         .iter()

@@ -96,6 +96,8 @@ pub enum Source {
     Slot(u8),
     /// Sammy: a picture by its id (the level's platform set, the items')
     Picture(i16),
+    /// Sammy: a save buffer (`crate::draw_sammy::Buffer`)
+    Buffer(crate::draw_sammy::Buffer),
 }
 
 /// A drawing call of the game routines (not the sprite pass, the status
@@ -303,6 +305,17 @@ pub struct Game {
     /// used (CODE 5 0x66e8; cleared by New Game)
     #[serde(default)]
     pub warp_used: bool,
+    /// Sammy's `-0x3f0`: the hook's rect, 5 px above the head when it goes
+    /// out (CODE 2 0x7122)
+    #[serde(default)]
+    pub hook_rect: Rect,
+    /// Sammy: a note's page (1-14) to show this frame (CODE 7 0x5840, a
+    /// window of text waiting for a click - the frontend's)
+    #[serde(default)]
+    pub note_shown: Option<i16>,
+    /// Sammy's `-0x162`: the note last read
+    #[serde(default)]
+    pub note_index: i16,
     /// Sammy's bonus flying across the window (CODE 3 0x0)
     #[serde(default)]
     pub bonus: crate::bonus::Bonus,
@@ -404,6 +417,9 @@ impl Game {
             scratch: Rect::default(),
             ending: Default::default(),
             warp_used: false,
+            hook_rect: Rect::default(),
+            note_shown: None,
+            note_index: 0,
             sequence: 0,
             scratch2: Rect::default(),
             scratch3: Rect::default(),

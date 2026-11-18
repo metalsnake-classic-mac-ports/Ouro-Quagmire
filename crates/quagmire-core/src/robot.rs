@@ -535,6 +535,8 @@ impl Game {
             45 => self.pick_up(),
             46 => self.shrug(),
             50 => self.teleporting(),
+            60 if self.is_sammy() => self.teleporting(),
+            80 if self.is_sammy() => self.reading_note(),
             55 => self.dissolving(),
             40 => self.duck(),
             41 => self.get_up(),

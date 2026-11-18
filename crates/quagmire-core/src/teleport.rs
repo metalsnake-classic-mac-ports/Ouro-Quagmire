@@ -18,6 +18,10 @@ impl Game {
     /// robot's feet (state 45) or else, with energy left, goes into a dome
     /// above (state 50); with neither the robot shrugs (state 46).
     pub(crate) fn special(&mut self) {
+        if self.is_sammy() {
+            self.sammy_special();
+            return;
+        }
         let mut found = false;
         let r = self.robot.rect;
         self.scratch = Rect::set(r.left, r.bottom - 10, r.right, r.bottom);
@@ -81,7 +85,8 @@ impl Game {
             14 => {
                 let (src, d) = STEPS[13];
                 self.anim(1, src, d);
-                self.robot.state = 55;
+                // Sammy's state 60 (a lock's button pressed) ends standing
+                self.robot.state = if self.robot.state == 50 { 55 } else { 0 };
             }
             _ => {
                 self.anim(1, STAND, [0; 4]);

@@ -409,10 +409,7 @@ impl Game {
             self.ending(input);
         }
         self.sammy_shots_fly();
-        // CODE 3 0x282: a lock's button pressed
-        if self.level.lock.active && self.level.lock.p1636 != 0 {
-            self.unported("Sammy: a lock's button (CODE 3 0x282)");
-        }
+        self.lock_buttons();
         self.aim(input);
     }
 

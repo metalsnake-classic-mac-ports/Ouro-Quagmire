@@ -59,9 +59,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       dumps a few seconds later, so the robot, moving enemies and movers differ): a
       dump at a breakpoint, or the frame runner once there is one; levels without a
       code (reached by playing or by patching the level number)
-- [ ] Read its main loop and robot states; what the builders' new fields mean (the
-      platform's and wall's end pieces, the teleporter's byte and its 276 bytes, the
-      mover's +0x24), the wires, the note (0x31e2), the lock and its combination
+- [ ] Read its robot states; what the builders' new fields mean (the platform's and
+      wall's end pieces, the teleporter's byte and its 276 bytes), the wires
 - [ ] Sammy's name box (CODE 2 0x3e5a) and its fonts
 - [ ] Sammy in the game (`Game::sammy`, checked by tests/diff_sammy_frames.rs against
       re/tools/sammy_frame.py): done New Game, the main loop's order, appearing,
@@ -70,13 +69,14 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       (15), the dog (22), kind 23, the pelican (17), the inchworm (18), the knight
       (19), the laser (20), the falling ice (21), the bomber (24), the wizard (16, 25),
       level 100's end (CODE 7 0x3780, the ending 0x3a00), the five projectiles
-      and their hits, the warp. Next: the drawing compared (stamps: saved
+      and their hits, the warp, the special key and the lock. Next: the drawing compared (stamps: saved
       backgrounds, fills, the enemies' own sheets), scenarios for the hook,
       flying, landing on walls and at
       platform edges, the rest of the robot's states by the diff against Quagmire's
       (NOTES-Sammy.md), hits on the kinds not hit yet (pelican, laser, bomber, red
       robot, the wizard casting, the knight's lance; the warp from arrival 2 / 3),
-      the lock's buttons (CODE 3 0x282), the frontend (640 x 480,
+      the helicopter (flying: the special key starts it, CODE 2 0x6014 ff.),
+      the notes' fourteen pages into the pack (CODE 7 0x497c ff.), the frontend (640 x 480,
       the hook's and rotor's pictures, the ending's text lines and font - the strings
       into the pack -, its 5-tick frames (`Game::frame_ticks`), and what Abort Game
       after the ending does with Continue); the game marks items taken, walls and enemies

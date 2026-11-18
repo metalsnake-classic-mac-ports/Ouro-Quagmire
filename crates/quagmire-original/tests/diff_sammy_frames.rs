@@ -37,6 +37,14 @@ fn apply(script: &str, input: &mut Input, game: &mut Game) {
         if let Some(m) = n.strip_prefix("mouse=") {
             let (x, y) = m.split_once(',').unwrap();
             input.mouse = (x.parse().unwrap(), y.parse().unwrap());
+        } else if let Some(at) = n.strip_prefix("at=") {
+            // the recorder's shortcut: the robot's left and bottom put
+            // there, standing on platform p
+            let v: Vec<i16> = at.split(',').map(|s| s.parse().unwrap()).collect();
+            let (x, y) = (v[0], v[1]);
+            let r = &mut game.robot.rect;
+            *r = Rect::new(y - (r.bottom - r.top), x, y, x + r.right - r.left);
+            game.robot.platform = v[2];
         } else if let Some(i) = n.strip_prefix("gone=") {
             // the recorder's shortcut: enemy i gone, as if shot
             game.level.enemies[i.parse::<usize>().unwrap()].active = false;
@@ -224,6 +232,8 @@ struct Line {
     bonus: Vec<u8>,
     /// the ending's globals (`-0x160` to `-0x138`), in newer dumps
     ending: Option<Vec<u8>>,
+    /// what the game keeps per level (`-0x259b` to `-0x1900`), in newer dumps
+    kept: Option<Vec<u8>>,
     /// the sounds started (id, priority)
     sounds: Vec<(i16, i16)>,
 }
@@ -249,6 +259,7 @@ fn parse(line: &str) -> Line {
         tables: hex(field(" T ").unwrap()),
         bonus: hex(field(" B ").unwrap()),
         ending: field(" E ").map(hex),
+        kept: field(" K ").map(hex),
         sounds,
     }
 }
@@ -347,6 +358,17 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
                 .collect();
             if !differing.is_empty() {
                 return Err(format!("{name} frame {frame}: ending differs:\n  {}", differing.join("\n  ")));
+            }
+        }
+        if let Some(their_kept) = &theirs_line.kept {
+            let ours = &game.level.kept.bytes;
+            if let Some(k) = (0..their_kept.len()).find(|&k| ours.get(k) != Some(&their_kept[k])) {
+                return Err(format!(
+                    "{name} frame {frame}: kept differs at -{:#x}: ours {:?} theirs {:02x}",
+                    0x259b - k,
+                    ours.get(k),
+                    their_kept[k]
+                ));
             }
         }
         if game.rng.seed != their_seed {

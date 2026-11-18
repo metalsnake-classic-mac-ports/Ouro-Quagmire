@@ -3,7 +3,7 @@ Game (CODE 2 0x5136), then the main loop's routines in the order of CODE 5
 0x6b5e, with scripted input. The base for Sammy's whole-frame
 differential tests (as emu_frame.py is Quagmire's).
 
-Usage: python3 -I re/tools/sammy_frame.py FRAMES "SCRIPT"
+Usage: python3 -I re/tools/sammy_frame.py FRAMES "SCRIPT" [LEVEL]
        python3 -I re/tools/sammy_frame.py --scenarios [NAME ...]
        python3 -I re/tools/sammy_frame.py --sweep [LEVEL ...]
   SCRIPT: "45:d 50:- 60:space" - from frame 45 the key D, from 50 none,
@@ -93,6 +93,10 @@ def setup(seed=1):
         m.g16(-0x13E, time)
         m.g16(-0x16A, m.g16(-0x16A) + 1)
     skip(m, 7, 0x384C, 6)
+    # a note's page (CODE 7 0x5840): a window of text lines waiting for a
+    # click - the logic (the flagged note found, `-0x162`, its flag
+    # cleared) runs, the page's routine is jumped over (bra.w 0x5906)
+    m.uc.mem_write(m.address(7, 0x5872), bytes.fromhex("60000092"))
     at = m.address(7, 0x384C)
     m.uc.hook_add(UC_HOOK_CODE, ending_text, begin=at, end=at)
     # presentation only: fades (CODE 2 0x3a08, 0x3a54), menus (0x3a98,
@@ -173,12 +177,15 @@ def dump(m, frame, sounds):
     -0x1818, and on to the fifth projectile record's end, 0x1a0; hex), the
     level's tables (T: from -0x1680 to -0x8c8, the notes' end, hex), the
     bonus (B: -0x4ba to -0x48e, hex), the ending's globals (E: -0x160 to
-    -0x138, hex) and the sounds started (id:priority)."""
+    -0x138, hex), what the game keeps per level (K: -0x259b to -0x1900:
+    enemies and items gone, levels solved, walls gone; hex) and the sounds
+    started (id:priority)."""
     return (f"{frame} lv {m.g16(-0x1648)} seq {m.g16(-0x16A)} play {m.g8(-0x8CA)} rng {m.seed}"
             f" R {bytes(m.read(-0x1818, 0x1A0)).hex()}"
             f" T {bytes(m.read(TABLES, TABLES_END - TABLES)).hex()}"
             f" B {bytes(m.read(-0x4BA, 0x2C)).hex()}"
             f" E {bytes(m.read(-0x160, 0x28)).hex()}"
+            f" K {bytes(m.read(-0x259B, 0x259B - 0x1900)).hex()}"
             + (" snd " + ",".join(f"{i}:{p}" for p, i in sounds) if sounds else ""))
 
 
@@ -199,6 +206,13 @@ def run(m, inp, frames, script, out):
                 if n.startswith("mouse="):
                     x, y = n[6:].split(",")
                     inp.mouse = (int(x), int(y))
+                elif n.startswith("at="):
+                    # a test's shortcut: the robot's left and bottom put
+                    # there, standing on platform p
+                    x, y, p = (int(v) for v in n[3:].split(","))
+                    top, left, bottom, right = struct.unpack(">4h", m.read(-0x17EE, 8))
+                    m.write(-0x17EE, struct.pack(">4h", y - (bottom - top), x, y, x + right - left))
+                    m.g16(-0x1800, p)
                 elif n.startswith("gone="):
                     # a test's shortcut: enemy i gone (its active byte
                     # cleared), as if shot - the projectiles are not ported
@@ -272,8 +286,9 @@ def main():
         return
     frames = int(sys.argv[1]) if len(sys.argv) > 1 else 60
     script = parse_script(sys.argv[2]) if len(sys.argv) > 2 else {}
+    level = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     m, inp = setup()
-    new_game(m)
+    new_game(m, level)
     out = []
     run(m, inp, frames, script, out)
     print("\n".join(out))

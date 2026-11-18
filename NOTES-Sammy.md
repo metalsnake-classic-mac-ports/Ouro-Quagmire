@@ -903,6 +903,65 @@ pelican, the laser, the bomber, the red robot, the wizard while casting
 (lives, points), the knight's lance. The drawing (the erase on a hit, the
 explosion's last picture, the hopper's eyes) is not compared.
 
+**The special key and the lock** (2026-11-18, `crate::sammy_lock`).
+Sammy's special key (CODE 2 0x7122) is its own routine, not Quagmire's
+(seg2:0x42ba). In order, the first that applies:
+1. A lock's button: lock on, not flying (+0xa), energy, standing (state
+   0) on the lock's platform (`-0x163c`, mode flag +1), no press running
+   (`-0x1636` 0), the place above the robot (5 px in, from 60 px above its
+   feet) meeting button k's rect: state 60, `-0x1638` = k, `-0x1636` = 1,
+   the robot moved under the button (its left - or right, facing left -
+   at the button's).
+2. A teleporter's dome (all five; not one with the byte +2 = 1; no
+   one-way list as Quagmire's): state 50, +0x20 = its number.
+3. A note on the robot's platform under its feet (CODE 2 0x5b7c): state
+   80, the note's +1 set.
+4. The hook: in the air (state 10 sub 2, 11 sub 10, 7 sub 10), not out
+   and not hooked: +0x14 = 1, +4 set, `-0x3f0` = 5 px above the head.
+5. Off a wire (state 0, hooked +5): +5 cleared, +0x14 + 20 (if below
+   20), `-0x3e8` = -5, a jump (state 7 sub 10, +0x20 = 9), sound 455.
+6. An item (twelve; state 45).
+7. The helicopter: with fuel above 6 and not flying, it starts (+0xb, +0xa
+   cleared, +0xc 1, +0xe 2); flying and +0xa set, +0xe = 10. Not ported
+   further: the port stops there as "not ported".
+8. Else, not hooked and not flying: a shrug (46).
+
+State 60 is state 50's picture sequence (CODE 6 0x43d0, the arm up into
+the button) and ends standing (0) instead of 55. State 80 (CODE 6 0x4298)
+holds the arm out over 7 frames; at the fourth CODE 7 0x5840 shows the
+page of the last note flagged (+0x10, 1-14: fourteen texts in CODE 7,
+each a window of lines waiting for a click; `-0x162` = the note) and
+clears the flag. The port gives the page as `Game::note_shown` for the
+frontend; the texts are still to go into the pack.
+
+The lock (CODE 3 0x282, each frame after the projectiles), `-0x1636`
+counting from 1: at 9 button k shows pressed (sheet 191: column 12, row
+step - 1, 13 px apart; sound 422) and k is entered into the first free of
+`-0x1632 + 2 i` (at most the eighth); at 14 it is up again; at 18 the
+count is cleared and, with as many entered as the combination is long
+(`-0x1632`), compared with `-0x1618 + 2 i`. Right: both cleared, all
+buttons shown solved (row 65) in the window and the level, sound 431, the
+lock off, the level solved for good (`-0x1dc3 + level`); then the target
+`-0x1634`: below 1000 a mover comes (lock flag set: active, its picture
+(19, 24) or with +0x24 (0, 33), its rect 31 x 6 at its place) or a wall
+goes (cleared; its background put back from `-0x193e` at `-0x18ee`), from
+1000 on `kind * 1000 + level * 10 + i` takes wall i (1) or enemy i (2)
+of another level out for good (`-0x1634` keeps i). Wrong: the buttons
+show "wrong" (row 65, column 12), the entries are cleared and the count
+set to 20, so at 22 all buttons are shown up again.
+
+Checked: `lock_l19` (one button three times, wall 3 goes),
+`lock_wrong_right_l17` (seed 2, combination 1 2 1: 1 1 1 wrong, then
+right - mover 1 comes), `lock_other_level_l18` (wall 1 of level 20 out,
+level 18 solved; the dump's new K, the kept table, compared),
+`note_l1`, `hook_out_l1`. The recorder's new `at=x,y,p` puts the robot
+standing on a platform (the locks lie where a scenario hardly walks to);
+the note's page is jumped over (7:0x5872). Planted bugs caught: 16 of 20
+(not: the place's top, the platform test, entering the step instead of
+the button - the same in these levels - and a vertical mover's rect).
+Not reached: teleporters 4 and 5, items 7-12, a note other than level 1's,
+off a wire, the helicopter, the robot facing left at a button.
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈

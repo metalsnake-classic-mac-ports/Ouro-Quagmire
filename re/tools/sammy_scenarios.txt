@@ -1,7 +1,9 @@
 # Scenarios for Sammy's frame runner (re/tools/sammy_frame.py --scenarios).
 # name | level (New Game into it) | frames | script (frame:input, input = "+"-list of keys a s d w q space,
 #   left right down up, click, mouse=x,y, or "-"; it holds until the next entry; gone=i clears enemy i's
-#   active byte once, as if shot) [| Random's seed, default 1]
+#   active byte once, as if shot; at=x,y,p puts the robot's left and bottom
+#   there, standing on platform p) [| Random's seed,
+#   default 1]
 start_idle      | 1 | 120 | -
 roll_jump_l1    | 1 | 200 | 60:d 90:- 100:space 102:- 130:d+space 133:d 160:-
 walk_left_l1    | 1 | 260 | 45:a 200:-
@@ -82,3 +84,15 @@ hit_bomb_l48    | 48 | 300 | 50:mouse=600,300 60:click+mouse=600,300
 hit_carrier_l50 | 50 | 300 | 50:mouse=600,100 60:click+mouse=600,100
 hit_guard_l90   | 90 | 300 | 50:mouse=600,190 60:click+mouse=600,190
 hit_knight_l96  | 96 | 300 | 50:mouse=600,190 60:click+mouse=600,190
+# the special key (CODE 2 0x7122) and the lock (CODE 3 0x282): level 19's
+# single button pressed three times (combination 1 1 1: wall 3 goes);
+# level 17 with seed 2 (combination 1 2 1, two buttons): three times
+# button 1 (wrong), then 1, 2, 1 (a mover comes); level 18's lock takes
+# out wall 1 of level 20 (target 1201, the kept table) - their enemies
+# taken out first; a note read in
+# level 1 (state 80); the hook out in a jump (level 1)
+lock_l19        | 19 | 200 | 50:at=518,225,3 51:- 70:q 72:- 100:q 102:- 130:q 132:-
+lock_wrong_right_l17 | 17 | 220 | 49:gone=1+gone=2+gone=3 50:at=348,370,3 51:- 53:q 55:- 73:q 75:- 93:q 95:- 115:q 117:- 134:at=362,370,3 135:- 136:q 138:- 155:at=348,370,3 156:- 157:q 159:- | 2
+lock_other_level_l18 | 18 | 120 | 49:gone=1+gone=2+gone=3 50:at=498,100,4 51:- 53:q 55:-
+note_l1         | 1 | 120 | 50:at=97,350,1 51:- 70:q 72:-
+hook_out_l1     | 1 | 120 | 60:space 62:space+q 90:-
