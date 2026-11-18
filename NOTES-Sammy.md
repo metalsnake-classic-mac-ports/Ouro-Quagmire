@@ -1119,7 +1119,9 @@ Found on the way:
   levels whose enemies kill the robot standing).
 
 Checked: every scenario (61) and every level standing (the sweep), every
-frame's queue and drawing equal. Planted bugs caught: 18 of 22 (the hook's
+frame's queue and drawing equal (planted bugs: `re/tools/mutate.py`, see
+its usage; the scenarios alone in a few seconds each, `--sweep` with the
+levels standing - the game over's fill only the sweep reaches). Planted bugs caught: 18 of 22 (the hook's
 reach, side, old rect and the old rect's 1 px; the rotor's steps,
 centring, height, rising, sinking and the copy when landed; the domes'
 scan line and picture; the trap door put back and its buffer rect; the

@@ -534,8 +534,17 @@ fn sammy_scenarios_frame_by_frame() {
             Ok(n) => eprintln!("{name}: {n} frames equal"),
             Err(e) => failures.push(e),
         }
+        if first_fail() && !failures.is_empty() {
+            break;
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// `SAMMY_FIRST_FAIL=1` stops a test at its first differing run (for
+/// planted bugs, `re/tools/mutate.py`: one difference is enough).
+fn first_fail() -> bool {
+    std::env::var_os("SAMMY_FIRST_FAIL").is_some()
 }
 
 /// Every level standing still (`re/tools/sammy_frame.py --sweep` →
@@ -561,6 +570,9 @@ fn sammy_levels_standing_frame_by_frame() {
             Ok(_) => equal += 1,
             Err(e) if e.contains(NOT_PORTED) => skipped.push(e),
             Err(e) => failures.push(e),
+        }
+        if first_fail() && !failures.is_empty() {
+            break;
         }
     }
     eprintln!("{equal} levels equal, {} skipped:\n  {}", skipped.len(), skipped.join("\n  "));

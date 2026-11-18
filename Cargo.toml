@@ -16,3 +16,12 @@ anyhow = "1"
 sdl3 = "0.20"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# The differential tests run tens of thousands of frames: optimised, the
+# Sammy scenarios take 5 s instead of 20 (and a planted bug's rebuild 6 s
+# instead of 19). Debugging the core may want this commented out.
+[profile.dev.package.quagmire-core]
+opt-level = 2
+
+[profile.dev.package.quagmire-original]
+opt-level = 2
