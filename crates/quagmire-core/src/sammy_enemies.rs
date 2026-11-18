@@ -1704,6 +1704,13 @@ impl Game {
             }
             24 => {
                 self.knight_lance_step(i, 24, [201, 39, 219, 42], [-5, 1, -5, 1]);
+                // CODE 6 0x66e: with the knight hit (+6 above 0) the
+                // lance going down to the left is put back 3 px a frame
+                // and stays in this state (no arc); 44, its mirror, has
+                // no such test (BUGS.md)
+                if self.level.enemies[i].p6 > 0 {
+                    grow(&mut self.level.enemies[i].zone, 3, 0, 3, 0);
+                }
                 if self.level.enemies[i].zone.right < -10 {
                     self.knight_lance_gone(i);
                 }

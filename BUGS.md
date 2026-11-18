@@ -116,6 +116,13 @@ port does (kept / fixed / option) and why.
   a system error. Not seen (the lance starts 10 px below the knight's
   top and rises). Port: **fixed** outright (a crash): a distance of 0
   counts as a slope above 5, the lance flies on level.
+- **Sammy's knight's lance slows only to the left** (Sammy CODE 6
+  0x66e, kind 19): going down to the left (24), the lance is put back 3 px
+  every frame while the knight has been hit (+6 above 0), so it moves 2
+  px a frame instead of 5 and stays in that state; going down to the
+  right (44, 0x44c) has no such test and flies on at 5 px. Flying level
+  (23 / 43) both sides turn to the arc alike. Probably a test copied to
+  one side only. Seen in `hit_knight_lance_l96`. Port: kept.
 - **Sammy's launch looks past the fifth projectile record** (Sammy CODE
   2 0x755a): the first free record is searched without a bound, so with
   all five in flight a sixth would be written over the level's table at

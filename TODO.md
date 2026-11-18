@@ -74,8 +74,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       scenarios for a running jump's
       hook (state 11), landing on walls and at
       platform edges, the rest of the robot's states by the diff against Quagmire's
-      (NOTES-Sammy.md), hits on the kinds not hit yet (pelican, laser, bomber, red
-      robot, the wizard casting, the knight's lance; the warp from arrival 2 / 3),
+      (NOTES-Sammy.md), the warp from arrival 2 / 3, the wizard's last hit (falling
+      away), a hit on the red robot while it turns,
       flying: a horizontal mover met from above with up held, a vertical mover
       ridden, the Command key held;
       the notes' fourteen pages into the pack (CODE 7 0x497c ff.), the frontend (640 x 480,

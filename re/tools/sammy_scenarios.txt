@@ -84,6 +84,21 @@ hit_bomb_l48    | 48 | 300 | 50:mouse=600,300 60:click+mouse=600,300
 hit_carrier_l50 | 50 | 300 | 50:mouse=600,100 60:click+mouse=600,100
 hit_guard_l90   | 90 | 300 | 50:mouse=600,190 60:click+mouse=600,190
 hit_knight_l96  | 96 | 300 | 50:mouse=600,190 60:click+mouse=600,190
+# the kinds a walk and aim did not hit (found by the port, `tests/
+# scan_sammy_hits.rs`, then recorded): the pelican's young in their nest
+# from the platform above (it comes, takes the robot's life, is hit
+# again), the laser hit to its last (the flash, the turn down, the wreck),
+# the red robot (12) twice, the bomber (24), the wizard casting, the
+# knight hit with its lance falling and with it rising (the arc)
+hit_pelican_l40   | 40 | 330 | 30:at=160,150,2+mouse=40,320 45:a+mouse=40,320 60:mouse=40,320 150:click+mouse=40,320
+hit_laser_l58     | 58 | 330 | 30:mouse=600,40 45:d+mouse=600,40 135:mouse=600,40 150:click+mouse=600,40
+hit_red_robot_l37 | 37 | 260 | 30:mouse=600,40 150:click+mouse=600,40
+hit_red_robot_l98 | 98 | 360 | 30:mouse=600,160 150:click+mouse=600,160
+hit_bomber_l75    | 75 | 340 | 30:mouse=600,40 150:click+mouse=600,40
+hit_wizard_cast_l35 | 35 | 300 | 30:mouse=600,190 150:click+mouse=600,190
+hit_wizard_blink_l35 | 35 | 300 | 30:mouse=600,160 150:click+mouse=600,160
+hit_knight_lance_l96 | 96 | 320 | 30:mouse=600,100 45:d+mouse=600,100 75:mouse=600,100 150:click+mouse=600,100
+hit_knight_arc_l87 | 87 | 320 | 30:mouse=600,220 45:d+mouse=600,220 195:mouse=600,220 196:click+mouse=600,220
 # the special key (CODE 2 0x7122) and the lock (CODE 3 0x282): level 19's
 # single button pressed three times (combination 1 1 1: wall 3 goes);
 # level 17 with seed 2 (combination 1 2 1, two buttons): three times

@@ -609,9 +609,8 @@ leaves (mode 15). Facing right its pictures are 152 px further. Hit
 58, 63, 68, 70: waiting) and `pelican_nest_l40`, `pelican_nest9_l40`
 (seeds 19, 9: to the nest, feeding, leaving, at the robot); planted bugs
 caught: the feeding's length, the beak held, the speed, the landing.
-Not reached: fuel taken (the robot has none: no fuel item picked up), a
-hit, the robot's death; the young's sprite is not compared (sprites are
-not).
+Not reached: fuel taken (the robot has none: no fuel item picked up).
+Hits and the robot's death: `hit_pelican_l40` (the projectiles, below).
 
 **Kind 20, the laser** (CODE 7 0x149a): a gun on a wall. Built (1) at
 the x of wall +12, y +10, 20 x 9, on the wall's left side with the flag
@@ -639,9 +638,9 @@ bolts left and right, the robot shot) and `laser_down_l72` (the robot
 falls below it: turned down to 8, a bolt down), `laser_up_l66` (jumping
 close: turned up to 2); planted bugs caught: the bolt's speed level, the
 16 frames, the window's edges, the ratio 4, the robot's top + 15, the
-right side kept, the bolt's start down. Not reached: a bolt up (2: the
-robot dies first), the hits (no projectiles yet: the flash, the turn
-down, the wreck); the flash, the bolt and the stamps are not compared.
+right side kept, the bolt's start down; the hits in `hit_laser_l58`
+(the projectiles, below). Not reached: a bolt up (2: the robot dies
+first).
 
 **Kind 21, falling ice** (CODE 7 0x116a): an icicle of rand(3) sizes
 (+0x32; 9 x 14, 19, 24, pictures (0, 0 / 15 / 35), 10 px further when
@@ -712,8 +711,8 @@ margin, roll and a step, the knight's roll, steps, slope, end margin, a turn
 step, the lance's steps both ways and its arc. Not caught: the icicle's
 damage (it never touches the robot), the bomb landing exactly from a
 platform's height. Not reached: the icicle coming again, a robot on a wire
-knocked off, the hits (no projectiles yet); the bomb, the lance and the
-stamps are not compared.
+knocked off; the hits on the bomber and the knight: `hit_bomber_l75`,
+`hit_knight_lance_l96`, `hit_knight_arc_l87` (the projectiles, below).
 
 **Kinds 16 and 25, the wizard** (CODE 6 0x266c; levels 35, 70, 100 -
 in 100 a second one, kind 25, at enemy 2; `crate::sammy_enemies`).
@@ -898,10 +897,28 @@ records moving up after an explosion and a hit). Not caught, not reached:
 the bat's wider rect (no hit on its edge), the time before the robot's
 own projectile hurts (it falls back after 80 frames), the walls' width
 (no projectile meets a wall), the warp from arrival 2 or 3, invincibility
-against its own projectile, the pelican's young; no hit yet on the
-pelican, the laser, the bomber, the red robot, the wizard while casting
-(lives, points), the knight's lance. The drawing (the erase on a hit, the
+against its own projectile. The drawing (the erase on a hit, the
 explosion's last picture, the hopper's eyes) is not compared.
+
+Hits on the kinds a walk and aim from the start did not reach, found by
+the port (`crates/quagmire-original/tests/scan_sammy_hits.rs`, an ignored
+test: every walk, side and aim of a level in under a second, where the
+original in Unicorn takes about 60 ms a frame), then recorded and
+compared: `hit_pelican_l40` (its young in the nest, shot from the
+platform above; it comes, takes the robot's life, is hit again),
+`hit_laser_l58` (three hits to its last: flashes, the turn down, the
+wreck), `hit_red_robot_l37`, `hit_red_robot_l98`, `hit_bomber_l75`,
+`hit_wizard_cast_l35`, `hit_wizard_blink_l35`, `hit_knight_lance_l96`
+(hit while its lance goes down to the left: BUGS.md, the lance put back
+3 px a frame) and `hit_knight_arc_l87` (hit while the lance rises: the
+arc). Planted bugs caught: 16 of 20 (the points and sounds of the
+pelican, laser, bomber, red robot and wizard, the pelican hittable only
+once, the laser's flash length and last hit, the bomber's sub-state
+kept, the wizard's turn back, the lance put back, the arc's start and
+back step, the knight's count). Not caught: the young's rect edges (the
+projectile hits well inside), the red robot not hittable while turning
+(21; no hit reaches it in that state), the wizard's first blinking state
+(2: the hit comes a state later).
 
 **The special key and the lock** (2026-11-18, `crate::sammy_lock`).
 Sammy's special key (CODE 2 0x7122) is its own routine, not Quagmire's
