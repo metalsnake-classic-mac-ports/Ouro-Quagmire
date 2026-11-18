@@ -139,7 +139,7 @@ fn stamps(game: &Game) -> Vec<String> {
             Stamp::Line { to: t, from: (h1, v1), end: (h2, v2), pen: (w, h), color } => {
                 Some(format!("L{}/{h1},{v1},{h2},{v2}/{w},{h}/{color}", to(t)))
             }
-            Stamp::Fill { .. } | Stamp::EndingText { .. } | Stamp::EndingTextWipe => unreachable!("Sammy's stamp in a Quagmire game"),
+            Stamp::Fill { .. } | Stamp::EndingText { .. } => unreachable!("Sammy's stamp in a Quagmire game"),
             Stamp::Level => None,
         })
         .collect()
@@ -284,6 +284,7 @@ fn run_limited(name: &str, allowed: &[&str], stop: bool, limit: usize) -> Option
                         Sheet::RobotInvincible(right) => format!("I{}", right as u8),
                         Sheet::Bonus => "B".to_string(),
                         Sheet::Ending => "N".to_string(),
+                        Sheet::Hook | Sheet::Rotor => unreachable!("Sammy's sheet in a Quagmire game"),
                     };
                     format!("{sheet}/{}/{}/{}", rr(s.source), rr(s.dest), rr(s.old))
                 })

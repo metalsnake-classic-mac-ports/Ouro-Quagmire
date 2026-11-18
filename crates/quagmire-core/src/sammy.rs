@@ -15,7 +15,7 @@
 //! aim before +0xf2, aim +0xf4, five projectile records +0xd4 + 34 i.
 //! What only Sammy has is in [`SammyRobot`].
 
-use crate::game::{Game, Input, Sheet, Sprite};
+use crate::game::{Game, Input, Sheet, Source, Sprite, Stamp, Surface};
 use crate::ladder::grow;
 use crate::level::{Builder, Call, Title};
 use crate::rect::Rect;
@@ -459,8 +459,9 @@ impl Game {
             } else {
                 s.w14 -= 1;
                 if s.w14 == 20 {
-                    // (and CODE 1 0x6134 moves the old rect by nothing)
                     s.b4 = false;
+                    // CODE 1 0x6134(old rect, 0, -1, 0, 0): its top 1 px up
+                    self.robot.old_rect.top -= 1;
                 }
             }
         } else if s.b5 {
@@ -560,8 +561,8 @@ impl Game {
     /// source mirrored in the 397 px sheet, CODE 3 0x104c), blinking while
     /// invincible (+0x12, the time +0x10: energy lost is given back), then
     /// the hook (+4) and the helicopter (+0xa flying, +0xb starting, +0xc
-    /// its step, +0xe 10 when out of fuel). The hook's and the rotor's
-    /// pictures are not queued yet (the frontend's part, to come).
+    /// its step, +0xe 10 when out of fuel) with their pictures (CODE 3
+    /// 0x1362, 0x1082, 0x170c).
     pub(crate) fn robot_sprite_sammy(&mut self) {
         let right = self.robot.facing_right;
         if !right {
@@ -601,10 +602,15 @@ impl Game {
             }
         }
         self.robot.old_rect = self.robot.rect;
+        if self.robot.sammy.b4 {
+            self.hook_sprite();
+        }
         let s = self.robot.sammy.clone();
         if !s.ba {
             if s.bb {
-                // starting or landing the helicopter: its step +0xc
+                // starting or landing the helicopter: the rotor rising out
+                // of the head, its step +0xc
+                self.rotor_rising_sprite();
                 if s.wc == 1 {
                     self.sound(447, 2);
                 }
@@ -621,16 +627,21 @@ impl Game {
                     s.ba = true;
                     s.wc = 20;
                 } else if s.wc == 10 {
+                    // landed: the rotor's place put back in the window
+                    let r = self.rotor_rect;
+                    self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: r, dst: r });
+                    let s = &mut self.robot.sammy;
                     s.bb = false;
                     s.wc = 0;
                 }
             }
         } else {
-            // flying: the rotor's steps 20..29 in turn
-            let s = &mut self.robot.sammy;
-            if (20..=29).contains(&s.wc) {
-                s.wc = if s.wc == 29 { 20 } else { s.wc + 1 };
+            // flying: the rotor's steps 20..29 in turn (CODE 3 0x1082:
+            // the step's picture, the next step)
+            if (20..=29).contains(&self.robot.sammy.wc) {
+                self.rotor_sprite();
             }
+            let s = &mut self.robot.sammy;
             if s.wc == 25 {
                 s.fuel -= 2;
                 self.sound(460, 2);
@@ -658,6 +669,98 @@ impl Game {
                 rr.sub = 1;
             }
         }
+    }
+}
+
+impl Game {
+    /// CODE 3 0x1362: the hook out (+4), its reach (+0x14, less 20 coming
+    /// in, at most 11) as a picture 5 px wide over the head (narrowed as
+    /// the feet) at the side it faces; nothing in state 30 or below the
+    /// window, 1 px towards the back in states 40 and 41. Its old rect is
+    /// `-0x3f0`.
+    fn hook_sprite(&mut self) {
+        let mut reach = self.robot.sammy.w14;
+        if reach >= 20 {
+            reach -= 20;
+        }
+        let reach = reach.min(11);
+        let mut source = Rect::set(0, 0, 5, reach);
+        let mut head = self.robot.rect;
+        self.feet_for_landing(&mut head);
+        let right = self.robot.facing_right;
+        let mut dest = if right {
+            Rect::set(head.right - 9, head.top - reach, head.right - 3, head.top)
+        } else {
+            Rect::set(head.left + 3, head.top - reach, head.left + 9, head.top)
+        };
+        if self.robot.state == 30 || self.robot.rect.top > 480 {
+            dest = Rect::set(dest.left, dest.top, dest.left, dest.top);
+            source = Rect::set(source.left, source.top, source.left, source.top);
+        }
+        if matches!(self.robot.state, 40 | 41) {
+            let d = if right { -1 } else { 1 };
+            dest.left += d;
+            dest.right += d;
+        }
+        self.sprites.push(Sprite { sheet: Sheet::Hook, source, dest, old: self.hook_rect, id: 1 });
+        self.hook_rect = dest;
+    }
+
+    /// CODE 3 0x1082 (from CODE 3 0x14a4): flying, the rotor's picture of
+    /// step +0xc (20..29) centred 6 px over the head (narrowed as the
+    /// feet), and the next step. Its old rect is `-0x178`.
+    fn rotor_sprite(&mut self) {
+        // per step: the next step, the source (left, top, right, bottom)
+        // in sheet 186, its width
+        const STEPS: [(i16, [i16; 4], i16); 10] = [
+            (21, [16, 32, 25, 39], 9),
+            (22, [0, 32, 15, 39], 15),
+            (23, [0, 24, 21, 31], 21),
+            (24, [0, 16, 25, 23], 25),
+            (25, [0, 8, 29, 15], 29),
+            (26, [0, 0, 33, 7], 33),
+            (27, [0, 40, 29, 47], 29),
+            (28, [4, 48, 29, 55], 25),
+            (29, [8, 56, 29, 63], 21),
+            (20, [14, 64, 29, 71], 15),
+        ];
+        let (next, [left, top, right, bottom], width) = STEPS[(self.robot.sammy.wc - 20) as usize];
+        self.robot.sammy.wc = next;
+        let mut head = self.robot.rect;
+        self.feet_for_landing(&mut head);
+        let x = head.left - (width - (head.right - head.left)) / 2;
+        let dest = Rect::set(x, head.top - 6, x + width, head.top + 1);
+        let source = Rect::set(left, top, right, bottom);
+        self.sprites.push(Sprite { sheet: Sheet::Rotor, source, dest, old: self.rotor_rect, id: 2 });
+        self.rotor_rect = dest;
+    }
+
+    /// CODE 3 0x170c: starting (+0xc 1..6) or landing (17..11), the rotor
+    /// rising out of the head (or sinking into it), `step` px of sheet
+    /// 186's (16, 32, 25) at the head's left + 1. Step 1 sets the old rect
+    /// to the head's top line; step 11 and state 30 draw nothing.
+    fn rotor_rising_sprite(&mut self) {
+        let mut step = self.robot.sammy.wc;
+        if step > 10 {
+            step -= 10;
+        }
+        let mut source = Rect::set(16, 32, 25, 32 + step);
+        let mut head = self.robot.rect;
+        self.feet_for_landing(&mut head);
+        let mut dest = Rect::set(head.left + 1, head.top - step, head.left + 10, head.top);
+        if self.robot.sammy.wc == 1 {
+            self.rotor_rect = Rect::set(head.left, head.top, head.right, head.top);
+        }
+        if self.robot.sammy.wc == 11 {
+            let r = self.rotor_rect;
+            dest = Rect::set(r.left, r.top, r.left, r.top);
+        }
+        if self.robot.state == 30 {
+            dest = Rect::set(dest.left, dest.top, dest.left, dest.top);
+            source = Rect::set(source.left, source.top, source.left, source.top);
+        }
+        self.sprites.push(Sprite { sheet: Sheet::Rotor, source, dest, old: self.rotor_rect, id: 2 });
+        self.rotor_rect = dest;
     }
 }
 

@@ -40,6 +40,11 @@ pub enum Sheet {
     Bonus,
     /// Sammy's ending (picture 311, mask 312; `crate::sammy_ending`)
     Ending,
+    /// Sammy's hook (picture 188, mask 189; CODE 3 0x1362)
+    Hook,
+    /// Sammy's helicopter rotor (picture 186, mask 187; CODE 3 0x1082,
+    /// 0x170c)
+    Rotor,
 }
 
 /// One entry of the sprite queue (seg3:0x8b0): drawn in this order over
@@ -55,9 +60,8 @@ pub struct Sprite {
     /// What it shows, the same from frame to frame (not the original's):
     /// 0 the robot, 10 + k mover k, 20 + i enemy i, 30 the projectile, 40
     /// Sammy's bonus, 50 + i the pelican's young, 60 + i the laser's flash,
-    /// 70 + i its bolt, 80 + i the bomber's bomb, 90 + i the knight's lance
-    /// - for
-    /// drawing between frames
+    /// 70 + i its bolt, 80 + i the bomber's bomb, 90 + i the knight's lance,
+    /// 1 Sammy's hook, 2 its rotor (for drawing between frames)
     pub id: u16,
 }
 
@@ -123,9 +127,6 @@ pub enum Stamp {
     /// drawn centred at y 220 into the window (font "Star Trek", 18 point,
     /// white)
     EndingText { line: u8 },
-    /// Sammy's ending: the last text line wiped (the offscreen copied over
-    /// it)
-    EndingTextWipe,
 }
 
 /// A level left through a teleporter (the Ouro ports' level records): one
@@ -309,6 +310,9 @@ pub struct Game {
     /// out (CODE 2 0x7122)
     #[serde(default)]
     pub hook_rect: Rect,
+    /// Sammy's `-0x178`: where the rotor was drawn last (CODE 3 0x1082)
+    #[serde(default)]
+    pub rotor_rect: Rect,
     /// Sammy: a note's page (1-14) to show this frame (CODE 7 0x5840, a
     /// window of text waiting for a click - the frontend's)
     #[serde(default)]
@@ -418,6 +422,7 @@ impl Game {
             ending: Default::default(),
             warp_used: false,
             hook_rect: Rect::default(),
+            rotor_rect: Rect::default(),
             note_shown: None,
             note_index: 0,
             sequence: 0,
@@ -723,8 +728,12 @@ impl Game {
             // 452), fades, shows the title: the frontend's part
             self.sound(if self.is_sammy() { 452 } else { 416 }, 13);
             // seg1:0x552e: the window copied into the offscreen (before the
-            // fade and the title)
-            let all = Rect::new(0, 0, 364, 512);
+            // fade and the title); Sammy's (CODE 2 0x52d4) fills its 640 x
+            // 480 window black first
+            let all = if self.is_sammy() { Rect::new(0, 0, 480, 640) } else { Rect::new(0, 0, 364, 512) };
+            if self.is_sammy() {
+                self.stamps.push(Stamp::Fill { to: Surface::Window, rect: all });
+            }
             self.stamps.push(Stamp::Copy { from: Source::Window, to: Surface::Offscreen, src: all, dst: all });
             self.playing = false;
             self.robot.state = 0;
@@ -832,10 +841,15 @@ impl Game {
 
     /// seg3:0x96c(sub): the arrival dome's lights while the robot appears:
     /// per used teleporter a scan line and two blinking lights into the
-    /// window, at 43 the dome stamped again (window and offscreen).
+    /// window, at 43 the dome stamped again (window and offscreen). Sammy's
+    /// (CODE 3 0xd0e) looks at all five, and a dome with the builder's byte
+    /// (+2) has its own scan line and picture in the sheet; it also types
+    /// a text letter by letter (every sixth step, DrawString - the
+    /// frontend's, not ported).
     pub(crate) fn dome_lights(&mut self, sub: i16) {
         let mut d7 = sub;
-        for i in 1..=3 {
+        let count = if self.is_sammy() { 5 } else { 3 };
+        for i in 1..=count {
             if d7 > 43 || !self.level.teleporters[i].used {
                 continue;
             }
@@ -847,8 +861,9 @@ impl Game {
                 self.level.teleporters[i].used = false;
             }
             let t = self.level.teleporters[i].rect;
+            let own = self.is_sammy() && self.level.teleporters[i].p2 != 0;
             d7 %= 11;
-            let src = Rect::set(0, d7 + 33, 25, d7 + 34);
+            let src = if own { Rect::set(30, d7 + 19, 55, d7 + 20) } else { Rect::set(0, d7 + 33, 25, d7 + 34) };
             let dst = Rect::set(t.left + 1, t.top + 16, t.left + 26, t.top + 17);
             self.stamps.push(Stamp::Copy { from: Source::Small, to: Surface::Window, src, dst });
             d7 %= 3;
@@ -858,7 +873,7 @@ impl Game {
                 self.mask_small(Surface::Window, light, dst);
             }
             if !self.level.teleporters[i].used {
-                let dome = Rect::set(0, 46, 27, 64);
+                let dome = if own { Rect::set(30, 0, 57, 18) } else { Rect::set(0, 46, 27, 64) };
                 self.mask_small(Surface::Window, dome, t);
                 self.mask_small(Surface::Offscreen, dome, t);
             }

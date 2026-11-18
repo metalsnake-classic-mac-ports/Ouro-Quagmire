@@ -600,13 +600,25 @@ impl Game {
             if self.level.platforms[p as usize].flags[k] != 1 {
                 self.sound(408, 11);
                 // its part of the platform erased, in the offscreen and the
-                // window, with a black line at each end (seg2:0x36fe)
-                use crate::game::{Stamp, Surface};
+                // window, with a black line at each end (seg2:0x36fe);
+                // Sammy puts the background back from the trap doors'
+                // buffer instead (both first, then the lines)
+                use crate::game::{Source, Stamp, Surface};
                 let y = plat.y;
-                for to in [Surface::Offscreen, Surface::Window] {
-                    self.stamps.push(Stamp::Erase { to, rect: Rect::set(x - 6, y, x + 24, y + 8) });
-                    for h in [x - 6, x + 24] {
-                        self.stamps.push(Stamp::Line { to, from: (h, y), end: (h, y + 8), pen: (1, 1), color: 33 });
+                let rect = Rect::set(x - 6, y, x + 24, y + 8);
+                let lines = |to| [x - 6, x + 24].map(|h| Stamp::Line { to, from: (h, y), end: (h, y + 8), pen: (1, 1), color: 33 });
+                if self.is_sammy() {
+                    let saved = self.level.drawn.trap_saved[p as usize][k + 1];
+                    for to in [Surface::Offscreen, Surface::Window] {
+                        self.stamps.push(Stamp::Copy { from: Source::Buffer(crate::draw_sammy::Buffer::TrapDoors), to, src: saved, dst: rect });
+                    }
+                    for to in [Surface::Offscreen, Surface::Window] {
+                        self.stamps.extend(lines(to));
+                    }
+                } else {
+                    for to in [Surface::Offscreen, Surface::Window] {
+                        self.stamps.push(Stamp::Erase { to, rect });
+                        self.stamps.extend(lines(to));
                     }
                 }
                 self.level.platforms[p as usize].flags[k] = 1;

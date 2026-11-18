@@ -448,8 +448,8 @@ Found on the way:
   its step +0xc runs 1..7 (sounds 447 at 1, 439 at 16), at 7 flying (+0xa)
   with steps 20..29; each round 2 fuel (sound 460), sound 436 below 14
   fuel, out of fuel +0xe = 10; out of fuel at step 21 or disintegrating it
-  falls (state 10, 12 px wide, 1 px up). Not queued yet: the hook's and the
-  rotor's pictures.
+  falls (state 10, 12 px wide, 1 px up). The hook's and the rotor's
+  pictures: see "The drawing compared".
 - **A life lost** (CODE 2 0x5284): also the helicopter, the hook and the
   invincibility reset, energy 131; the game over sound is 452.
 - **Wide lifts**: a mover with its byte (+0x24) is 62 px wide, its picture
@@ -1068,8 +1068,67 @@ at every wire met), the tip's 1 px (the robot falls through several a
 frame), the wire's ends to the pixel and the hand's width (the roll moves
 4 px a frame), the 6 px under the wire (the hook's 5 px follow in the
 same frame: equivalent), `-0x3e8` (not in the dump). Not reached: a running jump's hook (state 11), the jump key while rolling on a wire
-(the routine's result is then the stack's leftover), the hook's picture
-(not compared).
+(the routine's result is then the stack's leftover).
+
+## The drawing compared (2026-11-18)
+
+`re/tools/sammy_frame.py` records per frame, as `emu_frame.py` does for
+Quagmire, the sprite queue as the sprite pass (CODE 3 0x778) finds it (Q:
+18 slots at `-0x3fe + 34 i`, each the sheet and mask, source, destination,
+old rect) and every drawing call of the game routines (S: CopyBits,
+CopyMask, EraseRect, lines...; not the sprite pass, the status bar CODE 2
+0x53b2 or a level's drawing CODE 2 0x3f7e). The sheets the start-up loads
+get stand-in pointers named by their PICT id (`P133`, mask `P134`); the
+robot's are R / L (right, left; `-0x1864`, `-0x186c`) with the masks RM /
+LM and the blinking ones RI / LI (`-0x1858`, `-0x185c`: invincible, the
+robot is drawn through another mask), the buffers BI, BL, BT, the bonus
+B, the ending N, enemy i's saved background V i. The level build copies
+pointers on (the movers' set sheet `-0x1874`, enemy i's sheet `-0x1858 +
+4 i` - the kind's own pointer, not a copy), so a pointer is named by the
+first global that holds it. `tests/diff_sammy_frames.rs` names the
+port's `Sheet`, `Source` and `Surface` the same way and compares both
+lists every frame.
+
+Found on the way:
+- **The hook's picture** (CODE 3 0x1362, after the robot's): with the
+  hook out, sheet 188's (0, 0, 5, reach) - the reach less 20 coming in, at
+  most 11 - over the head (narrowed as the feet) at the side it faces (3
+  to 9 px in), empty in state 30 or below the window, 1 px to the back in
+  states 40 and 41; its old rect `-0x3f0`.
+- **The rotor's** (sheet 186, old rect `-0x178`): flying, CODE 3 0x1082
+  per step 20-29 a picture (9 to 33 px wide, 7 high) centred 6 px over
+  the head, and the next step; starting and landing (CODE 3 0x170c), the
+  rotor rising out of the head step px high (step 1 sets the old rect to
+  the head's top line, 11 and state 30 draw nothing); landed (step 10),
+  its place is copied from the offscreen into the window.
+- The hook coming in (CODE 6 0x40fe, +0x14 at 20) moves the old rect's
+  top 1 px up (CODE 1 0x6134(rect, 0, -1, 0, 0)) - the port thought it
+  moved nothing.
+- **The domes' lights** (CODE 3 0xd0e): Sammy's look at all five
+  teleporters; a dome with the builder's byte (+2) - level 1's arrival -
+  has its own scan line (30, 19 + step, 55) and picture (30, 0, 57, 18) in
+  the small sheet, and types a text letter by letter (every sixth step,
+  `-0x8be`, DrawString at (436, 14); the frontend's, not ported).
+- **A trap door** opening puts the platform's background back from the
+  trap doors' buffer (its rect from the drawing, `Drawn::trap_saved`)
+  into the offscreen and the window, then the lines (Quagmire erases).
+- The ending's text line is wiped by a CopyBits of the offscreen into the
+  window (the port's `Stamp::EndingTextWipe` is now that copy).
+- The game over (CODE 2 0x5284) fills the 640 x 480 window black
+  (FillRect) before it is copied into the offscreen (seen in the sweep:
+  levels whose enemies kill the robot standing).
+
+Checked: every scenario (61) and every level standing (the sweep), every
+frame's queue and drawing equal. Planted bugs caught: 18 of 22 (the hook's
+reach, side, old rect and the old rect's 1 px; the rotor's steps,
+centring, height, rising, sinking and the copy when landed; the domes'
+scan line and picture; the trap door put back and its buffer rect; the
+game over's fill; the ending's wipe). Missed: the hook's 11 at most
+(equivalent: +0x14 never gives more), the hook in state 30 and in states
+40 / 41, the domes 4 and 5 (no robot arrives there in these runs). Not
+compared: the status bar's drawing,
+the domes' typed text, a level's own drawing (`tests/diff_sammy_draw.rs`
+compares that), the ending's text, the notes' pages.
 
 ## How it differs from Quagmire (first look)
 

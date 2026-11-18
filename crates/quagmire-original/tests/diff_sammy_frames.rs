@@ -9,7 +9,9 @@
 
 mod common;
 
-use quagmire_core::game::{Game, Input};
+use quagmire_core::draw_sammy::{set_sheet, Buffer, ENEMY_SHEETS};
+use quagmire_core::game::{Game, Input, Sheet, Source, Stamp, Surface};
+use quagmire_core::sammy_ending::{ENDING_MASK, ENDING_PICTURE};
 use quagmire_core::rect::Rect;
 
 /// Key names of the scenario scripts → Mac key codes.
@@ -236,6 +238,10 @@ struct Line {
     kept: Option<Vec<u8>>,
     /// the sounds started (id, priority)
     sounds: Vec<(i16, i16)>,
+    /// the sprite queue as the sprite pass finds it and what the game
+    /// routines drew (`;`-lists), in newer dumps
+    queue: Option<String>,
+    drawn: Option<String>,
 }
 
 fn parse(line: &str) -> Line {
@@ -261,6 +267,8 @@ fn parse(line: &str) -> Line {
         ending: field(" E ").map(hex),
         kept: field(" K ").map(hex),
         sounds,
+        queue: field(" Q ").map(String::from),
+        drawn: line.split(" S ").nth(1).map(|rest| rest.trim_end().to_string()),
     }
 }
 
@@ -280,6 +288,111 @@ fn ending(g: &Game) -> Record {
     out.word(0x24, e.count_b, "ending count b");
     out.word(0x26, e.count_a, "ending count a");
     out
+}
+
+/// A picture by its PICT id as the recorder names it (its stand-in
+/// sheets: `P<id>`; the bonus's and the ending's offscreens by letter).
+fn picture(id: i16) -> String {
+    match id {
+        220 => "B".into(),
+        221 => "BM".into(),
+        ENDING_PICTURE => "N".into(),
+        ENDING_MASK => "NM".into(),
+        _ => format!("P{id}"),
+    }
+}
+
+/// Enemy i's sheet (`-0x1858 + 4 i`): its kind's.
+fn slot(g: &Game, i: u8) -> String {
+    picture(ENEMY_SHEETS[g.level.enemies[i as usize].kind as usize])
+}
+
+/// A sprite's sheet and mask, as `re/tools/sammy_frame.py` names them.
+fn sheet(g: &Game, s: Sheet) -> String {
+    match s {
+        Sheet::RobotRight => "R:RM".into(),
+        Sheet::RobotLeft => "L:LM".into(),
+        Sheet::RobotInvincible(true) => "R:RI".into(),
+        Sheet::RobotInvincible(false) => "L:LI".into(),
+        Sheet::Mover => {
+            let (sheet, mask) = set_sheet(g.level.drawn.set);
+            format!("{}:{}", picture(sheet), picture(mask))
+        }
+        Sheet::Projectile => "P132:P131".into(),
+        Sheet::Enemy(k) => format!("{}:{}", picture(ENEMY_SHEETS[k as usize]), picture(ENEMY_SHEETS[k as usize] + 1)),
+        Sheet::Bonus => "B:BM".into(),
+        Sheet::Ending => "N:NM".into(),
+        Sheet::Hook => "P188:P189".into(),
+        Sheet::Rotor => "P186:P187".into(),
+    }
+}
+
+fn source(g: &Game, s: Source) -> String {
+    match s {
+        Source::Offscreen => "O".into(),
+        Source::Window => "W".into(),
+        Source::Small => "P132".into(),
+        Source::SmallMask => "P131".into(),
+        Source::Enemy(k) => picture(ENEMY_SHEETS[k as usize]),
+        Source::EnemyMask(k) => picture(ENEMY_SHEETS[k as usize] + 1),
+        Source::Saved(i) => format!("V{i}"),
+        Source::Slot(i) => slot(g, i),
+        Source::Picture(id) => picture(id),
+        Source::Buffer(b) => buffer(b).into(),
+    }
+}
+
+fn buffer(b: Buffer) -> &'static str {
+    match b {
+        Buffer::Items => "BI",
+        Buffer::LockWall => "BL",
+        Buffer::TrapDoors => "BT",
+    }
+}
+
+fn surface(g: &Game, s: Surface) -> String {
+    match s {
+        Surface::Offscreen => "O".into(),
+        Surface::Window => "W".into(),
+        Surface::Saved(i) => format!("V{i}"),
+        Surface::Slot(i) => slot(g, i),
+        Surface::Buffer(b) => buffer(b).into(),
+    }
+}
+
+fn rr(r: Rect) -> String {
+    format!("{},{},{},{}", r.top, r.left, r.bottom, r.right)
+}
+
+/// The sprite queue in the recorder's form.
+fn queue(g: &Game) -> Vec<String> {
+    g.sprites.iter().map(|s| format!("{}/{}/{}/{}", sheet(g, s.sheet), rr(s.source), rr(s.dest), rr(s.old))).collect()
+}
+
+/// The frame's stamps in the recorder's form (a level entered draws
+/// nothing the recorder sees; the ending's text is the frontend's).
+fn stamps(g: &Game) -> Vec<String> {
+    g.stamps
+        .iter()
+        .filter_map(|s| match *s {
+            Stamp::Copy { from, to, src, dst } => Some(format!("C{}>{}/{}/{}/0", source(g, from), surface(g, to), rr(src), rr(dst))),
+            Stamp::Mask { from, mask, to, src, mask_rect, dst } => Some(format!(
+                "K{}:{}>{}/{}/{}/{}",
+                source(g, from),
+                source(g, mask),
+                surface(g, to),
+                rr(src),
+                rr(mask_rect),
+                rr(dst)
+            )),
+            Stamp::Erase { to, rect } => Some(format!("Erase{}/{}", surface(g, to), rr(rect))),
+            Stamp::Fill { to, rect } => Some(format!("Fill{}/{}/-0x46", surface(g, to), rr(rect))),
+            Stamp::Line { to, from: (h1, v1), end: (h2, v2), pen: (w, h), color } => {
+                Some(format!("L{}/{h1},{v1},{h2},{v2}/{w},{h}/{color}", surface(g, to)))
+            }
+            Stamp::Level | Stamp::EndingText { .. } => None,
+        })
+        .collect()
 }
 
 /// The start of the error for a part the port lacks.
@@ -362,7 +475,10 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
         }
         if let Some(their_kept) = &theirs_line.kept {
             let ours = &game.level.kept.bytes;
-            if let Some(k) = (0..their_kept.len()).find(|&k| ours.get(k) != Some(&their_kept[k])) {
+            // the tables end at -0x1977 (level 100's walls); from -0x197a on
+            // the dump holds the sheets' ports (the recorder's stand-ins)
+            let end = their_kept.len().min(0x259b - 0x197a);
+            if let Some(k) = (0..end).find(|&k| ours.get(k) != Some(&their_kept[k])) {
                 return Err(format!(
                     "{name} frame {frame}: kept differs at -{:#x}: ours {:?} theirs {:02x}",
                     0x259b - k,
@@ -377,6 +493,21 @@ fn run(name: &str, text: &str, scripts: &[quagmire_core::level::Script]) -> Resu
         let our_sounds: Vec<(i16, i16)> = game.sounds.iter().map(|s| (s.id, s.priority)).collect();
         if our_sounds != *their_sounds {
             return Err(format!("{name} frame {frame}: sounds ours {our_sounds:?} theirs {their_sounds:?}"));
+        }
+        let list = |text: &str| text.split(';').filter(|q| !q.is_empty()).map(String::from).collect::<Vec<String>>();
+        if let Some(their_queue) = &theirs_line.queue {
+            // the queue is recorded only after a game frame
+            let ours = if game.playing && !game.paused { queue(&game) } else { Vec::new() };
+            let theirs = list(their_queue);
+            if ours != theirs {
+                return Err(format!("{name} frame {frame}: sprite queue\n  ours   {ours:?}\n  theirs {theirs:?}"));
+            }
+        }
+        if let Some(their_drawn) = &theirs_line.drawn {
+            let (ours, theirs) = (stamps(&game), list(their_drawn));
+            if ours != theirs {
+                return Err(format!("{name} frame {frame}: drawing\n  ours   {ours:?}\n  theirs {theirs:?}"));
+            }
         }
         frames += 1;
     }

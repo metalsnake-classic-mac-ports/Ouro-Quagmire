@@ -110,7 +110,7 @@ impl Assets {
             Sheet::Projectile => self.sheets.get(&PROJECTILE),
             Sheet::Enemy(k) => ENEMY_SHEETS.get(k as usize).and_then(|id| self.sheets.get(id)),
             // Sammy's (drawn by crate::sammy, not here)
-            Sheet::RobotInvincible(_) | Sheet::Bonus | Sheet::Ending => None,
+            Sheet::RobotInvincible(_) | Sheet::Bonus | Sheet::Ending | Sheet::Hook | Sheet::Rotor => None,
         }
     }
 }
@@ -532,7 +532,7 @@ impl Screen {
         match *st {
             Stamp::Level => self.enter(game, assets)?,
             // Sammy's ending's text (its frontend is not done)
-            Stamp::EndingText { .. } | Stamp::EndingTextWipe => {}
+            Stamp::EndingText { .. } => {}
             Stamp::Erase { to, rect } => {
                 let Some(p) = assets.patterns.get(&game.level.world.pattern) else { return Ok(()) };
                 let c = self.surface(to);

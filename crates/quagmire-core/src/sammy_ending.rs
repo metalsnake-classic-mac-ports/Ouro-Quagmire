@@ -278,7 +278,9 @@ impl Game {
             let e = &mut self.ending;
             self.scratch = Rect::set(e.count_b, 200, e.count_b + e.text_width, 230);
             if t == 20 {
-                self.stamps.push(Stamp::EndingTextWipe);
+                // wiped: the offscreen copied over it into the window
+                let r = self.scratch;
+                self.stamps.push(Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: r, dst: r });
                 self.sequence += 1;
             }
             self.ending.text_width = 1;
