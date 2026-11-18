@@ -26,10 +26,26 @@ impl Game {
                 // (UnionRect into `-0xd1e`)
                 let a = self.robot.old_rect;
                 let b = self.level.items[v].rect;
-                self.stamps.push(crate::game::Stamp::Erase { to: crate::game::Surface::Offscreen, rect: b });
+                if self.is_sammy() {
+                    // Sammy (CODE 6 0x47d0): its background put back from
+                    // the items' buffer
+                    use crate::game::{Source, Stamp, Surface};
+                    let saved = self.level.drawn.item_saved[v];
+                    let from = Source::Buffer(crate::draw_sammy::Buffer::Items);
+                    self.stamps.push(Stamp::Copy { from, to: Surface::Offscreen, src: saved, dst: b });
+                } else {
+                    self.stamps.push(crate::game::Stamp::Erase { to: crate::game::Surface::Offscreen, rect: b });
+                }
                 self.robot.old_rect = Rect::new(a.top.min(b.top), a.left.min(b.left), a.bottom.max(b.bottom), a.right.max(b.right));
                 let kind = self.level.items[v].kind;
-                self.item_effect(kind);
+                if self.is_sammy() {
+                    self.item_effect_sammy(kind);
+                    // taken for good
+                    let level = self.level.number;
+                    self.level.kept.set_item(level, v, false);
+                } else {
+                    self.item_effect(kind);
+                }
             }
             12..=18 => self.anim(s + 1, low(18 - s), [0; 4]),
             19 => self.anim(20, BENT, [0; 4]),
@@ -41,6 +57,69 @@ impl Game {
                 self.anim(1, STAND, [0; 4]);
                 self.robot.state = 0;
             }
+        }
+    }
+
+    /// Sammy's (CODE 6 0x3e54): Quagmire's kinds 1-11 with full energy 131
+    /// and the status bar's projectile count redrawn (3, 4); 12 fuel + 450
+    /// (sound 432), 13 invincibility (+0x12; its time +0x10 + 1280, at
+    /// least 1280; sound 431); projectiles at most 20.
+    fn item_effect_sammy(&mut self, kind: i16) {
+        let r = &mut self.robot;
+        let sound = match kind {
+            1 => {
+                r.energy += 60;
+                Some(414)
+            }
+            2 => {
+                r.energy -= 45;
+                Some(409)
+            }
+            3 | 4 => {
+                r.projectiles += if kind == 3 { 5 } else { 3 };
+                r.w8c = 0;
+                Some(412)
+            }
+            6 => {
+                r.energy = crate::sammy::ENERGY_FULL;
+                Some(414)
+            }
+            7 => {
+                r.lives += 1;
+                Some(412)
+            }
+            8 => {
+                r.score += 5000;
+                Some(414)
+            }
+            9 => {
+                r.energy = 0;
+                Some(409)
+            }
+            10 => {
+                r.score /= 2;
+                Some(409)
+            }
+            11 => {
+                r.score = 0;
+                Some(409)
+            }
+            12 => {
+                r.sammy.fuel += 450;
+                Some(432)
+            }
+            13 => {
+                r.sammy.b12 = true;
+                r.sammy.w10 = (r.sammy.w10 + 0x500).max(0x500);
+                Some(431)
+            }
+            _ => None,
+        };
+        if let Some(id) = sound {
+            self.sound(id, 2);
+        }
+        if self.robot.projectiles > 20 {
+            self.robot.projectiles = 20;
         }
     }
 

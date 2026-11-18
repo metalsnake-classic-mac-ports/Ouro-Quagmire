@@ -46,7 +46,7 @@ pub enum MenuCommand {
 }
 
 impl Game {
-    fn key_down(&self, c: i16) -> bool {
+    pub(crate) fn key_down(&self, c: i16) -> bool {
         char_to_key(c).is_some_and(|k| down(&self.keymap, k))
     }
 
@@ -172,8 +172,9 @@ impl Game {
         }
         // the key kept from state 13 (seg5:0x64a4). When none is kept the
         // original uses a stack word left over from earlier calls; the
-        // port uses "no key" there (BUGS.md).
-        if self.robot.energy > 0 {
+        // port uses "no key" there (BUGS.md). Sammy keeps the key (CODE 5
+        // 0x6a18) but never reads it.
+        if self.robot.energy > 0 && !self.is_sammy() {
             if self.key_kept != NO_KEY {
                 let k = self.key_kept;
                 self.actions(k);
@@ -244,22 +245,31 @@ impl Game {
                 if self.paused {
                     continue;
                 }
-                if self.robot.state != 13 && self.robot.energy > 0 {
+                // Sammy flying (+0xa) acts in state 13 too, and up and down
+                // keep it aiming (CODE 5 0x692e, 0x69d0, 0x69fa)
+                let flying = self.is_sammy() && self.robot.sammy.ba;
+                if (self.robot.state != 13 || flying) && self.robot.energy > 0 {
                     self.actions(ch);
                 }
                 if self.robot.state == 13 && self.robot.energy > 0 {
                     let [left, right, down_, up, jump, special] = self.keys;
                     // seg5:0x69d8: the ladder check runs for every key held
                     let ladder = self.ladder_up(false);
-                    let any = ch == left || ch == right || (ch == up && ladder) || ch == down_ || ch == jump || ch == special;
+                    let any = ch == left || ch == right || (ch == up && (ladder || flying)) || ch == down_ || ch == jump || ch == special;
                     if any {
-                        self.robot.state = 15;
+                        if !(flying && (ch == up || ch == down_)) {
+                            self.robot.state = 15;
+                        }
                         self.key_kept = ch;
                     } else {
                         self.key_kept = NO_KEY;
                     }
                 }
             }
+        }
+        if self.is_sammy() && self.robot.sammy.ba && !down(&map, COMMAND) {
+            // CODE 5 0x6a2e: flying, the head against what is above
+            self.head_bump();
         }
         self.keymap_before = self.keymap;
     }
@@ -316,6 +326,14 @@ impl Game {
 
     /// seg2:0x3fcc
     fn action_up(&mut self) {
+        if self.is_sammy() && self.key_down(self.keys[3]) && self.robot.sammy.ba {
+            // Sammy flying (CODE 2 0x6da6): 1 px up for 1 fuel
+            self.robot.rect.top -= 1;
+            self.robot.rect.bottom -= 1;
+            self.robot.sammy.fuel -= 1;
+            self.head_bump();
+            return;
+        }
         if !self.key_down(self.keys[3]) || matches!(self.robot.state, 10 | 7 | 11) {
             return;
         }
@@ -335,6 +353,13 @@ impl Game {
 
     /// seg2:0x4182
     fn action_down(&mut self) {
+        if self.is_sammy() && self.key_down(self.keys[2]) && self.robot.sammy.ba {
+            // Sammy flying (CODE 2 0x6f78): 2 px down
+            self.robot.rect.top += 2;
+            self.robot.rect.bottom += 2;
+            self.fly_down_onto();
+            return;
+        }
         if !self.key_down(self.keys[2]) || matches!(self.robot.state, 10 | 7 | 11) {
             return;
         }

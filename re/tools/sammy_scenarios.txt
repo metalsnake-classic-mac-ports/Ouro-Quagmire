@@ -96,3 +96,18 @@ lock_wrong_right_l17 | 17 | 220 | 49:gone=1+gone=2+gone=3 50:at=348,370,3 51:- 5
 lock_other_level_l18 | 18 | 120 | 49:gone=1+gone=2+gone=3 50:at=498,100,4 51:- 53:q 55:-
 note_l1         | 1 | 120 | 50:at=97,350,1 51:- 70:q 72:-
 hook_out_l1     | 1 | 120 | 60:space 62:space+q 90:-
+# the helicopter (CODE 2 0x7122, 0x6da6, 0x6f78, 0x5e98, 0x6014; CODE 3
+# 0x1132): level 57's fuel (item 12, + 450) taken, the special key starts
+# the rotor; up (1 fuel a frame), up and right (rolling in the air),
+# down onto the platform, the special key lands it (its enemies out)
+heli_l57        | 57 | 300 | 49:gone=1+gone=2+gone=3 50:at=186,380,1 51:- 55:q 57:- 85:q 87:- 100:w 140:w+d 150:w 160:- 170:s 200:- 210:q 212:-
+# up into level 57's top platform (CODE 2 0x6014 holds the head 12 px
+# under it), then hovering until the fuel is out: it falls
+heli_bump_empty_l57 | 57 | 800 | 49:gone=1+gone=2+gone=3 50:at=186,380,1 51:- 55:q 57:- 85:q 87:- 100:w 450:-
+# flying right into level 57's wall 3 (pushed back), then up along it;
+# level 15's invincibility (item 13: + 1280 frames, sound 431)
+heli_wall_l57   | 57 | 260 | 49:gone=1+gone=2+gone=3 50:at=186,380,1 51:- 55:q 57:- 85:q 87:- 100:d 125:w 200:-
+item_invincible_l15 | 15 | 200 | 49:gone=1+gone=2+gone=3+gone=4+gone=5 50:at=538,250,1 51:- 55:q 57:-
+# up above level 57's wall 3, right over it, down onto its top (CODE 2
+# 0x5e98: set 1 px above, still flying)
+heli_wall_top_l57 | 57 | 520 | 49:gone=1+gone=2+gone=3 50:at=186,380,1 51:- 55:q 57:- 85:q 87:- 100:w 400:d 414:- 420:s 500:-

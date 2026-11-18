@@ -922,8 +922,8 @@ Sammy's special key (CODE 2 0x7122) is its own routine, not Quagmire's
    20), `-0x3e8` = -5, a jump (state 7 sub 10, +0x20 = 9), sound 455.
 6. An item (twelve; state 45).
 7. The helicopter: with fuel above 6 and not flying, it starts (+0xb, +0xa
-   cleared, +0xc 1, +0xe 2); flying and +0xa set, +0xe = 10. Not ported
-   further: the port stops there as "not ported".
+   cleared, +0xc 1, +0xe 2); flying and +0xa set, +0xe = 10 (it lands).
+   See "The helicopter".
 8. Else, not hooked and not flying: a shrug (46).
 
 State 60 is state 50's picture sequence (CODE 6 0x43d0, the arm up into
@@ -961,6 +961,62 @@ the note's page is jumped over (7:0x5872). Planted bugs caught: 16 of 20
 the button - the same in these levels - and a vertical mover's rect).
 Not reached: teleporters 4 and 5, items 7-12, a note other than level 1's,
 off a wire, the helicopter, the robot facing left at a button.
+
+**The helicopter** (2026-11-18, `crate::sammy_flight`). The robot's
++0xb is the rotor out, +0xa flying, +0xc the rotor's step, +0xe 10 when
+it is to land; fuel +0x42 (0..655, the status bar's).
+- Fuel comes from item 12 (+ 450, sound 432). Sammy's items (CODE 6
+  0x3e54) are Quagmire's with full energy 131, the status bar's
+  projectile count redrawn by 3 and 4 (+0xf0 = 0), 12 the fuel, 13
+  invincibility (+0x12, its time +0x10 + 1280 - at least 1280; sound
+  431), and projectiles at most 20 (10). Taking one (state 45, CODE 6
+  0x47d0) puts its background back from the items' buffer (Quagmire
+  erases it) and marks it taken for good (`-0x227f + 12 level + i`).
+- The special key with fuel above 6 starts the rotor; the sprite routine
+  (CODE 3 0x1132) counts its steps (sound 447 at 1) and at 7 the robot
+  flies, the rotor cycling 20-29 (2 fuel and sound 460 at 25; 436 at 28
+  below 14 fuel). Out of fuel, or the special key again (+0xe = 10), it
+  stops at step 21: the robot falls (state 10, the rotor winding down
+  from 17 with sound 439 at 16).
+- Flying, the robot stays in its state (13, aiming, or a roll): Sammy's
+  input runs the key actions in state 13 too, and up or down do not
+  leave it (CODE 5 0x692e, 0x69d0, 0x69fa). Up (CODE 2 0x6da6): 1 px for
+  1 fuel; down (CODE 2 0x6f78): 2 px; left and right roll as on the
+  ground, which is never lost while flying (CODE 2 0x6248). Jumping does
+  nothing (CODE 2 0x7030).
+- What stops it: above (CODE 2 0x6014, run by the up key and by the input
+  every frame while flying, not with Command held), the head (its top 8
+  px, narrowed as the feet) coming up through a platform's 12 px (unless
+  a trap door there opens - tested 7 px higher), a wall's lower end piece
+  (12 px) - 1 px back down - or a mover's rect and 5 px under it (the top
+  set 1 px below). Below (CODE 2 0x5e98, the down key), the feet (the
+  lowest 8 px) coming down to a platform (from 1 px under its top; unless
+  a trap door opens) or a wall's top end piece: set 1 px above it, still
+  flying. Sideways, platforms' ends, the trap doors' sides and movers'
+  ends push it out (CODE 6 0x6fa2, `walls_sammy`).
+- A mover does not carry it up or down while flying (CODE 6 0x4252), and
+  a horizontal mover it meets with the up key held does not catch it on
+  its top (CODE 3 0x1ada).
+- A hard landing (state 7, sub-state 11; CODE 6 0x6d5e) costs 6 times the
+  last step above 12 px, not on a wire (Quagmire: 2 times above 6). A
+  fall from the top of the window when the fuel is out kills.
+- Sammy keeps the key that ends aiming (`-0x10c`, CODE 5 0x6a18) but
+  never reads it; Quagmire runs its actions the next frame (seg5:0x64a4)
+  - the port did that for Sammy too until now.
+
+Checked: `heli_l57` (fuel taken, up, right in the air, down onto the
+platform, landed with the key), `heli_bump_empty_l57` (up into the top
+platform, held 12 px under it; hovering until the fuel is out, the fall
+and its landing), `heli_wall_l57` (into wall 3 and up along it),
+`heli_wall_top_l57` (over wall 3 and down onto its top),
+`item_invincible_l15`. Planted bugs caught: 12 of 22 (up 1 px and its
+fuel, down 2 px, aiming kept, the kept key not replayed, the platform's
+12 px above, setting down 1 px above, the landing's 6 x, the fuel item,
+invincibility, the item kept, landing with the key). Not reached: a
+mover above or met flying, a wall's lower end met flying, a trap door
+met flying, the Command key held while flying (so the head test every
+frame is not told apart from the up key's), a hard landing between 7 and
+12 px, more than 20 projectiles, fuel of exactly 6-7.
 
 ## How it differs from Quagmire (first look)
 

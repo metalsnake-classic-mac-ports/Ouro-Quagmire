@@ -63,8 +63,13 @@ impl Game {
                 }
             }
             11 => {
-                // a hard landing hurts: 2 x the last step above 6 px
-                if self.robot.v > 6 {
+                // a hard landing hurts: 2 x the last step above 6 px (Sammy,
+                // CODE 6 0x6d5e: 6 x above 12, not hooked onto a wire)
+                if self.is_sammy() {
+                    if self.robot.v > 12 && !self.robot.sammy.b5 {
+                        self.robot.energy -= 6 * self.robot.v;
+                    }
+                } else if self.robot.v > 6 {
                     self.robot.energy -= 2 * self.robot.v;
                 }
                 self.anim(16, [114, 4, 126, 47], [0, 1, 0, 0]);
@@ -321,7 +326,8 @@ impl Game {
             if m.horizontal {
                 self.robot.rect.left += m.speed;
                 self.robot.rect.right += m.speed;
-            } else {
+            } else if !(self.is_sammy() && self.robot.sammy.ba) {
+                // (Sammy, CODE 6 0x4252: not while flying)
                 let h = self.robot.rect.bottom - self.robot.rect.top;
                 self.robot.rect.bottom = m.rect2.top + 1;
                 self.robot.rect.top = self.robot.rect.bottom - h;

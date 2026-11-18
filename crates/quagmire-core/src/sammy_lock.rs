@@ -159,11 +159,10 @@ impl Game {
                 s.wc = 1;
                 s.we = 2;
                 found = true;
-                self.unported("Sammy: the helicopter (flying)");
             } else if s.bb && s.ba {
+                // flying: it lands (the sprite routine ends the flight)
                 s.we = 10;
                 found = true;
-                self.unported("Sammy: the helicopter (flying)");
             }
         }
         let s = &self.robot.sammy;

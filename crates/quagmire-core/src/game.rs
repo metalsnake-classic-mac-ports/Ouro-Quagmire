@@ -909,9 +909,15 @@ impl Game {
                 self.robot.mode = 4;
                 self.set_mode_flags();
                 self.robot.platform = i as i16;
-                let h = self.robot.rect.bottom - self.robot.rect.top;
-                self.robot.rect.bottom = m.rect2.top;
-                self.robot.rect.top = self.robot.rect.bottom - h;
+                // Sammy (CODE 3 0x1ada): flying up past a horizontal mover
+                // (the up key held) it is not set on it
+                let up = self.key_down(self.keys[3]);
+                let passing = self.is_sammy() && self.robot.sammy.ba && m.horizontal && up;
+                if !passing {
+                    let h = self.robot.rect.bottom - self.robot.rect.top;
+                    self.robot.rect.bottom = m.rect2.top;
+                    self.robot.rect.top = self.robot.rect.bottom - h;
+                }
             }
             if self.robot.platform == i as i16 && self.robot.mode_flags[2] {
                 let r = self.robot.rect;
