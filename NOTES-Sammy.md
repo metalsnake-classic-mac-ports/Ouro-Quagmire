@@ -1107,8 +1107,12 @@ Found on the way:
 - **The domes' lights** (CODE 3 0xd0e): Sammy's look at all five
   teleporters; a dome with the builder's byte (+2) - level 1's arrival -
   has its own scan line (30, 19 + step, 55) and picture (30, 0, 57, 18) in
-  the small sheet, and types a text letter by letter (every sixth step,
-  `-0x8be`, DrawString at (436, 14); the frontend's, not ported).
+  the small sheet, and types the level's password (CODE 3 0xa60: a
+  string per level, copied to `-0x8be`) letter by letter into the status
+  bar's "PASSWORD:" box (every sixth step, the letter upper-cased,
+  DrawString from (14, 436) on, the pen kept in `-0x170`; `-0x3e6` set
+  and never read). Not taken over (no passwords; NOTES.md, "Port
+  improvements").
 - **A trap door** opening puts the platform's background back from the
   trap doors' buffer (its rect from the drawing, `Drawn::trap_saved`)
   into the offscreen and the window, then the lines (Quagmire erases).
@@ -1129,7 +1133,7 @@ game over's fill; the ending's wipe). Missed: the hook's 11 at most
 (equivalent: +0x14 never gives more), the hook in state 30 and in states
 40 / 41, the domes 4 and 5 (no robot arrives there in these runs). Not
 compared: the status bar's drawing,
-the domes' typed text, a level's own drawing (`tests/diff_sammy_draw.rs`
+the domes' typed password (left out), a level's own drawing (`tests/diff_sammy_draw.rs`
 compares that), the ending's text, the notes' pages.
 
 ## How it differs from Quagmire (first look)

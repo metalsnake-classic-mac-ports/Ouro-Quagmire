@@ -70,8 +70,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       (19), the laser (20), the falling ice (21), the bomber (24), the wizard (16, 25),
       level 100's end (CODE 7 0x3780, the ending 0x3a00), the five projectiles
       and their hits, the warp, the special key, the lock, the items, the helicopter,
-      the hook and the wires, the sprite queue and the drawing compared. Next: the
-      domes' typed text (CODE 3 0xd0e, a dome with byte +2), scenarios for a running jump's
+      the hook and the wires, the sprite queue and the drawing compared. Next:
+      scenarios for a running jump's
       hook (state 11), landing on walls and at
       platform edges, the rest of the robot's states by the diff against Quagmire's
       (NOTES-Sammy.md), hits on the kinds not hit yet (pelican, laser, bomber, red

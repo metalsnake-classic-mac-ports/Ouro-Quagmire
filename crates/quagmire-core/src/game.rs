@@ -844,8 +844,8 @@ impl Game {
     /// window, at 43 the dome stamped again (window and offscreen). Sammy's
     /// (CODE 3 0xd0e) looks at all five, and a dome with the builder's byte
     /// (+2) has its own scan line and picture in the sheet; it also types
-    /// a text letter by letter (every sixth step, DrawString - the
-    /// frontend's, not ported).
+    /// the level's password into the status bar, which the port leaves out
+    /// (no passwords).
     pub(crate) fn dome_lights(&mut self, sub: i16) {
         let mut d7 = sub;
         let count = if self.is_sammy() { 5 } else { 3 };

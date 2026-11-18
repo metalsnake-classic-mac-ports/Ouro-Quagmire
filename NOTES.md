@@ -1946,6 +1946,12 @@ Rust workspace (see README). What is ported and tested:
 - **Sammy's ending without a password** (the Ouro ports' rule 2, no
   passwords): the ending's last line, "Password: " and a password, is not
   shown; its time stays (`Stamp::EndingText` 17, the frontend's choice).
+- **Sammy's level password not typed in** (rule 2): a dome with the
+  builder's byte (+2) types the level's password (CODE 3 0xa60, per
+  level) letter by letter into the status bar's "PASSWORD:" box while
+  the robot appears (CODE 3 0xd0e; NOTES-Sammy.md, "The drawing
+  compared"). The port leaves the text out; the lights and the dome are
+  drawn as the original's.
 - **Sammy's witch dodge** (BUGS.md, "Sammy's witch dodge starts from her
   number"): a core switch, `Game::fix_witch_dodge`, on in the game, off
   in the differential tests; for fan levels (a witch at number 1 would
