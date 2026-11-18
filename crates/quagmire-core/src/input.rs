@@ -515,7 +515,8 @@ impl Game {
     /// 5); hanging on a wire (+5) the hand (above the feet, 6 px wide, at
     /// the side it faces) against the wire's ends instead - off them it
     /// lets go (and CODE 2 0x70de sets the scratch rect to the robot's
-    /// lowest 10 px). Lost: the mode flag +6 set, +2 cleared.
+    /// lowest 10 px), never lost that frame. Lost: the mode flag +6 set,
+    /// +2 cleared.
     fn ground_lost_sammy(&mut self) -> bool {
         let r = self.robot.rect;
         let p = self.robot.platform;
@@ -548,7 +549,13 @@ impl Game {
                 self.robot.sammy.b5 = false;
                 self.scratch = Rect::set(r.left, r.bottom - 10, r.right, r.bottom);
             }
-            off
+            // The wire's branch jumps to the end without writing the result
+            // (nor +6): the caller reads what its `subq.w #2, a7` left in
+            // the slot. The roll and the stop (CODE 6 0x5bd8, 0x6728) find
+            // the high byte of the animation's first argument there (a
+            // small sub-state: 0, not lost); the next frame, the hand off
+            // the wire, tests the platform of the wire's number (BUGS.md).
+            return false;
         } else {
             let mut moved = r;
             let d = if self.robot.facing_right { 1 } else { -1 };

@@ -111,3 +111,16 @@ item_invincible_l15 | 15 | 200 | 49:gone=1+gone=2+gone=3+gone=4+gone=5 50:at=538
 # up above level 57's wall 3, right over it, down onto its top (CODE 2
 # 0x5e98: set 1 px above, still flying)
 heli_wall_top_l57 | 57 | 520 | 49:gone=1+gone=2+gone=3 50:at=186,380,1 51:- 55:q 57:- 85:q 87:- 100:w 400:d 414:- 420:s 500:-
+# the hook (CODE 2 0x647c, 0x7122, CODE 6 0x40fe): level 82's robot put in
+# the air above wire 1 falls (after a step), the hook goes out and catches
+# the wire from above (sound 455, hanging 6 px under it); it rolls right,
+# then left to the wire's end (it stops there), and the special key drops
+# it off into a jump
+hook_wire_l82   | 82 | 300 | 49:gone=1+gone=2+gone=3 50:at=380,200,4 51:- 100:d 102:- 106:q 108:- 140:d 150:- 170:a 200:- 220:q 222:-
+# level 53's inchworms (kind 18) crawl along the wire the robot hangs on and
+# knock it off into a jump (CODE 6 0x1038, 0x10c8)
+inchworm_knock_l53 | 53 | 250 | 49:gone=3+gone=4+gone=5+gone=6 50:at=300,150,2 51:- 100:d 102:- 104:q 106:-
+# hanging on level 82's wire: the jump key (CODE 2 0x7030 lets go of it),
+# and a roll right past the wire's end (CODE 2 0x6248: the hand off it)
+hook_jump_l82   | 82 | 220 | 49:gone=1+gone=2+gone=3 50:at=380,200,4 51:- 100:d 102:- 106:q 108:- 140:space 142:-
+hook_roll_end_l82 | 82 | 260 | 49:gone=1+gone=2+gone=3 50:at=380,200,4 51:- 100:d 102:- 106:q 108:- 140:d 200:-

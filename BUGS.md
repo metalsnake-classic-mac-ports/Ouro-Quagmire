@@ -127,6 +127,17 @@ port does (kept / fixed / option) and why.
   only; for any other the register keeps what the main loop left in it.
   Every level's arrival is 1, 2 or 3 (levels.txt). Port: nothing happens
   then (the sound and the flag do).
+- **Sammy's footing on a wire returns nothing** (Sammy CODE 2 0x6248):
+  hanging on a wire (+5), the routine tests the hand against the wire's
+  ends and jumps to its end without writing its result (nor the mode
+  flag +6 a lost footing sets). Intent: lost when the hand is off the
+  wire. Effect: the caller reads whatever its `subq.w #2, a7` left in the
+  slot. In the roll and the stop (CODE 6 0x5bd8, 0x6728) that is the high
+  byte of the animation call's first argument (a sub-state, so 0, not
+  lost): the robot rolls one more frame and the next one tests the
+  platform of the wire's number (seen: `hook_roll_end_l82`). The jump key
+  (CODE 2 0x7030) while rolling on a wire reads an older leftover of the
+  input routine - not reached, not known. Port: not lost (kept).
 
 ## Oddities (seen)
 

@@ -234,7 +234,7 @@ impl Game {
     /// First, while it jumps up with the hook out (`b4`, not hooked `b5`,
     /// `w14` 6..19), a wire its head meets hooks it (sound 455); else a
     /// platform (not over a trap door), else the top of a wall, else a
-    /// mover puts it on top. True when it landed, not when it hooked.
+    /// mover puts it on top. True when it landed or hooked.
     pub(crate) fn landing_sammy(&mut self) -> bool {
         let mut landed = false;
         let mut hooked = false;
@@ -348,8 +348,9 @@ impl Game {
                 }
             }
         }
-        let landed = landed && !hooked;
-        if landed && self.robot.sammy.w14 < 20 {
+        // hooked counts as landed (the caller's sub-state 11), but +0x14
+        // keeps its 11
+        if landed && !hooked && self.robot.sammy.w14 < 20 {
             self.robot.sammy.w14 += 20;
         }
         landed

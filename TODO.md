@@ -69,9 +69,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       (15), the dog (22), kind 23, the pelican (17), the inchworm (18), the knight
       (19), the laser (20), the falling ice (21), the bomber (24), the wizard (16, 25),
       level 100's end (CODE 7 0x3780, the ending 0x3a00), the five projectiles
-      and their hits, the warp, the special key, the lock, the items and the helicopter. Next: the drawing compared (stamps: saved
-      backgrounds, fills, the enemies' own sheets), scenarios for the hook,
-      flying, landing on walls and at
+      and their hits, the warp, the special key, the lock, the items, the helicopter,
+      the hook and the wires. Next: the drawing compared (stamps: saved
+      backgrounds, fills, the enemies' own sheets), scenarios for a running jump's
+      hook (state 11), landing on walls and at
       platform edges, the rest of the robot's states by the diff against Quagmire's
       (NOTES-Sammy.md), hits on the kinds not hit yet (pelican, laser, bomber, red
       robot, the wizard casting, the knight's lance; the warp from arrival 2 / 3),

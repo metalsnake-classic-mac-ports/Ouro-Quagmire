@@ -1018,6 +1018,59 @@ met flying, the Command key held while flying (so the head test every
 frame is not told apart from the up key's), a hard landing between 7 and
 12 px, more than 20 projectiles, fuel of exactly 6-7.
 
+**The hook and the wires** (2026-11-18). A wire (`-0x1680 + 8 i`, six)
+is a line from x +2 to +4 at y +6. The robot's +4 is the hook out, +5
+hooked, +0x14 the hook's reach (1..11 going out, 20 and more coming in).
+- The special key in the air (state 10 sub-state 2, 11 or 7 sub-state
+  10), neither out nor hooked, puts the hook out: +4 set, +0x14 = 1
+  (CODE 2 0x7122). Each frame (CODE 6 0x40fe) it reaches 1 px further,
+  up to 11; landing adds 20, and from there it comes back in, 1 a frame,
+  until 20 takes it in (+4 cleared).
+- Landing (CODE 2 0x647c) tests the wires first, with the hook out, not
+  hooked and +0x14 6..19: the hook's tip (`top - reach + 4` to `+ 7`,
+  now and last frame) coming down through the wire's top (the old tip at
+  or above it, the new at or below), with the robot's left right of the
+  wire's start and its right left of the wire's end (both strict), hooks
+  it: +5 set, sound 455 (priority 6), its top 6 px under the wire (the
+  height kept), +0x14 = 11, the platform = the wire's number, `-0x3e8`
+  = 1. The result is "landed" (the falls and jumps go to sub-state 11,
+  their v the last step), but +0x14 gets no 20 - and the hard landing
+  costs nothing with +5 set. A standing jump reaches 19 px up, the tip 7
+  px above the head: the robot catches a wire falling onto it, or at the
+  top of a jump from just under it - not from below.
+- Hooked, CODE 6 0x40fe holds its top 5 px under the wire every frame
+  (1 px higher than the hook put it). It rolls along the wire as on the
+  ground; the footing (CODE 2 0x6248) tests the hand (6 x 11 px above
+  the feet at the side it faces) against the wire's ends; off them it
+  lets go (+5 cleared). That branch never writes the routine's result
+  (BUGS.md): the caller in the roll finds 0 in the slot, so the robot
+  rolls on that frame and the next one tests the platform of the wire's
+  number - lost, it stops (state 6) and falls.
+- Off the wire: the special key standing (state 0) drops it into a jump
+  (state 7 sub-state 10, v 9, sound 455 priority 2, +0x14 + 20,
+  `-0x3e8` = -5); an inchworm (kind 18) meeting it knocks it off the
+  same way (CODE 6 0x10c8). The jump key from standing or a fast roll
+  lets go too (CODE 2 0x7030), but leaves the hook out at 11: coming down
+  from the jump's top, it catches the same wire again.
+
+Checked: `hook_wire_l82` (the robot put in the air above wire 1 falls,
+the hook catches the wire; rolling right, then left to the wire's end,
+where it stops; the special key drops it off), `hook_jump_l82` (the jump
+key: off and hooked again), `hook_roll_end_l82` (a roll past the wire's end: one more frame
+rolling, then the fall), `inchworm_knock_l53`, `hook_out_l1`. Found on
+the way: hooking counted as not landed (the robot fell on, hooked), and
+the hand off the wire ended the roll a frame early. Planted bugs caught:
+14 of 25 (the reach held at 11, the landing's result and +0x14, the
+sound, hanging 5 px under the wire, the hook coming in at 20, the
+footing's missing result, the drops off the wire by the special key, the
+jump key and the inchworm). Missed: the reach's lower bound 6 (it is 11
+at every wire met), the tip's 1 px (the robot falls through several a
+frame), the wire's ends to the pixel and the hand's width (the roll moves
+4 px a frame), the 6 px under the wire (the hook's 5 px follow in the
+same frame: equivalent), `-0x3e8` (not in the dump). Not reached: a running jump's hook (state 11), the jump key while rolling on a wire
+(the routine's result is then the stack's leftover), the hook's picture
+(not compared).
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈
