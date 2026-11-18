@@ -1921,7 +1921,11 @@ impl Game {
         e.p50 = e.sub;
     }
 
-    /// CODE 6 0x26f8: shot (500); +0x32 holds last frame's sub-state.
+    /// CODE 6 0x26f8: shot (500); +0x32 holds last frame's sub-state. In
+    /// the casting frames (2-29) a hit costs a life (+6; not in sequence 5):
+    /// 500 points and sound 448 (150), the last 2500 and 430 (100). The ball
+    /// (35) is sent back - speeds negated, the target's left set to 5 -
+    /// unless the robot rides a mover or in sequence 5.
     fn wizard_hit(&mut self, i: usize) {
         let e = self.level.enemies[i];
         let on_mover = self.robot.mode_flags[2];
@@ -1944,7 +1948,9 @@ impl Game {
             e.sub = 35;
             e.vy = -e.vy;
             e.vx = -e.vx;
-            e.p12 = 5;
+            // +0x28 (the target's left), not the ball's flag +0xc
+            // (BUGS.md, "Sammy's wizard ball sent back")
+            e.zone.left = 5;
         } else {
             self.level.enemies[i].sub = e.p50;
         }

@@ -49,3 +49,36 @@ knight_right_l96 | 96 | 300 | 45:d 80:-
 # 2077); the second alone plays 452 and sets 5
 wizard_first_l100  | 100 | 2100 | 50:gone=2
 wizard_second_l100 | 100 | 400 | 50:gone=1
+# Sammy's projectiles (CODE 2 0x755a, CODE 3 0x1b88, 0x1eee): the aim follows
+# the mouse's height (y -22..5 straight up, 2); one to the right; the button
+# held (every 7 frames, all five records, the first exploding to make room);
+# one straight up falling back onto the robot; three straight up at three
+# x make the warp (CODE 5 0x66e8) to the second teleporter
+shot_right_l1   | 1 | 120 | 50:mouse=600,200 60:click+mouse=600,200 62:mouse=600,200
+shots_held_l1   | 1 | 300 | 50:mouse=600,250 60:click+mouse=600,250 220:mouse=600,250
+shot_up_falls_l1 | 1 | 200 | 50:mouse=600,0 60:click+mouse=600,0 62:mouse=600,0
+warp_l1         | 1 | 200 | 50:mouse=600,0 60:click+mouse=600,0 62:d+mouse=600,0 72:mouse=600,0 80:click+mouse=600,0 82:d+mouse=600,0 92:mouse=600,0 100:click+mouse=600,0 102:mouse=600,0
+# hits (CODE 3 0x1b88), the button held from the start (found by a scan
+# hooking the hit branch 3:0x1d8e): the eyeball (1), the hopper (15, ten
+# times: points, eyes, jumps), the mine (9), the crawler (6), the witch (5),
+# the inchworm (18), the bat (7, the wider rect), the wizard (16), the
+# falling ice (21), the slicer (13)
+hit_eyeball_l3  | 3 | 300 | 50:mouse=600,190 60:click+mouse=600,190
+hit_hopper_l9   | 9 | 300 | 50:mouse=600,190 60:click+mouse=600,190
+hit_mine_l15    | 15 | 300 | 50:mouse=600,190 60:click+mouse=600,190
+hit_crawler_l17 | 17 | 300 | 50:mouse=600,300 60:click+mouse=600,300
+hit_witch_l21   | 21 | 300 | 45:a+mouse=600,100 47:mouse=600,100 60:click+mouse=600,100
+hit_worm_l27    | 27 | 300 | 50:mouse=600,100 60:click+mouse=600,100
+hit_bat_l33     | 33 | 300 | 50:mouse=600,300 60:click+mouse=600,300
+hit_wizard_l35  | 35 | 300 | 50:mouse=600,300 60:click+mouse=600,300
+hit_ice_l51     | 51 | 300 | 50:mouse=600,100 60:click+mouse=600,100
+hit_slicer_l82  | 82 | 300 | 45:a+mouse=600,100 47:mouse=600,100 60:click+mouse=600,100
+# more hits (a second scan): the dragon (3: +6 = 500), the dog (22), the
+# bomb (11), the item carrier (23), the guard (14), the knight (19: counts
+# its hits)
+hit_dragon_l12  | 12 | 300 | 50:mouse=600,100 60:click+mouse=600,100
+hit_dog_l14     | 14 | 300 | 50:mouse=600,100 60:click+mouse=600,100
+hit_bomb_l48    | 48 | 300 | 50:mouse=600,300 60:click+mouse=600,300
+hit_carrier_l50 | 50 | 300 | 50:mouse=600,100 60:click+mouse=600,100
+hit_guard_l90   | 90 | 300 | 50:mouse=600,190 60:click+mouse=600,190
+hit_knight_l96  | 96 | 300 | 50:mouse=600,190 60:click+mouse=600,190

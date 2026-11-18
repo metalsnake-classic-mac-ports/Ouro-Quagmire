@@ -30,7 +30,10 @@ impl Game {
         } else if self.robot.state == 13 {
             self.robot.state = 14;
             self.robot.sub = 1;
-            if self.robot.throwing && self.robot.p_kind < 1000 {
+            if self.is_sammy() {
+                // CODE 2 0x7a24
+                self.sammy_throw_from_aiming();
+            } else if self.robot.throwing && self.robot.p_kind < 1000 {
                 self.robot.p_kind = 1000;
                 self.sound(405, 3);
                 self.burst();
@@ -66,7 +69,11 @@ impl Game {
         if self.robot.sub == 7 {
             self.robot.sub = 1;
             self.robot.state = 13;
-            self.launch();
+            if self.is_sammy() {
+                self.sammy_launch();
+            } else {
+                self.launch();
+            }
             if self.robot.projectiles == 0 {
                 self.robot.state = 15;
             }

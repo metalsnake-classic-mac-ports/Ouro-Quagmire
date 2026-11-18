@@ -837,6 +837,72 @@ Checked: `bonus_lives_l1`, `bonus_shots_l1`, `bonus_invincible_l1`
 level 1). Planted bugs caught: the points, the step wrap. Not reached:
 x = 320 exactly, a projectile taking it, the crossing projectiles.
 
+**The projectiles** (2026-11-18, `crate::sammy_shots`): five records
+at `-0x1744 + 34 i` (robot +0xd4 + 34 i, i 1..5): +0 in flight, +2 the
+picture in the projectile sheet (`-0x1880`, mask `-0x187c`), +0xa the old
+rect, +0x12 the rect, +0x1a the kind (from the robot's slot `b`; 1000-1004
+exploding), +0x1c frames in flight, +0x1e / +0x20 the speed.
+- The button (CODE 5 0x665a) throws with none in flight or when the
+  record at the count of those in flight (at least 1) has flown more than
+  6 frames (Quagmire: 7). The throw (CODE 2 0x7a24) is Quagmire's, but
+  from aiming with the fifth record in flight it makes the first explode
+  (Quagmire: the one in flight). State 14 (CODE 6 0x5e7a) is Quagmire's
+  arm, to the frame.
+- The launch (CODE 2 0x755a) takes the first free record: the 4 x 4 rect
+  by aim group from the robot's top and the side it faces (up: left + 3 /
+  right - 7, top - 1; the groups 2-4 beside the robot at top, + 15, + 23;
+  down: top + 29), kind and picture from slot `b[count]` (CODE 2 0x58ec),
+  the speed by aim through CODE 2 0x751c - Quagmire's but with aim 1 and 2
+  swapped (BUGS.md): straight up is 2. The aim follows the mouse's height
+  (y -22..5 for 2 in a 480 px window).
+- Hits (CODE 3 0x1b88, after the enemies' sprites): each record in flight
+  and not exploding against each enemy that can be hit (`hittable`: the
+  launcher, barrier, spikes and piston never; others by sub-state); the
+  bat with 4 px more each way, the pelican also by a 16 x 7 rect at its
+  zone's top left (its young). A hit: the knight (19) counts +6 up, the
+  dragon (3) +6 = 500, the hopper (15) gives 250 points, gets its other
+  eyes (252, 20) and one jump less (+0x32), every other kind sub-state
+  500; the projectile is erased from the window and the records after it
+  move up (the fifth freed, `-0x169a`).
+- The flight (CODE 3 0x1eee, after the ending's step): Quagmire's
+  (seg3:0x106c) per record - gravity, the robot hurt by its own
+  projectile after 10 frames unless invincible (+0x12), the explosion
+  1000-1004 then the records move up, walls (2 px wider left, 3 right
+  than Quagmire's) and platforms (trap doors), the sprite (id 30 + i),
+  gone outside 640 x 480 (just freed: the records can have gaps).
+- **A warp** (CODE 5 0x66e8, not in the help): three projectiles in the
+  first three records, all flying straight up or down (dx 0) at three
+  different x, take the robot - once a game (`-0x482`, cleared by New
+  Game) - to another teleporter: from arrival 1 to 3 if the level has
+  one, else 2; from 2 to 1, from 3 to 2 (`-0x8c6`, the teleporter it came
+  in at, is set to it). Its feet 1 px above that teleporter's platform,
+  5 px in from the dome; sound 414. In level 1 this is the way out.
+- Sammy has no Option-key cheats (CODE 5 0x665a tests no Option): the
+  port gives Quagmire's only to Quagmire now.
+
+Checked (`re/tools/sammy_scenarios.txt`): `shot_right_l1`,
+`shots_held_l1` (all five records, the first exploding to make room, gaps
+from projectiles leaving the window), `shot_up_falls_l1` (the robot hit
+by its own projectile), `warp_l1`, and hits on 16 kinds with the button
+held - `hit_eyeball_l3`, `hit_hopper_l9`, `hit_mine_l15`,
+`hit_crawler_l17`, `hit_witch_l21`, `hit_worm_l27`, `hit_bat_l33`,
+`hit_wizard_l35` (the ball sent back), `hit_ice_l51`, `hit_slicer_l82`,
+`hit_dragon_l12`, `hit_dog_l14`, `hit_bomb_l48`, `hit_carrier_l50`,
+`hit_guard_l90`, `hit_knight_l96` (found by a scan of 63 levels in five
+aims each, hooking the hit branch 3:0x1d8e). The hits brought out a slip
+in the wizard's port (the ball sent back set +0xc, the original +0x28).
+Planted bugs caught: 15 of 20 (the throw's gap, the burst at five, the
+launch rects, the aim swap, the fifth freed, points, the hopper's jumps,
+the hit's sub-state, the bounds, the warp's place, the slot cleared, the
+records moving up after an explosion and a hit). Not caught, not reached:
+the bat's wider rect (no hit on its edge), the time before the robot's
+own projectile hurts (it falls back after 80 frames), the walls' width
+(no projectile meets a wall), the warp from arrival 2 or 3, invincibility
+against its own projectile, the pelican's young; no hit yet on the
+pelican, the laser, the bomber, the red robot, the wizard while casting
+(lives, points), the knight's lance. The drawing (the erase on a hit, the
+explosion's last picture, the hopper's eyes) is not compared.
+
 ## How it differs from Quagmire (first look)
 
 - **640 x 480** throughout (window, bounds, level coordinates up to x ≈

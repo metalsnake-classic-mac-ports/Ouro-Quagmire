@@ -44,23 +44,30 @@ pub struct SammyRobot {
     pub fuel_shown: i16,
     /// +0x4a + 4 i, i 1..20 (bytes; Quagmire's `a` has 10)
     pub a: [bool; 21],
-    /// The five projectile records, +0xd4 + 34 i (i 1..5; `-0x1744 + 34 i`)
-    /// - so far only what other routines read of them (the bonus, CODE
-    /// 3 0x0); their flight (CODE 3 0x1eee) is not ported yet
+    /// The five projectile records, +0xd4 + 34 i (i 1..5; `-0x1744 + 34 i`;
+    /// `crate::sammy_shots`)
     pub shots: [SammyShot; 6],
 }
 
 /// One of Sammy's projectiles (the record at `-0x1744 + 34 i`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct SammyShot {
     /// +0: in flight
     pub active: bool,
+    /// +2: its picture in the projectile sheet (`-0x1880`)
+    pub source: Rect,
+    /// +0xa: where it was drawn last
+    pub old: Rect,
     /// +0x12
     pub rect: Rect,
+    /// +0x1a: its kind from the robot's slot (`b`); 1000-1004 exploding
+    pub kind: i16,
     /// +0x1c: frames in flight
     pub time: i16,
-    /// +0x1e: its horizontal speed
+    /// +0x1e, +0x20: its speed (gravity adds to the vertical one)
     pub dx: i16,
+    pub dy: i16,
 }
 
 /// Sammy's energy when full (CODE 1 0x6446; Quagmire's 114).
@@ -85,9 +92,10 @@ impl Game {
     /// through it (CODE 2 0x4fa6).
     pub(crate) fn sammy_new_game(&mut self, level: i16, input: &Input) {
         // the menu command before it (CODE 4 0x5b6e): the bonus's budget
-        // 100, none flying, the sequence counter 0
+        // 100, none flying, the sequence counter 0, the warp unused
         self.bonus = crate::bonus::Bonus { budget: 100, ..Default::default() };
         self.sequence = 0;
+        self.warp_used = false;
         self.deaths = 0;
         self.frames = 0;
         self.ticks_per_frame = 2;
@@ -396,12 +404,11 @@ impl Game {
             }
         }
         self.enemy_sprites();
-        // CODE 3 0x1b88 (the projectiles hitting), CODE 7 0x3a00 (the
-        // ending, `sequence` above 16), CODE 3 0x1eee (the projectiles'
-        // flight): Sammy's five projectiles are not ported yet
+        self.sammy_shots_hit();
         if self.sequence > 16 {
             self.ending(input);
         }
+        self.sammy_shots_fly();
         // CODE 3 0x282: a lock's button pressed
         if self.level.lock.active && self.level.lock.p1636 != 0 {
             self.unported("Sammy: a lock's button (CODE 3 0x282)");

@@ -158,7 +158,9 @@ impl Game {
         if input.button {
             if !self.paused && self.playing {
                 // seg5:0x6476: unless a projectile has just been thrown
-                if !self.robot.throwing || self.robot.p_time > 7 {
+                // (Sammy's: CODE 5 0x665a)
+                let may = if self.is_sammy() { self.sammy_may_throw() } else { !self.robot.throwing || self.robot.p_time > 7 };
+                if may {
                     self.throw();
                 }
             } else {
@@ -180,10 +182,15 @@ impl Game {
         }
         self.keymap = input.keymap;
         let map = self.keymap;
-        if down(&map, OPTION) {
-            self.option_keys(&map, input.ticks);
+        if self.is_sammy() {
+            // CODE 5 0x66e8; Sammy has no Option keys
+            self.sammy_warp();
+        } else {
+            if down(&map, OPTION) {
+                self.option_keys(&map, input.ticks);
+            }
+            self.option_gravity_speed(&map, input.ticks);
         }
-        self.option_gravity_speed(&map, input.ticks);
         // Sammy (CODE 5 0x67ce): the ending over, Cmd-W - Abort Game
         if self.is_sammy() && self.sequence == 200 {
             self.menu = Some(MenuCommand::Abort);

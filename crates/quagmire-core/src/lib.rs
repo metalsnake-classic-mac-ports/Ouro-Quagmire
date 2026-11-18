@@ -23,3 +23,4 @@ mod robot;
 pub mod sammy;
 mod sammy_enemies;
 pub mod sammy_ending;
+mod sammy_shots;

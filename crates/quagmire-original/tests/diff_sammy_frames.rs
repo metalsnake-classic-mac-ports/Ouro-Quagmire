@@ -127,7 +127,7 @@ fn record(g: &Game) -> Record {
     for i in 1..=20 {
         out.flag(0x4a + 4 * i, s.a[i], "a[i]");
     }
-    for i in 1..=10 {
+    for i in 1..=20 {
         out.flag(0x9a + 4 * i, r.b[i].0, "b[i] flag");
         out.word(0x9c + 4 * i, r.b[i].1, "b[i]");
     }
@@ -138,9 +138,13 @@ fn record(g: &Game) -> Record {
     for i in 1..=5 {
         let (shot, at) = (&s.shots[i], 0xd4 + 34 * i);
         out.flag(at, shot.active, "shot active");
+        out.rect(at + 2, shot.source, "shot source");
+        out.rect(at + 0xa, shot.old, "shot old rect");
         out.rect(at + 0x12, shot.rect, "shot rect");
+        out.word(at + 0x1a, shot.kind, "shot kind");
         out.word(at + 0x1c, shot.time, "shot time");
         out.word(at + 0x1e, shot.dx, "shot dx");
+        out.word(at + 0x20, shot.dy, "shot dy");
     }
     out
 }

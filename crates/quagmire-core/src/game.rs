@@ -208,8 +208,9 @@ pub struct Robot {
     pub score: i32,
     /// +0x36 + 4 i, i 1..10 (bytes)
     pub a: [bool; 11],
-    /// +0x5e + 4 i (byte), +0x60 + 4 i (word), i 1..10
-    pub b: [(bool, i16); 11],
+    /// +0x5e + 4 i (byte), +0x60 + 4 i (word), i 1..10 (Sammy: +0x9a + 4 i,
+    /// i 1..20 - its projectiles bonus sets 20 without filling 11-20)
+    pub b: [(bool, i16); 21],
     /// +0x8a (`-0xca6`)
     pub projectiles: i16,
     /// +0x8c (`-0xca4`)
@@ -298,6 +299,10 @@ pub struct Game {
     /// Sammy's ending (CODE 7 0x3a00)
     #[serde(default)]
     pub ending: crate::sammy_ending::Ending,
+    /// Sammy's `-0x482`: the warp of three projectiles straight up was
+    /// used (CODE 5 0x66e8; cleared by New Game)
+    #[serde(default)]
+    pub warp_used: bool,
     /// Sammy's bonus flying across the window (CODE 3 0x0)
     #[serde(default)]
     pub bonus: crate::bonus::Bonus,
@@ -398,6 +403,7 @@ impl Game {
             menu: None,
             scratch: Rect::default(),
             ending: Default::default(),
+            warp_used: false,
             sequence: 0,
             scratch2: Rect::default(),
             scratch3: Rect::default(),

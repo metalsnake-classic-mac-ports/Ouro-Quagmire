@@ -116,8 +116,46 @@ port does (kept / fixed / option) and why.
   a system error. Not seen (the lance starts 10 px below the knight's
   top and rises). Port: **fixed** outright (a crash): a distance of 0
   counts as a slope above 5, the lance flies on level.
+- **Sammy's launch looks past the fifth projectile record** (Sammy CODE
+  2 0x755a): the first free record is searched without a bound, so with
+  all five in flight a sixth would be written over the level's table at
+  `-0x1678`. Not reachable: with all five in flight the button makes the
+  first one explode (CODE 2 0x7a24), and it is gone after 4 frames, before
+  the throw ends after 6. Port: stops at the fifth (no write).
+- **Sammy's projectile warp with another arrival** (Sammy CODE 5 0x66e8):
+  the teleporter it takes the robot to is chosen for arrivals 1, 2 and 3
+  only; for any other the register keeps what the main loop left in it.
+  Every level's arrival is 1, 2 or 3 (levels.txt). Port: nothing happens
+  then (the sound and the flag do).
 
 ## Oddities (seen)
+
+- **Sammy's projectile after a hit is tested on without being in
+  flight** (Sammy CODE 3 0x1b88): a hit frees the record and the ones
+  after it move up; the loop over the enemies goes on with the record
+  that moved in, without testing again whether it flies (that test comes
+  once per record, before the enemies) - a free record's old rect can hit
+  an enemy after the one just hit. The record that moved up is not moved
+  that frame either (CODE 3 0x1eee moves the record before the gone one
+  is dropped; seen in `shots_held_l1`: the second projectile keeps its
+  place for a frame when the first ends its explosion). Port: **kept**.
+- **Sammy's wizard ball sent back** (Sammy CODE 6 0x27a8): a projectile
+  hitting the wizard's ball negates its speeds and sets the word +0x28 -
+  the left of its target - to 5, while the ball's flight (CODE 6 0x2e8c)
+  tests +0xc for 5 ("stop homing"). So the ball homes on at a target
+  whose left is now x 5, toward the window's left edge. Maybe meant (send
+  it away), maybe a wrong offset. Seen in `hit_wizard_l35`. Port:
+  **kept**.
+- **Sammy aims "straight up" at 2, not 1** (Sammy CODE 2 0x79fc): the
+  speeds per aim are Quagmire's (dy = aim - 9, dx = 8 - |dy|) but for aim
+  1 and 2 swapped: the topmost aim throws 1 px a frame forward, the next
+  straight up. Seen in `warp_l1`. Port: **kept**.
+- **Sammy's projectile slots 11-20 are empty** (Sammy CODE 3 0x140): the
+  bonus sets 20 projectiles without filling the slots above 10, so those
+  fly as kind 0 with the picture the second scratch rect holds at the
+  launch (CODE 2 0x58ec sets it only for kinds 1 and 2). The flight sets
+  the picture of every projectile in flight anyway, before it is drawn,
+  so nothing shows. Port: **kept**.
 
 - **Sammy's robot drifts to the middle by its bottom** (Sammy CODE 7
   0x3814, level 100's end): bringing the robot to (320, 300) it moves left
