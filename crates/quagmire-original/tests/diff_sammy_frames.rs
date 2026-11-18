@@ -47,6 +47,9 @@ fn apply(script: &str, input: &mut Input, game: &mut Game) {
             let r = &mut game.robot.rect;
             *r = Rect::new(y - (r.bottom - r.top), x, y, x + r.right - r.left);
             game.robot.platform = v[2];
+        } else if let Some(f) = n.strip_prefix("fuel=") {
+            // the recorder's shortcut: the helicopter's fuel (+0x42)
+            game.robot.sammy.fuel = f.parse().unwrap();
         } else if let Some(i) = n.strip_prefix("gone=") {
             // the recorder's shortcut: enemy i gone, as if shot
             game.level.enemies[i.parse::<usize>().unwrap()].active = false;

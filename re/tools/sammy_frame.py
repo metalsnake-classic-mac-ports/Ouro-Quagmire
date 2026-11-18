@@ -27,7 +27,7 @@ SOUNDS = []
 PORTS = 0xA00000
 SHEET = 0xB00000      # stand-in sheet "pointers" (never dereferenced)
 NEXT_PORT = [PORTS + 0x900]   # the next stand-in offscreen port
-# what the game routines draw this frame (not the sprite pass CODE 3 0x778,
+# what the input and the game routines draw this frame (not the sprite pass CODE 3 0x778,
 # the status bar CODE 2 0x53b2 or a level's own drawing CODE 2 0x3f7e) and
 # the sprite queue as the sprite pass finds it: see draw(), queue()
 DRAWN = []
@@ -278,7 +278,11 @@ def step(m, inp):
     QUEUE[0] = ""
     DRAWN.clear()
     QUIET[0] = 0
+    # the input draws too (the up key's head test opens trap doors)
+    LOGGING[0] = True
     m.call_pascal(5, 0x665A, [])
+    LOGGING[0] = False
+    QUIET[0] = 0
     if m.g8(-0x45E) != 0 or m.g8(-0x8CA) == 0:
         inp.ticks += 1
         return False
@@ -364,6 +368,9 @@ def run(m, inp, frames, script, out):
                     top, left, bottom, right = struct.unpack(">4h", m.read(-0x17EE, 8))
                     m.write(-0x17EE, struct.pack(">4h", y - (bottom - top), x, y, x + right - left))
                     m.g16(-0x1800, p)
+                elif n.startswith("fuel="):
+                    # a test's shortcut: the helicopter's fuel (+0x42)
+                    m.g16(-0x1818 + 0x42, int(n[5:]))
                 elif n.startswith("gone="):
                     # a test's shortcut: enemy i gone (its active byte
                     # cleared), as if shot - the projectiles are not ported

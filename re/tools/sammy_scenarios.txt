@@ -2,7 +2,7 @@
 # name | level (New Game into it) | frames | script (frame:input, input = "+"-list of keys a s d w q space,
 #   left right down up, click, mouse=x,y, or "-"; it holds until the next entry; gone=i clears enemy i's
 #   active byte once, as if shot; at=x,y,p puts the robot's left and bottom
-#   there, standing on platform p) [| Random's seed,
+#   there, standing on platform p; fuel=n the helicopter's fuel) [| Random's seed,
 #   default 1]
 start_idle      | 1 | 120 | -
 roll_jump_l1    | 1 | 200 | 60:d 90:- 100:space 102:- 130:d+space 133:d 160:-
@@ -124,3 +124,20 @@ inchworm_knock_l53 | 53 | 250 | 49:gone=3+gone=4+gone=5+gone=6 50:at=300,150,2 5
 # and a roll right past the wire's end (CODE 2 0x6248: the hand off it)
 hook_jump_l82   | 82 | 220 | 49:gone=1+gone=2+gone=3 50:at=380,200,4 51:- 100:d 102:- 106:q 108:- 140:space 142:-
 hook_roll_end_l82 | 82 | 260 | 49:gone=1+gone=2+gone=3 50:at=380,200,4 51:- 100:d 102:- 106:q 108:- 140:d 200:-
+# flying near things (CODE 2 0x6014, CODE 6 0x6eea): up into level 2's
+# vertical mover coming down (held under it, then carried up with it -
+# not on it), up into level 6's horizontal mover (held, then its end
+# pushes the robot aside and it passes), up into level 8's wall 1 from
+# below (its lower end piece holds the head), up through level 25's trap
+# door in platform 2 and down through it again; the robot put there with
+# fuel (fuel=)
+heli_mover_bump_l2 | 2 | 260 | 49:gone=1+gone=2+gone=3+gone=4 50:at=140,470,1+fuel=300 51:- 55:q 57:- 90:w
+heli_mover_l6   | 6 | 360 | 49:gone=1+gone=2+gone=3+gone=4+gone=5 50:at=160,480,1+fuel=400 51:- 55:q 57:- 90:w 250:- 270:s 330:-
+heli_wall_end_l8 | 8 | 200 | 49:gone=1+gone=2+gone=3+gone=4+gone=5+gone=6+gone=7 50:at=178,400,2+fuel=300 51:- 55:q 57:- 90:w
+heli_trap_l25   | 25 | 400 | 49:gone=1+gone=2+gone=3+gone=4 50:at=505,250,1+fuel=400 51:- 55:q 57:- 90:w 220:- 240:s 380:-
+# the hook coming in while the robot ducks (states 40, 41: its picture 1 px
+# to the back; CODE 3 0x1362)
+hook_duck_l1    | 1 | 120 | 60:space 62:space+q 64:- 75:s 80:-
+# the rotor starts with fuel above 6 (CODE 2 0x7122): 7 is enough, and
+# soon out (2 a round) it falls
+heli_low_fuel_l2 | 2 | 160 | 49:gone=1+gone=2+gone=3+gone=4 50:at=140,470,1+fuel=7 51:- 55:q 57:- 90:w

@@ -1009,14 +1009,23 @@ platform, landed with the key), `heli_bump_empty_l57` (up into the top
 platform, held 12 px under it; hovering until the fuel is out, the fall
 and its landing), `heli_wall_l57` (into wall 3 and up along it),
 `heli_wall_top_l57` (over wall 3 and down onto its top),
-`item_invincible_l15`. Planted bugs caught: 12 of 22 (up 1 px and its
-fuel, down 2 px, aiming kept, the kept key not replayed, the platform's
-12 px above, setting down 1 px above, the landing's 6 x, the fuel item,
-invincibility, the item kept, landing with the key). Not reached: a
-mover above or met flying, a wall's lower end met flying, a trap door
-met flying, the Command key held while flying (so the head test every
-frame is not told apart from the up key's), a hard landing between 7 and
-12 px, more than 20 projectiles, fuel of exactly 6-7.
+`item_invincible_l15`; later (with the scenarios' `fuel=n`)
+`heli_mover_bump_l2` (up into a vertical mover coming down: held under
+it, then carried up), `heli_mover_l6` (up into a horizontal mover: held,
+pushed aside by its end, past it; down again), `heli_wall_end_l8` (a
+wall's lower end holds the head), `heli_trap_l25` (up through a trap
+door and down through it), `heli_low_fuel_l2` (7 is enough to start; out
+of fuel it falls). Planted bugs caught: 17 of 22 (up 1 px and its fuel,
+down 2 px, aiming kept, the kept key not replayed, the platform's 12 px
+above, a wall's lower end, a mover above, setting down 1 px above and
+from 1 px under a platform's top, the landing's 6 x, the fuel item,
+invincibility, the item kept, starting from 7, landing with the key).
+Missed: the head test every frame (only with Command held it differs
+from the up key's), the trap door's test 7 px higher (the door opens
+either way when the robot flies through), a horizontal mover met with up
+held from above (`heli_mover_l6` meets it from below), a vertical mover
+not carrying a flying robot, a hard landing between 7 and 12 px, more
+than 20 projectiles.
 
 **The hook and the wires** (2026-11-18). A wire (`-0x1680 + 8 i`, six)
 is a line from x +2 to +4 at y +6. The robot's +4 is the hook out, +5
@@ -1073,7 +1082,8 @@ same frame: equivalent), `-0x3e8` (not in the dump). Not reached: a running jump
 ## The drawing compared (2026-11-18)
 
 `re/tools/sammy_frame.py` records per frame, as `emu_frame.py` does for
-Quagmire, the sprite queue as the sprite pass (CODE 3 0x778) finds it (Q:
+Quagmire (and the input's drawing too: the up key's head test opens trap
+doors), the sprite queue as the sprite pass (CODE 3 0x778) finds it (Q:
 18 slots at `-0x3fe + 34 i`, each the sheet and mask, source, destination,
 old rect) and every drawing call of the game routines (S: CopyBits,
 CopyMask, EraseRect, lines...; not the sprite pass, the status bar CODE 2
@@ -1122,16 +1132,16 @@ Found on the way:
   (FillRect) before it is copied into the offscreen (seen in the sweep:
   levels whose enemies kill the robot standing).
 
-Checked: every scenario (61) and every level standing (the sweep), every
+Checked: every scenario (67) and every level standing (the sweep), every
 frame's queue and drawing equal (planted bugs: `re/tools/mutate.py`, see
 its usage; the scenarios alone in a few seconds each, `--sweep` with the
-levels standing - the game over's fill only the sweep reaches). Planted bugs caught: 18 of 22 (the hook's
+levels standing - the game over's fill only the sweep reaches). Planted bugs caught: 19 of 22 (the hook's
 reach, side, old rect and the old rect's 1 px; the rotor's steps,
 centring, height, rising, sinking and the copy when landed; the domes'
 scan line and picture; the trap door put back and its buffer rect; the
-game over's fill; the ending's wipe). Missed: the hook's 11 at most
-(equivalent: +0x14 never gives more), the hook in state 30 and in states
-40 / 41, the domes 4 and 5 (no robot arrives there in these runs). Not
+game over's fill; the ending's wipe; `hook_duck_l1` since: the hook in
+states 40 / 41). Missed: the hook's 11 at most (equivalent: +0x14 never
+gives more), the hook in state 30, the domes 4 and 5 (no robot arrives there in these runs). Not
 compared: the status bar's drawing,
 the domes' typed password (left out), a level's own drawing (`tests/diff_sammy_draw.rs`
 compares that), the ending's text, the notes' pages.
