@@ -184,7 +184,7 @@ impl Game {
         self.level.clear();
         self.sammy_build(dest);
         self.picture.clear();
-        crate::draw_sammy::still_parts(&mut self.level);
+        self.sammy_picture = crate::draw_sammy::still_parts(&mut self.level);
         self.picture_serial = self.picture_serial.wrapping_add(1);
         self.stamps.push(crate::game::Stamp::Level);
         self.level.prepare_movers();

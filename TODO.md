@@ -78,10 +78,12 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       away), a hit on the red robot while it turns,
       flying: a horizontal mover met from above with up held, a vertical mover
       ridden, the Command key held;
-      the notes' fourteen pages into the pack (CODE 7 0x497c ff.), the frontend (640 x 480,
-      the hook's and rotor's pictures, the ending's text lines and font - the strings
-      into the pack -, its 5-tick frames (`Game::frame_ticks`), and what Abort Game
-      after the ending does with Continue); the game marks items taken, walls and enemies
+      the notes' fourteen pages into the pack (CODE 7 0x497c ff.), the frontend
+      (playable since 2026-11-18, `sammy_play.rs`: next the menus as Quagmire's -
+      level selection, Continue, rewind, keys page, gamepad -, the ending's text
+      lines and font - the strings into the pack -, what Abort Game after the
+      ending does with Continue, the name box and status bar against MAME's
+      screenshot pixel by pixel); the game marks items taken, walls and enemies
       gone, levels solved
 - [ ] A pack for Sammy: the extract tool for its application (levels.txt is read
       and checked; pictures, sounds, frames to come)

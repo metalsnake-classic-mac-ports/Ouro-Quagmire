@@ -326,6 +326,42 @@ test undoes. Planted bugs caught: the mask a pixel off, a ladder a pixel
 right. Not compared: the background (the direct-colour pattern; the port
 shows its stored colours, see below), the name box (text).
 
+**Playing in the port** (2026-11-18): a Sammy pack plays
+(`crates/quagmire/src/sammy_play.rs`, no menus yet: New Game or `--level
+N`, Esc quits; `--frames F --screenshot FILE` writes the window after F
+frames). `sammy_screen.rs` keeps the offscreen, the window, the saved
+backgrounds, the three save buffers and the sheets the game drew into,
+and carries out the level's drawing (now kept in `Game::sammy_picture`),
+the stamps and the sprite pass. What the original does there:
+- **The robot's pictures** (CODE 2 0x2bb6 ff.): sheet 137 and mask 138,
+  both mirrored for facing left (CODE 1 0x5420); the masks it blinks
+  through while invincible (`-0x1858`, `-0x185c`) are mask 138 where a
+  pattern is set - and the pattern is never fetched: `GetIndPattern(…,
+  0, 9)` (CODE 1 0x28d6) does nothing for index 0, so it is the stack's
+  leftovers (BUGS.md). The port takes every other pixel.
+- **The sprite pass** (CODE 3 0x778) is Quagmire's with Sammy's band: no
+  sprite between y 396 and 448 (the status bar); a group that reaches
+  over the band's top is shown above it and below it (Quagmire: above
+  only).
+- **The status bar** (CODE 2 0x53b2, into the window): picture 129 at
+  (0, 396) (CODE 2 0x53e0, at each level, offscreen and window); the
+  energy box (75, 409)-(140, 424) black, red up to energy / 2, yellow
+  while invincible (0x569a); the fuel box (153, 409)-(218, 424) black,
+  green up to fuel / 10 (0x5564); a robot card (sheet 132, (4, 0, 29,
+  32)) per life in slots at x 240, 270, 300, 330, y 406 (0x54ac, 0x5426);
+  a dot per projectile, rows of five 12 px apart from x 379 at y 414,
+  424, 404, 434 (0x5946, 0x5a0a; the dot's picture by its kind, 0x58ec);
+  the score in New York 18, yellow, at (554, 428), with sound 412 at
+  10 000 and 20 000 points (an extra life; 0x5806). Each part is drawn
+  only when it changed; the port draws them from the state every frame.
+- **The name box** (CODE 2 0x3e5a): Chicago 12, "Level N  name" at (9,
+  17); a box from (4, 4) to (text width + 17, 21) filled white, framed
+  black, and a frame 1 px further out in the world's colour (-0x6be).
+  Seen in MAME: red in level 1.
+Checked by eye against MAME's level 1 (positions, the energy box's end
+at x 139); nothing of this is a differential test. Not done: the
+ending's text lines (their strings are not in the pack), the menus.
+
 **The background's colours** (decided by the user 2026-11-17): Sammy's
 background patterns are 16-bit direct colour (patType 3). On the 8-bit
 screen the original dithers them onto the system palette (MAME, level 1:

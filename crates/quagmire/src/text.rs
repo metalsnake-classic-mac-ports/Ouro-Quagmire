@@ -131,9 +131,14 @@ impl Fonts {
     }
 
     /// Draw the lines into an RGBA image of `k` window pixels per picture
-    /// pixel.
+    /// pixel (Quagmire's picture size).
     pub fn draw(&self, lines: &[Line], k: usize) -> Vec<u8> {
-        let (width, height) = (WIDTH * k, HEIGHT * k);
+        self.draw_sized(lines, k, WIDTH, HEIGHT)
+    }
+
+    /// The same for a picture of `width` x `height` (Sammy's 640 x 480).
+    pub fn draw_sized(&self, lines: &[Line], k: usize, width: usize, height: usize) -> Vec<u8> {
+        let (width, height) = (width * k, height * k);
         let mut rgba = vec![0u8; width * height * 4];
         let k = k as f32;
         for line in lines {

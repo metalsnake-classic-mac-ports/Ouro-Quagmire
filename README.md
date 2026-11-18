@@ -45,6 +45,18 @@ SDL3 comes from Homebrew on macOS (`brew install sdl3`).
 
 The tests against the original are skipped when `re/work` is missing.
 
+## Sammy the Cyclebot
+
+Quagmire's sequel (Tony Small, 1995) is ported in the same workspace. Its
+pack is made from Sammy's application (MacBinary or resource fork) by the same tool, and the game
+plays it (no menus yet: a new game starts at once, Esc quits):
+
+      cargo run --release --bin ouro-quagmire-extract -- re/work/sammy/files/Sammy.bin ouro-sammy-data.zip
+      cargo run --release --bin ouro-quagmire -- ouro-sammy-data.zip [--level N]
+
+The keys are Quagmire's; the mouse aims, its button throws. As in all
+Ouro ports the deaths are counted instead of lives.
+
 ## Working on it
 
 The original (`Quagmire.sit`) is not part of this repository. To build the

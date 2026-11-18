@@ -12,8 +12,7 @@
 //! and crawler options).
 //!
 //! A pack of Sammy the Cyclebot (Quagmire's sequel; ouro-quagmire-extract
-//! on Sammy's application) is not playable yet: `--level N --screenshot
-//! FILE` writes a level's picture.
+//! on Sammy's application) plays Sammy, without menus yet (`sammy_play`).
 
 mod audio;
 mod credits;
@@ -25,6 +24,8 @@ mod pad;
 mod records;
 mod render;
 mod sammy;
+mod sammy_play;
+mod sammy_screen;
 mod save;
 mod settings;
 mod speed;
@@ -77,25 +78,7 @@ fn build(scripts: &[Script], number: i16) -> Level {
     level
 }
 
-/// A Sammy the Cyclebot pack: not playable yet; `--level N --screenshot
-/// FILE` writes level N as Sammy's drawing leaves it (built as New Game
-/// does, without the name box and the sprites).
-fn sammy_main(files: &std::collections::BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: Option<&str>) -> Result<()> {
-    use quagmire_core::level::{Kept, Level, Title};
-    let (Some(number), Some(out)) = (number, screenshot) else {
-        return Err(anyhow!("a Sammy the Cyclebot pack: not playable yet - --level N --screenshot FILE writes a level's picture"));
-    };
-    let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
-    let script = scripts.iter().find(|s| s.number == number).ok_or_else(|| anyhow!("no level {number}"))?;
-    let mut level = Level { title: Title::Sammy, ..Level::default() };
-    level.clear();
-    level.kept = Kept::new_game();
-    level.build(script, 0, &mut quagmire_core::random::Random::new(1));
-    let assets = sammy::Assets::load(files)?;
-    write_bmp(out, &sammy::level_picture(&mut level, &assets)?)
-}
-
-fn write_bmp(path: &str, c: &Canvas) -> Result<()> {
+pub(crate) fn write_bmp(path: &str, c: &Canvas) -> Result<()> {
     let row = (c.width * 3).div_ceil(4) * 4;
     let size = 54 + row * c.height;
     let mut b = Vec::with_capacity(size);
@@ -166,7 +149,7 @@ fn main() -> Result<()> {
     }
     let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
     if sammy::is_sammy(&files) {
-        return sammy_main(&files, number, screenshot.as_deref());
+        return sammy_play::run(&files, number, screenshot.as_deref(), frames);
     }
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let mut assets = Assets::load(&files)?;
@@ -762,15 +745,16 @@ fn quit(game: &Game, screen: &render::Screen, timeline: &mut timeline::Timeline)
 }
 
 /// A picture with its texts, at twice the size (for screenshots).
-fn with_text(w: &Canvas, fonts: &text::Fonts, lines: &[text::Line]) -> Canvas {
-    let rgba = fonts.draw(lines, 2);
-    let mut big = Canvas::new(WIDTH * 2, HEIGHT * 2);
-    for y in 0..HEIGHT * 2 {
-        for x in 0..WIDTH * 2 {
-            let p = w.rgb[(y / 2) * WIDTH + x / 2];
-            let t = &rgba[(y * WIDTH * 2 + x) * 4..][..4];
+pub(crate) fn with_text(w: &Canvas, fonts: &text::Fonts, lines: &[text::Line]) -> Canvas {
+    let (width, height) = (w.width, w.height);
+    let rgba = fonts.draw_sized(lines, 2, width, height);
+    let mut big = Canvas::new(width * 2, height * 2);
+    for y in 0..height * 2 {
+        for x in 0..width * 2 {
+            let p = w.rgb[(y / 2) * width + x / 2];
+            let t = &rgba[(y * width * 2 + x) * 4..][..4];
             let a = t[3] as u32;
-            big.rgb[y * WIDTH * 2 + x] = std::array::from_fn(|i| ((t[i] as u32 * a + p[i] as u32 * (255 - a)) / 255) as u8);
+            big.rgb[y * width * 2 + x] = std::array::from_fn(|i| ((t[i] as u32 * a + p[i] as u32 * (255 - a)) / 255) as u8);
         }
     }
     big
@@ -781,7 +765,7 @@ fn with_text(w: &Canvas, fonts: &text::Fonts, lines: &[text::Line]) -> Canvas {
 /// resolution: k window pixels per picture pixel; their texture is made
 /// again only when they change.
 #[allow(clippy::too_many_arguments)]
-fn present<'a>(
+pub(crate) fn present<'a>(
     canvas: &mut sdl3::render::WindowCanvas,
     texture: &mut sdl3::render::Texture,
     creator: &'a sdl3::render::TextureCreator<sdl3::video::WindowContext>,
@@ -791,8 +775,10 @@ fn present<'a>(
     text_texture: &mut Option<(sdl3::render::Texture<'a>, usize)>,
     text_shown: &mut Option<(Vec<text::Line>, usize)>,
 ) -> Result<()> {
+    // the picture's size: Quagmire's 512 x 364, Sammy's 640 x 480
+    let (width, height) = (picture.width, picture.height);
     texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
-        for (y, line) in picture.rgb.chunks_exact(WIDTH).enumerate() {
+        for (y, line) in picture.rgb.chunks_exact(width).enumerate() {
             for (x, p) in line.iter().enumerate() {
                 buf[y * pitch + x * 3..y * pitch + x * 3 + 3].copy_from_slice(p);
             }
@@ -802,16 +788,16 @@ fn present<'a>(
     canvas.clear();
     canvas.copy(texture, None, None)?;
     let (ow, oh) = canvas.output_size()?;
-    let k = ((ow as usize / WIDTH).min(oh as usize / HEIGHT)).max(1);
+    let k = ((ow as usize / width).min(oh as usize / height)).max(1);
     if text_shown.as_ref() != Some(&(lines.clone(), k)) {
         if text_texture.as_ref().is_none_or(|t| t.1 != k) {
-            let mut t = creator.create_texture_streaming(PixelFormat::ABGR8888, (WIDTH * k) as u32, (HEIGHT * k) as u32)?;
+            let mut t = creator.create_texture_streaming(PixelFormat::ABGR8888, (width * k) as u32, (height * k) as u32)?;
             t.set_blend_mode(sdl3::render::BlendMode::Blend);
             *text_texture = Some((t, k));
         }
-        let rgba = fonts.draw(&lines, k);
+        let rgba = fonts.draw_sized(&lines, k, width, height);
         if let Some((t, _)) = text_texture {
-            t.update(None, &rgba, WIDTH * k * 4)?;
+            t.update(None, &rgba, width * k * 4)?;
         }
         *text_shown = Some((lines, k));
     }
@@ -823,9 +809,10 @@ fn present<'a>(
 
 /// A line of text in a dark box at the top of the play window (SDL's
 /// built-in 8x8 font).
-fn overlay(canvas: &mut sdl3::render::WindowCanvas, text: &str) -> Result<()> {
+pub(crate) fn overlay(canvas: &mut sdl3::render::WindowCanvas, text: &str) -> Result<()> {
     let w = 8.0 * text.len() as f32;
-    let (x, y) = ((WIDTH as f32 - w) / 2.0, 8.0);
+    let width = canvas.logical_size().0.max(1) as f32;
+    let (x, y) = ((width - w) / 2.0, 8.0);
     canvas.set_draw_color(sdl3::pixels::Color::RGB(0, 0, 0));
     canvas.fill_rect(sdl3::render::FRect::new(x - 4.0, y - 3.0, w + 8.0, 14.0))?;
     canvas.set_draw_color(sdl3::pixels::Color::RGB(255, 255, 255));
@@ -847,7 +834,7 @@ fn aim_mouse((h, v): (i16, i16)) -> (i16, i16) {
 
 /// The mouse in the play window's coordinates (`GetMouse`), from the
 /// window's: outside the picture it goes on beyond its edges.
-fn play_mouse(canvas: &sdl3::render::WindowCanvas, x: f32, y: f32) -> (i16, i16) {
+pub(crate) fn play_mouse(canvas: &sdl3::render::WindowCanvas, x: f32, y: f32) -> (i16, i16) {
     let (mut fx, mut fy) = (0.0f32, 0.0f32);
     // SAFETY: the renderer is alive; the out pointers are valid
     unsafe {

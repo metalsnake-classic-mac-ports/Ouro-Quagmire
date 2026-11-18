@@ -116,6 +116,12 @@ port does (kept / fixed / option) and why.
   a system error. Not seen (the lance starts 10 px below the knight's
   top and rises). Port: **fixed** outright (a crash): a distance of 0
   counts as a slope above 5, the lance flies on level.
+- **Sammy's blink mask from a pattern never loaded** (Sammy CODE 2
+  0x2c50): the mask the invincible robot is drawn through is its mask
+  where a pattern is set; the pattern comes from `GetIndPattern(pat, 0,
+  9)` (CODE 1 0x28d6), which leaves `pat` alone for index 0 - so it is
+  whatever the stack held. The look of the blinking may differ from run
+  to run. Port: every other pixel.
 - **Sammy's knight's lance slows only to the left** (Sammy CODE 6
   0x66e, kind 19): going down to the left (24), the lance is put back 3 px
   every frame while the knight has been hit (+6 above 0), so it moves 2

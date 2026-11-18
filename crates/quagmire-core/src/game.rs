@@ -353,6 +353,10 @@ pub struct Game {
     /// when the robot came in (`crate::draw::still_parts`), for the
     /// frontend's level picture; `picture_serial` counts the levels entered.
     pub picture: Vec<crate::draw::Blit>,
+    /// Sammy: the level's drawing (CODE 2 0x40bc, `crate::draw_sammy`) as
+    /// QuickDraw calls, for the frontend; `picture` stays empty
+    #[serde(default)]
+    pub sammy_picture: Vec<crate::draw_sammy::Paint>,
     pub picture_serial: u32,
     /// This frame's changes to the level picture.
     pub stamps: Vec<Stamp>,
@@ -441,6 +445,7 @@ impl Game {
             frame_mouse: (0, 0),
             unported: None,
             picture: Vec::new(),
+            sammy_picture: Vec::new(),
             picture_serial: 0,
             stamps: Vec::new(),
             count_deaths: false,

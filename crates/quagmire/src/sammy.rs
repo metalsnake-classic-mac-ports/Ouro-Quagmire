@@ -24,15 +24,18 @@ pub fn is_sammy(files: &BTreeMap<String, Vec<u8>>) -> bool {
     files.get("pack.txt").is_some_and(|t| String::from_utf8_lossy(t).lines().nth(1) == Some(MARK))
 }
 
-/// Sammy's pictures (sheets and masks alike, opaque) and patterns.
+/// Sammy's pictures (sheets and masks alike, opaque) and patterns; the
+/// pictures also as canvases, with those the start-up makes from them
+/// (`crate::sammy_screen::ROBOT_LEFT` ...).
 pub struct Assets {
     pub pictures: BTreeMap<i16, Image>,
     pub patterns: BTreeMap<i16, Image>,
+    canvases: BTreeMap<i16, Canvas>,
 }
 
 impl Assets {
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
-        let mut a = Assets { pictures: BTreeMap::new(), patterns: BTreeMap::new() };
+        let mut a = Assets { pictures: BTreeMap::new(), patterns: BTreeMap::new(), canvases: BTreeMap::new() };
         for (name, data) in files {
             let Some((dir, file)) = name.split_once('/') else { continue };
             let Some(id) = file.strip_suffix(".png").and_then(|s| s.parse::<i16>().ok()) else { continue };
@@ -43,12 +46,63 @@ impl Assets {
             };
             map.insert(id, decode_png(data).with_context(|| name.clone())?);
         }
+        for (&id, img) in &a.pictures {
+            a.canvases.insert(id, to_canvas(img));
+        }
+        a.robot_pictures();
         Ok(a)
+    }
+
+    /// CODE 2 0x2bb6 ff.: the robot's sheet and mask mirrored for facing
+    /// left (CODE 1 0x5420), and the masks it blinks through while
+    /// invincible: its mask where a pattern is set. That pattern is
+    /// `GetIndPattern(…, 0, 9)` - index 0, which fetches nothing, so the
+    /// original's is whatever its stack held (NOTES-Sammy.md); the port
+    /// takes every other pixel.
+    fn robot_pictures(&mut self) {
+        use crate::sammy_screen::{BLINK_MASK, BLINK_MASK_LEFT, ROBOT, ROBOT_LEFT, ROBOT_MASK, ROBOT_MASK_LEFT};
+        let (Some(sheet), Some(mask)) = (self.canvases.get(&ROBOT).cloned(), self.canvases.get(&ROBOT_MASK).cloned()) else { return };
+        let mut blink = mask.clone();
+        for y in 0..blink.height {
+            for x in 0..blink.width {
+                if (x + y) % 2 == 1 {
+                    blink.rgb[y * blink.width + x] = [255, 255, 255];
+                }
+            }
+        }
+        self.canvases.insert(ROBOT_LEFT, mirrored(&sheet));
+        self.canvases.insert(ROBOT_MASK_LEFT, mirrored(&mask));
+        self.canvases.insert(BLINK_MASK_LEFT, mirrored(&blink));
+        self.canvases.insert(BLINK_MASK, blink);
+    }
+
+    /// A picture (or a made one) by its id.
+    pub fn canvas(&self, id: i16) -> Option<&Canvas> {
+        self.canvases.get(&id)
     }
 
     fn picture(&self, id: i16) -> Result<&Image> {
         self.pictures.get(&id).ok_or_else(|| anyhow!("picture {id} missing"))
     }
+}
+
+fn to_canvas(img: &Image) -> Canvas {
+    let mut c = Canvas::new(img.width, img.height);
+    for (k, p) in img.rgba.chunks_exact(4).enumerate() {
+        c.rgb[k] = [p[0], p[1], p[2]];
+    }
+    c
+}
+
+/// Left to right.
+fn mirrored(c: &Canvas) -> Canvas {
+    let mut out = c.clone();
+    for y in 0..c.height {
+        for x in 0..c.width {
+            out.rgb[y * c.width + x] = c.rgb[y * c.width + c.width - 1 - x];
+        }
+    }
+    out
 }
 
 fn pixel(img: &Image, x: i32, y: i32) -> Option<[u8; 3]> {

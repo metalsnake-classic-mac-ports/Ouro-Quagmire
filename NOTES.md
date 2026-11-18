@@ -1935,6 +1935,13 @@ Rust workspace (see README). What is ported and tested:
 
 ## Port improvements
 
+- **Sammy's status bar by the ports' rules** (rules 1-3): at its left the
+  level's number and its time; one robot card and "×" with the deaths in
+  place of a card per life; the name box at the top left as the original
+  draws it.
+- **Sammy's blinking robot**: the original's blink mask comes from a
+  pattern it never loads (BUGS.md); the port blinks through every other
+  pixel.
 - **Sammy's background patterns in their stored colours** (decided by
   the user 2026-11-17): the original dithers the 16-bit direct-colour
   patterns onto the 8-bit system palette; the port shows the colours the

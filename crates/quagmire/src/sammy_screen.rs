@@ -1,0 +1,537 @@
+//! Sammy the Cyclebot's screen in play: the level's offscreen and the
+//! window (640 x 480 each), carrying out what the core asks for - the
+//! level's drawing (`Game::sammy_picture`, CODE 2 0x40bc), the game
+//! routines' stamps, the sprite pass (CODE 3 0x778) - and the status bar
+//! (CODE 2 0x53b2) and name box (CODE 2 0x3e5a) by the ports' rules.
+//! Pure: RGB canvases, no SDL.
+//!
+//! Sammy draws with separate masks (CopyMask): a mask picture is black
+//! where the sheet's pixel is drawn. Facing left the robot comes from a
+//! mirrored copy of its sheet and mask (CODE 1 0x5420), as Quagmire's.
+
+use std::collections::BTreeMap;
+
+use quagmire_core::draw_sammy::{Buffer, ENEMY_SHEETS, Paint, Port, set_sheet};
+use quagmire_core::game::{Game, Sheet, Source, Sprite, Stamp, Surface};
+use quagmire_core::rect::Rect;
+
+use crate::render::{Canvas, quickdraw_color};
+use crate::sammy::{Assets, HEIGHT, WIDTH};
+use crate::text::{Face, Fonts, Line};
+
+/// The robot's sheet and mask (CODE 2 0x2bb6: PICT 137, 138).
+pub const ROBOT: i16 = 137;
+pub const ROBOT_MASK: i16 = 138;
+/// The port's names for the pictures the start-up makes from them: the
+/// mirrored sheet and mask (`-0x186c`, `-0x1868`) and the masks the robot
+/// blinks through while invincible (`-0x1858` right, `-0x185c` left).
+pub const ROBOT_LEFT: i16 = -137;
+pub const ROBOT_MASK_LEFT: i16 = -138;
+pub const BLINK_MASK: i16 = -1;
+pub const BLINK_MASK_LEFT: i16 = -2;
+
+/// Small things: projectiles, the domes, the robot's card (`-0x1880`,
+/// mask `-0x187c`).
+const SMALL: i16 = 132;
+const SMALL_MASK: i16 = 131;
+
+/// The status bar's band (CODE 3 0x778 draws no sprite there) and its
+/// picture (`-0x46a`, copied to (0, 396) at every level: CODE 2 0x53e0).
+pub const BAR_TOP: i16 = 396;
+pub const BAR_BOTTOM: i16 = 448;
+const BAR_PICTURE: i16 = 129;
+
+const BLACK: [u8; 3] = [0, 0, 0];
+const WHITE: [u8; 3] = [255, 255, 255];
+const YELLOW: [u8; 3] = [255, 255, 0];
+
+/// The original's pictures while playing.
+pub struct Screen {
+    pub offscreen: Canvas,
+    pub window: Canvas,
+    /// The window without the sprites (their places restored from the
+    /// offscreen): what they are drawn over between game frames
+    bare: Canvas,
+    /// `-0x1878`: where the sprite pass composes a group
+    scratch: Canvas,
+    /// The backgrounds saved under enemies 1-7 (`-0x197a + 4 i`, 18 x 32)
+    saved: Vec<Canvas>,
+    /// The save buffers of the level's drawing (items, the lock's wall,
+    /// the trap doors)
+    buffers: [Canvas; 3],
+    /// Sheets the game drew into (the hopper's eyes go into its kind's
+    /// sheet, CODE 3 0x1b88): copies of the pack's, by PICT id
+    changed: BTreeMap<i16, Canvas>,
+    /// The background pattern the level was drawn with (`EraseRect`'s)
+    pattern: i16,
+    serial: Option<u32>,
+    /// The sprites' places in the frame before and in this one, by id
+    before: Vec<(u16, Rect)>,
+    now: Vec<(u16, Rect)>,
+    /// The name box's text, as the level's drawing left it
+    name_box: Option<String>,
+}
+
+fn buffer_index(b: Buffer) -> usize {
+    match b {
+        Buffer::Items => 0,
+        Buffer::LockWall => 1,
+        Buffer::TrapDoors => 2,
+    }
+}
+
+/// Pixels read from a picture: `width` x `height`, None outside it.
+struct Grab {
+    width: i32,
+    height: i32,
+    pixels: Vec<Option<[u8; 3]>>,
+}
+
+impl Grab {
+    /// The pixel for (x, y) of a destination of (dw, dh): QuickDraw
+    /// stretches the source to the destination.
+    fn at(&self, x: i32, y: i32, dw: i32, dh: i32) -> Option<[u8; 3]> {
+        if self.width <= 0 || self.height <= 0 {
+            return None;
+        }
+        let (sx, sy) = (x * self.width / dw, y * self.height / dh);
+        self.pixels[(sy * self.width + sx) as usize]
+    }
+}
+
+fn grab(c: &Canvas, r: Rect) -> Grab {
+    let (w, h) = ((r.right - r.left).max(0) as i32, (r.bottom - r.top).max(0) as i32);
+    let mut pixels = Vec::with_capacity((w * h) as usize);
+    for y in r.top..r.top + h as i16 {
+        for x in r.left..r.left + w as i16 {
+            pixels.push(c.get(x, y));
+        }
+    }
+    Grab { width: w, height: h, pixels }
+}
+
+/// Pixels into `dst` (stretched from `src`), where the mask is black (no
+/// mask: everywhere).
+fn put(to: &mut Canvas, dst: Rect, src: &Grab, mask: Option<&Grab>) {
+    let (dw, dh) = ((dst.right - dst.left) as i32, (dst.bottom - dst.top) as i32);
+    if dw <= 0 || dh <= 0 {
+        return;
+    }
+    for y in 0..dh {
+        let dy = dst.top as i32 + y;
+        if dy < 0 || dy >= to.height as i32 {
+            continue;
+        }
+        for x in 0..dw {
+            let dx = dst.left as i32 + x;
+            if dx < 0 || dx >= to.width as i32 {
+                continue;
+            }
+            if let Some(m) = mask
+                && m.at(x, y, dw, dh) != Some(BLACK)
+            {
+                continue;
+            }
+            if let Some(p) = src.at(x, y, dw, dh) {
+                to.rgb[dy as usize * to.width + dx as usize] = p;
+            }
+        }
+    }
+}
+
+/// Copy `r` of `from` into the same place of `to`.
+fn copy_same(from: &Canvas, to: &mut Canvas, r: Rect) {
+    for y in r.top.max(0)..r.bottom.min(from.height.min(to.height) as i16) {
+        for x in r.left.max(0)..r.right.min(from.width.min(to.width) as i16) {
+            let o = y as usize * from.width + x as usize;
+            to.rgb[o] = from.rgb[o];
+        }
+    }
+}
+
+fn empty(r: Rect) -> bool {
+    r.top >= r.bottom || r.left >= r.right
+}
+
+/// QuickDraw `SectRect` as a test.
+fn meets(a: Rect, b: Rect) -> bool {
+    a.top.max(b.top) < a.bottom.min(b.bottom) && a.left.max(b.left) < a.right.min(b.right)
+}
+
+/// QuickDraw `UnionRect` (an empty rect adds nothing).
+fn union(a: Rect, b: Rect) -> Rect {
+    match (empty(a), empty(b)) {
+        (true, true) => Rect::default(),
+        (true, false) => b,
+        (false, true) => a,
+        _ => Rect::new(a.top.min(b.top), a.left.min(b.left), a.bottom.max(b.bottom), a.right.max(b.right)),
+    }
+}
+
+/// A sprite's sheet and mask by PICT id (the port's ids for the robot's
+/// made pictures).
+fn sheet_ids(sheet: Sheet, game: &Game) -> (i16, i16) {
+    match sheet {
+        Sheet::RobotRight => (ROBOT, ROBOT_MASK),
+        Sheet::RobotLeft => (ROBOT_LEFT, ROBOT_MASK_LEFT),
+        Sheet::RobotInvincible(true) => (ROBOT, BLINK_MASK),
+        Sheet::RobotInvincible(false) => (ROBOT_LEFT, BLINK_MASK_LEFT),
+        Sheet::Mover => set_sheet(game.level.drawn.set),
+        Sheet::Projectile => (SMALL, SMALL_MASK),
+        Sheet::Enemy(k) => {
+            let id = ENEMY_SHEETS.get(k as usize).copied().unwrap_or(0);
+            (id, id + 1)
+        }
+        Sheet::Bonus => (220, 221),
+        Sheet::Ending => (quagmire_core::sammy_ending::ENDING_PICTURE, quagmire_core::sammy_ending::ENDING_MASK),
+        Sheet::Hook => (188, 189),
+        Sheet::Rotor => (186, 187),
+    }
+}
+
+/// Enemy i's sheet (`-0x1858 + 4 i`): its kind's own.
+fn slot_sheet(game: &Game, i: u8) -> i16 {
+    let kind = game.level.enemies.get(i as usize).map_or(0, |e| e.kind);
+    ENEMY_SHEETS.get(kind as usize).copied().unwrap_or(0)
+}
+
+impl Screen {
+    pub fn new() -> Screen {
+        let full = || Canvas::new(WIDTH, HEIGHT);
+        Screen {
+            offscreen: full(),
+            window: full(),
+            bare: full(),
+            scratch: full(),
+            saved: (0..8).map(|_| Canvas::new(18, 32)).collect(),
+            buffers: [full(), full(), full()],
+            changed: BTreeMap::new(),
+            pattern: 0,
+            serial: None,
+            before: Vec::new(),
+            now: Vec::new(),
+            name_box: None,
+        }
+    }
+
+    /// A sheet as the game has it now (changed or the pack's).
+    fn sheet<'a>(&'a self, id: i16, assets: &'a Assets) -> Option<&'a Canvas> {
+        self.changed.get(&id).or_else(|| assets.canvas(id))
+    }
+
+    /// After a frame of the core: the level drawn when one was entered,
+    /// its stamps, the sprite pass, the status bar.
+    pub fn update(&mut self, game: &Game, assets: &Assets, fonts: &Fonts) {
+        if self.serial != Some(game.picture_serial) && !game.stamps.contains(&Stamp::Level) {
+            self.enter(game, assets, fonts);
+        }
+        for st in &game.stamps {
+            self.stamp(st, game, assets, fonts);
+        }
+        let moved_on = self.serial == Some(game.picture_serial);
+        self.serial = Some(game.picture_serial);
+        self.bare = self.window.clone();
+        self.sprite_pass(game, assets);
+        self.before = if moved_on { std::mem::take(&mut self.now) } else { Vec::new() };
+        self.now = game.sprites.iter().map(|s| (s.id, s.dest)).collect();
+        status_bar(&mut self.window, game, assets);
+        status_bar(&mut self.bare, game, assets);
+    }
+
+    /// The level's drawing (CODE 2 0x40bc) into the offscreen and the
+    /// window, its saves into the buffers.
+    fn enter(&mut self, game: &Game, assets: &Assets, fonts: &Fonts) {
+        self.changed.clear();
+        let mut port = Port::Level;
+        for p in &game.sammy_picture {
+            match *p {
+                Paint::SetPort(to) => port = to,
+                Paint::Background(id) => {
+                    self.pattern = id;
+                    if let Some(pattern) = assets.patterns.get(&id) {
+                        self.offscreen.tile(pattern);
+                        self.window.tile(pattern);
+                    }
+                }
+                Paint::Mask { sheet, mask, src, mask_rect, dst } => {
+                    let (Some(s), Some(m)) = (assets.canvas(sheet), assets.canvas(mask)) else { continue };
+                    let (s, m) = (grab(s, src), grab(m, mask_rect));
+                    put(self.port(port), dst, &s, Some(&m));
+                }
+                Paint::Save { buffer, src, dst } => {
+                    let g = grab(&self.offscreen, src);
+                    put(&mut self.buffers[buffer_index(buffer)], dst, &g, None);
+                }
+                Paint::Line { from, to, color } => self.port(port).line(from, to, (1, 1), quickdraw_color(color)),
+                Paint::NameBox => {
+                    let frame = game.level.world.frame_color;
+                    name_box(self.port(port), &game.level, frame, fonts);
+                    self.name_box = Some(name_text(&game.level));
+                }
+                Paint::Present => self.window = self.offscreen.clone(),
+            }
+        }
+    }
+
+    fn port(&mut self, p: Port) -> &mut Canvas {
+        match p {
+            Port::Level => &mut self.offscreen,
+            Port::Window => &mut self.window,
+        }
+    }
+
+    fn surface(&mut self, s: Surface, game: &Game, assets: &Assets) -> Option<&mut Canvas> {
+        Some(match s {
+            Surface::Offscreen => &mut self.offscreen,
+            Surface::Window => &mut self.window,
+            Surface::Saved(i) => self.saved.get_mut(i as usize)?,
+            Surface::Buffer(b) => &mut self.buffers[buffer_index(b)],
+            Surface::Slot(i) => {
+                let id = slot_sheet(game, i);
+                if !self.changed.contains_key(&id) {
+                    let copy = assets.canvas(id)?.clone();
+                    self.changed.insert(id, copy);
+                }
+                self.changed.get_mut(&id)?
+            }
+        })
+    }
+
+    fn read(&self, from: Source, r: Rect, game: &Game, assets: &Assets) -> Option<Grab> {
+        let c = match from {
+            Source::Offscreen => &self.offscreen,
+            Source::Window => &self.window,
+            Source::Small => self.sheet(SMALL, assets)?,
+            Source::SmallMask => self.sheet(SMALL_MASK, assets)?,
+            Source::Enemy(k) => self.sheet(*ENEMY_SHEETS.get(k as usize)?, assets)?,
+            Source::EnemyMask(k) => self.sheet(*ENEMY_SHEETS.get(k as usize)? + 1, assets)?,
+            Source::Saved(i) => self.saved.get(i as usize)?,
+            Source::Slot(i) => self.sheet(slot_sheet(game, i), assets)?,
+            Source::Picture(id) => self.sheet(id, assets)?,
+            Source::Buffer(b) => &self.buffers[buffer_index(b)],
+        };
+        Some(grab(c, r))
+    }
+
+    fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets, fonts: &Fonts) {
+        match *st {
+            Stamp::Level => self.enter(game, assets, fonts),
+            // the ending's text lines: their strings are not in the pack yet
+            Stamp::EndingText { .. } => {}
+            Stamp::Erase { to, rect } => {
+                let Some(p) = assets.patterns.get(&self.pattern) else { return };
+                let Some(c) = self.surface(to, game, assets) else { return };
+                for y in rect.top.max(0)..rect.bottom.min(c.height as i16) {
+                    for x in rect.left.max(0)..rect.right.min(c.width as i16) {
+                        let (x, y) = (x as usize, y as usize);
+                        let o = ((y % p.height) * p.width + x % p.width) * 4;
+                        c.rgb[y * c.width + x] = [p.rgba[o], p.rgba[o + 1], p.rgba[o + 2]];
+                    }
+                }
+            }
+            Stamp::Copy { from, to, src, dst } => {
+                let Some(g) = self.read(from, src, game, assets) else { return };
+                if let Some(c) = self.surface(to, game, assets) {
+                    put(c, dst, &g, None);
+                }
+            }
+            Stamp::Mask { from, mask, to, src, mask_rect, dst } => {
+                let (Some(g), Some(m)) = (self.read(from, src, game, assets), self.read(mask, mask_rect, game, assets)) else { return };
+                if let Some(c) = self.surface(to, game, assets) {
+                    put(c, dst, &g, Some(&m));
+                }
+            }
+            Stamp::Line { to, from, end, pen, color } => {
+                if let Some(c) = self.surface(to, game, assets) {
+                    c.line(from, end, pen, quickdraw_color(color));
+                }
+            }
+            Stamp::Fill { to, rect } => {
+                if let Some(c) = self.surface(to, game, assets) {
+                    c.fill(rect, BLACK);
+                }
+            }
+        }
+    }
+
+    /// A sprite through its mask; `keep_bar`: the status bar's rows stay
+    /// as they were (drawn between game frames).
+    fn draw_sprite(&self, out: &mut Canvas, s: &Sprite, game: &Game, assets: &Assets, keep_bar: bool) {
+        let (sheet, mask) = sheet_ids(s.sheet, game);
+        let (Some(c), Some(m)) = (self.sheet(sheet, assets), assets.canvas(mask)) else { return };
+        let (g, mg) = (grab(c, s.source), grab(m, s.source));
+        let band = (BAR_TOP as usize * out.width)..(BAR_BOTTOM as usize * out.width).min(out.rgb.len());
+        let kept = keep_bar.then(|| out.rgb[band.clone()].to_vec());
+        put(out, s.dest, &g, Some(&mg));
+        if let Some(rows) = kept {
+            out.rgb[band].copy_from_slice(&rows);
+        }
+    }
+
+    /// CODE 3 0x778: each queued sprite's old and new place, merged with
+    /// every other such place it meets (again and again); the group's
+    /// rect cut at the status bar's band - one that reaches over it is
+    /// shown above and below it (Quagmire's only above) -, the offscreen
+    /// copied there into the scratch picture, the group's sprites drawn
+    /// over it in queue order, the rect shown in the window.
+    fn sprite_pass(&mut self, game: &Game, assets: &Assets) {
+        let q = &game.sprites;
+        let places: Vec<Rect> = q.iter().map(|s| union(s.old, s.dest)).collect();
+        let mut free = vec![true; q.len()];
+        for i in 0..q.len() {
+            if !free[i] {
+                continue;
+            }
+            let mut r = places[i];
+            let mut group = vec![false; q.len()];
+            loop {
+                let mut grew = false;
+                for j in 0..q.len() {
+                    if free[j] && meets(r, places[j]) {
+                        free[j] = false;
+                        group[j] = true;
+                        r = union(r, places[j]);
+                        grew = true;
+                    }
+                }
+                if !grew {
+                    break;
+                }
+            }
+            group[i] = true;
+            let mut both = false;
+            if meets(r, Rect::new(BAR_TOP, 0, BAR_BOTTOM, WIDTH as i16)) {
+                if r.top < BAR_TOP && r.bottom > BAR_TOP {
+                    both = true;
+                } else if r.top < BAR_TOP {
+                    r.bottom = BAR_TOP;
+                } else if r.bottom > BAR_TOP {
+                    r.top = BAR_BOTTOM;
+                } else {
+                    continue;
+                }
+            }
+            copy_same(&self.offscreen, &mut self.scratch, r);
+            let mut scratch = std::mem::replace(&mut self.scratch, Canvas::new(0, 0));
+            for (s, _) in q.iter().zip(&group).filter(|(_, g)| **g) {
+                self.draw_sprite(&mut scratch, s, game, assets, false);
+            }
+            let parts = if both {
+                vec![Rect::new(r.top, r.left, BAR_TOP, r.right), Rect::new(BAR_BOTTOM, r.left, r.bottom, r.right)]
+            } else {
+                vec![r]
+            };
+            for p in parts {
+                copy_same(&scratch, &mut self.window, p);
+                copy_same(&self.offscreen, &mut self.bare, p);
+            }
+            self.scratch = scratch;
+        }
+    }
+
+    /// The window at `alpha` (0..1) of the way from the last game frame to
+    /// the next: the sprites over the bare window between where they were
+    /// the frame before and where they are now (as Quagmire's
+    /// `render::Screen::between`).
+    pub fn between(&self, alpha: f32, game: &Game, assets: &Assets) -> Canvas {
+        if alpha >= 1.0 || self.before.is_empty() {
+            return self.window.clone();
+        }
+        let mut out = self.bare.clone();
+        for s in &game.sprites {
+            let mut s = *s;
+            if let Some(&(_, b)) = self.before.iter().find(|(id, _)| *id == s.id) {
+                let (dx, dy) = (s.dest.left - b.left, s.dest.top - b.top);
+                let same_size = s.dest.right - s.dest.left == b.right - b.left && s.dest.bottom - s.dest.top == b.bottom - b.top;
+                if same_size && dx.abs() <= 32 && dy.abs() <= 32 {
+                    let back = |d: i16| ((1.0 - alpha) * d as f32).round() as i16;
+                    let (bx, by) = (back(dx), back(dy));
+                    s.dest = Rect::new(s.dest.top - by, s.dest.left - bx, s.dest.bottom - by, s.dest.right - bx);
+                }
+            }
+            self.draw_sprite(&mut out, &s, game, assets, true);
+        }
+        out
+    }
+
+    /// The texts over the picture: the name box's (Chicago 12), and in the
+    /// status bar by the ports' rules - where the original shows the
+    /// password the level's number and time, the deaths after one robot
+    /// card, the score (New York 18, CODE 2 0x5806).
+    pub fn lines(&self, game: &Game) -> Vec<Line> {
+        let mut out = Vec::new();
+        if let Some(text) = &self.name_box {
+            out.push(Line { x: 9.0, baseline: 17.0, size: 12.0, face: Face::Chicago, color: BLACK, text: text.clone() });
+        }
+        let s = game.level_frames / 30;
+        out.push(Line { x: 10.0, baseline: 416.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: format!("Level {}", game.level.number) });
+        out.push(Line { x: 10.0, baseline: 430.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: format!("{}:{:02}", s / 60, s % 60) });
+        if game.count_deaths {
+            out.push(Line { x: 271.0, baseline: 428.0, size: 16.0, face: Face::Chicago, color: YELLOW, text: "×".into() });
+            out.push(Line { x: 285.0, baseline: 429.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.deaths.to_string() });
+        }
+        out.push(Line { x: 554.0, baseline: 428.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score.to_string() });
+        out
+    }
+}
+
+/// "Level N  name" (the number at most 100, CODE 2 0x3e7c).
+fn name_text(level: &quagmire_core::level::Level) -> String {
+    format!("Level {}  {}", level.number.min(100), level.name)
+}
+
+/// CODE 2 0x3e5a without its text (the frontend's, [`Screen::lines`]): a
+/// white box from (4, 4), as wide as the text + 13, 21 high, framed black,
+/// and a frame 1 px further out in the world's colour.
+fn name_box(c: &mut Canvas, level: &quagmire_core::level::Level, frame: i32, fonts: &Fonts) {
+    // StringWidth in Chicago 12 (or the face standing in for it)
+    let width = fonts.width(Face::Chicago, 12.0, &name_text(level));
+    let right = 4 + width.round() as i16 + 13;
+    let r = Rect::set(4, 4, right, 21);
+    c.fill(r, WHITE);
+    frame_rect(c, r, BLACK);
+    frame_rect(c, Rect::set(3, 3, right + 1, 22), quickdraw_color(frame));
+}
+
+/// QuickDraw `FrameRect` with a 1 x 1 pen.
+fn frame_rect(c: &mut Canvas, r: Rect, color: [u8; 3]) {
+    c.fill(Rect::set(r.left, r.top, r.right, r.top + 1), color);
+    c.fill(Rect::set(r.left, r.bottom - 1, r.right, r.bottom), color);
+    c.fill(Rect::set(r.left, r.top, r.left + 1, r.bottom), color);
+    c.fill(Rect::set(r.right - 1, r.top, r.right, r.bottom), color);
+}
+
+/// The status bar (CODE 2 0x53b2) as it follows from the game's state: the
+/// picture at (0, 396); the energy box black and red up to energy / 2
+/// (yellow while invincible; CODE 2 0x569a), the fuel box black and green
+/// up to fuel / 10 (0x5564); one robot card (the deaths are text; the
+/// original shows a card per life, 0x54ac); a dot per projectile, four
+/// rows of five (0x5946, 0x5a0a: rows at y 414, 424, 404, 434).
+fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
+    if let Some(bar) = assets.canvas(BAR_PICTURE) {
+        let r = Rect::set(0, 0, bar.width as i16, bar.height as i16);
+        put(out, Rect::set(0, BAR_TOP, bar.width as i16, BAR_TOP + bar.height as i16), &grab(bar, r), None);
+    }
+    let r = &game.robot;
+    out.fill(Rect::set(75, 409, 140, 424), BLACK);
+    let energy = r.energy.clamp(0, 131) / 2;
+    let red = if r.sammy.b12 { YELLOW } else { quickdraw_color(205) };
+    out.fill(Rect::set(75, 409, 75 + energy, 424), red);
+    out.fill(Rect::set(153, 409, 218, 424), BLACK);
+    out.fill(Rect::set(153, 409, 153 + r.sammy.fuel.clamp(0, 655) / 10, 424), quickdraw_color(341));
+    let (Some(small), Some(mask)) = (assets.canvas(SMALL), assets.canvas(SMALL_MASK)) else { return };
+    let card = Rect::set(4, 0, 29, 32);
+    put(out, Rect::set(240, 406, 265, 438), &grab(small, card), Some(&grab(mask, card)));
+    for n in 1..=r.projectiles.clamp(0, 20) {
+        let (top, k) = match n {
+            1..=5 => (414, n),
+            6..=10 => (424, n - 5),
+            11..=15 => (404, n - 10),
+            _ => (434, n - 15),
+        };
+        let left = 379 + 12 * (k - 1);
+        // CODE 2 0x58ec: the dot's picture by the projectile's kind
+        let src = if r.b[n as usize].1 == 2 { Rect::set(0, 4, 4, 8) } else { Rect::set(0, 0, 4, 4) };
+        put(out, Rect::set(left, top, left + 4, top + 4), &grab(small, src), Some(&grab(mask, src)));
+    }
+}
