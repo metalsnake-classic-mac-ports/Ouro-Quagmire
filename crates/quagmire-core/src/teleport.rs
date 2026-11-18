@@ -99,6 +99,9 @@ impl Game {
     /// top for 43 frames, then the robot is a point; at sub-state 50 the
     /// story sequence, if any, and the next level (seg2:0x1222).
     pub(crate) fn dissolving(&mut self) {
+        if self.is_sammy() {
+            return self.sammy_dissolving();
+        }
         let v = self.robot.v as usize;
         self.level.teleporters[v].used = true;
         let s = self.robot.sub;

@@ -255,8 +255,11 @@ impl Screen {
                 }
                 Paint::Mask { sheet, mask, src, mask_rect, dst } => {
                     let (Some(s), Some(m)) = (assets.canvas(sheet), assets.canvas(mask)) else { continue };
+                    // CopyMask names its destination: always the level's
+                    // offscreen, whatever the port (the domes come after
+                    // SetPort(window), before the offscreen is shown)
                     let (s, m) = (grab(s, src), grab(m, mask_rect));
-                    put(self.port(port), dst, &s, Some(&m));
+                    put(&mut self.offscreen, dst, &s, Some(&m));
                 }
                 Paint::Save { buffer, src, dst } => {
                     let g = grab(&self.offscreen, src);
@@ -533,5 +536,71 @@ fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
         // CODE 2 0x58ec: the dot's picture by the projectile's kind
         let src = if r.b[n as usize].1 == 2 { Rect::set(0, 4, 4, 8) } else { Rect::set(0, 0, 4, 4) };
         put(out, Rect::set(left, top, left + 4, top + 4), &grab(small, src), Some(&grab(mask, src)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quagmire_core::game::Input;
+    use quagmire_core::level::Title;
+
+    /// Sammy's pack: its files, scripts and pictures; None when the work
+    /// folder has none.
+    fn pack() -> Option<(Vec<quagmire_core::level::Script>, Assets)> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/work/sammy/ouro-sammy-data.zip");
+        let Ok(zip) = std::fs::read(&path) else {
+            eprintln!("skipped: {} missing", path.display());
+            return None;
+        };
+        let files = quagmire_data::pack::read_zip(&zip).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        Some((scripts, Assets::load(&files).unwrap()))
+    }
+
+    fn frame(game: &mut Game, screen: &mut Screen, assets: &Assets, fonts: &Fonts, k: i32, keymap: [u8; 16]) {
+        game.frame(&Input { ticks: 1000 + 2 * k, keymap, ..Input::default() });
+        screen.update(game, assets, fonts);
+    }
+
+    /// The domes are drawn into the level's offscreen though the port is
+    /// the window then (CopyMask names its destination): level 1's exit
+    /// dome is there. Through it (the special key, Q, under it) the
+    /// screen shows level 2 as entering it anew does.
+    #[test]
+    fn domes_shown_and_the_next_level_drawn() {
+        let Some((scripts, assets)) = pack() else { return };
+        let fonts = Fonts::load();
+        let mut game = Game::sammy(scripts.clone(), 1);
+        game.new_game(&Input::default());
+        let mut screen = Screen::new();
+        screen.update(&game, &assets, &fonts);
+        let exit = game.level.teleporters[2].rect;
+        let pattern = assets.patterns.get(&screen.pattern).unwrap();
+        let mut plain = Canvas::new(WIDTH, HEIGHT);
+        plain.tile(pattern);
+        let changed = |c: &Canvas| (exit.top..exit.bottom).flat_map(|y| (exit.left..exit.right).map(move |x| (x, y))).filter(|&(x, y)| c.get(x, y) != plain.get(x, y)).count();
+        assert!(changed(&screen.offscreen) > 100, "the exit dome is not in the offscreen");
+        assert!(changed(&screen.window) > 100, "the exit dome is not in the window");
+
+        // dome_exit_l1 of re/tools/sammy_scenarios.txt: under the dome, Q
+        for k in 0..50 {
+            frame(&mut game, &mut screen, &assets, &fonts, k, [0; 16]);
+        }
+        let r = &mut game.robot.rect;
+        *r = Rect::new(100 - (r.bottom - r.top), 40, 100, 40 + r.right - r.left);
+        game.robot.platform = 2;
+        let mut q = [0u8; 16];
+        q[0x0c >> 3] |= 1 << (0x0c & 7);
+        for k in 50..130 {
+            frame(&mut game, &mut screen, &assets, &fonts, k, if (55..57).contains(&k) { q } else { [0; 16] });
+        }
+        assert_eq!(game.level.number, 2);
+        let mut fresh = Game::sammy(scripts, 1);
+        fresh.start_level(2, &Input::default());
+        let mut entered = Screen::new();
+        entered.update(&fresh, &assets, &fonts);
+        let differing = screen.offscreen.rgb.iter().zip(&entered.offscreen.rgb).filter(|(a, b)| a != b).count();
+        assert_eq!(differing, 0, "the offscreen after the teleport is not level 2's");
     }
 }

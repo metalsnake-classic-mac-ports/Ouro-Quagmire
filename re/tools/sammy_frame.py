@@ -28,7 +28,7 @@ PORTS = 0xA00000
 SHEET = 0xB00000      # stand-in sheet "pointers" (never dereferenced)
 NEXT_PORT = [PORTS + 0x900]   # the next stand-in offscreen port
 # what the input and the game routines draw this frame (not the sprite pass CODE 3 0x778,
-# the status bar CODE 2 0x53b2 or a level's own drawing CODE 2 0x3f7e) and
+# the status bar CODE 2 0x53b2 or a level's drawing CODE 2 0x3f7e, 0x4fa6) and
 # the sprite queue as the sprite pass finds it: see draw(), queue()
 DRAWN = []
 QUEUE = [""]
@@ -159,8 +159,10 @@ def setup(seed=1):
     for n, (off, _name) in enumerate(sheet_globals()):
         m.g32(off, SHEET + 0x10 * n)
     toolbox.DRAW = draw
-    # the status bar (CODE 2 0x53b2) and a level's drawing (CODE 2 0x3f7e)
-    # are not recorded (the frontend's; the port marks a level entered)
+    # the status bar (CODE 2 0x53b2), a level's drawing (CODE 2 0x3f7e) and
+    # the way into a level around it (CODE 2 0x4fa6: the status bar's
+    # picture, a black box) are not recorded (the frontend's; the port
+    # marks a level entered)
     from unicorn.m68k_const import UC_M68K_REG_A7 as A7
     returns = []
 
@@ -173,7 +175,7 @@ def setup(seed=1):
         if returns and address == returns[-1] and QUIET[0]:
             returns.pop()
             QUIET[0] -= 1
-    for seg, off in ((2, 0x53B2), (2, 0x3F7E)):
+    for seg, off in ((2, 0x53B2), (2, 0x3F7E), (2, 0x4FA6)):
         at = m.address(seg, off)
         m.uc.hook_add(UC_HOOK_CODE, enter, begin=at, end=at)
     # presentation only: fades (CODE 2 0x3a08, 0x3a54), menus (0x3a98,

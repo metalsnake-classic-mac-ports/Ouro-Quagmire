@@ -326,6 +326,20 @@ test undoes. Planted bugs caught: the mask a pixel off, a ladder a pixel
 right. Not compared: the background (the direct-colour pattern; the port
 shows its stored colours, see below), the name box (text).
 
+**Through a dome into the next level** (2026-11-18): the special key
+under a dome (state 50), then dissolving, state 55 (CODE 6 0x57c6):
+Quagmire's (seg2:0x61d4, the teleporter marked used every frame) but at
+sub-state 50, while playing, no story sequence and no end after level 50
+- sound 450 (priority 9) and CODE 2 0x4fa6 through the teleporter (the
+port had taken Quagmire's way: the right level, but Quagmire's reset and
+no Sammy drawing). 0x4fa6 keeps the lives around the robot's reset
+(CODE 1 0x63fa: the cards shown -1) and the status bar, whose card count
+(0x5502) then sets cards shown and lives to 0 - without Quagmire's
+exception for -1 with 3 lives; the next frame's status bar draws the
+cards again. Checked: `dome_exit_l1` (level 1's exit into level 2,
+walking on); the recorder leaves 0x4fa6's drawing out (the status bar's
+picture, a black box: the frontend's).
+
 **Playing in the port** (2026-11-18): a Sammy pack plays
 (`crates/quagmire/src/sammy_play.rs`, no menus yet: New Game or `--level
 N`, Esc quits; `--frames F --screenshot FILE` writes the window after F
@@ -354,12 +368,16 @@ the stamps and the sprite pass. What the original does there:
   the score in New York 18, yellow, at (554, 428), with sound 412 at
   10 000 and 20 000 points (an extra life; 0x5806). Each part is drawn
   only when it changed; the port draws them from the state every frame.
+- **The level's drawing**: its CopyMasks name the level's offscreen as
+  their destination, whatever the port - the domes come after
+  SetPort(window) and are still in the offscreen.
 - **The name box** (CODE 2 0x3e5a): Chicago 12, "Level N  name" at (9,
   17); a box from (4, 4) to (text width + 17, 21) filled white, framed
   black, and a frame 1 px further out in the world's colour (-0x6be).
   Seen in MAME: red in level 1.
 Checked by eye against MAME's level 1 (positions, the energy box's end
-at x 139); nothing of this is a differential test. Not done: the
+at x 139); a test (`sammy_screen::tests`) has the domes in the offscreen
+and level 2 drawn after level 1's exit as when entered anew. Not done: the
 ending's text lines (their strings are not in the pack), the menus.
 
 **The background's colours** (decided by the user 2026-11-17): Sammy's

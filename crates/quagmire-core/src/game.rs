@@ -700,10 +700,11 @@ impl Game {
         // projectiles
         r.w8c = r.projectiles;
         // lives (`-0xd06` shown): at most 4; an odd reset when the shown
-        // value is negative (seg2:0x163e) - seg2:0x1222 restores the lives
-        // around it
+        // value is negative (seg2:0x163e; Sammy's CODE 2 0x5502 without
+        // Quagmire's exception for -1 with 3 lives) - seg2:0x1222 (CODE 2
+        // 0x4fa6) restores the lives around it
         if r.w2a != r.lives && r.w2a <= r.lives {
-            if r.w2a < 0 && !(r.w2a == -1 && r.lives == 3) {
+            if r.w2a < 0 && (sammy || !(r.w2a == -1 && r.lives == 3)) {
                 r.w2a = 0;
                 r.lives = 0;
             }

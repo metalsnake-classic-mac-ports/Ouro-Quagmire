@@ -156,3 +156,7 @@ hook_duck_l1    | 1 | 120 | 60:space 62:space+q 64:- 75:s 80:-
 # the rotor starts with fuel above 6 (CODE 2 0x7122): 7 is enough, and
 # soon out (2 a round) it falls
 heli_low_fuel_l2 | 2 | 160 | 49:gone=1+gone=2+gone=3+gone=4 50:at=140,470,1+fuel=7 51:- 55:q 57:- 90:w
+# through level 1's exit (teleporter 2) into level 2: dissolving (state
+# 55, CODE 6 0x57c6: sound 450, CODE 2 0x4fa6) by the special key under
+# its dome, the new level, walking on
+dome_exit_l1    | 1 | 260 | 50:at=40,100,2 51:- 55:q 57:- 180:d 230:-

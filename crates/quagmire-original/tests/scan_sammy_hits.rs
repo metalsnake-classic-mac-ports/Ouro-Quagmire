@@ -74,6 +74,9 @@ fn scan_sammy_hits() {
             for (k, p) in game.level.platforms.iter().enumerate().filter(|(_, p)| p.active) {
                 println!("  platform {k}: x {}..{} y {}", p.x1, p.x2, p.y);
             }
+            for (k, t) in game.level.teleporters.iter().enumerate().filter(|(_, t)| t.active) {
+                println!("  teleporter {k}: rect {:?} dest {} platform {}", t.rect, t.dest, t.platform);
+            }
             for (k, w) in game.level.walls.iter().enumerate().filter(|(_, w)| w.active) {
                 println!("  wall {k}: x {} y {}..{}", w.x, w.y1, w.y2);
             }

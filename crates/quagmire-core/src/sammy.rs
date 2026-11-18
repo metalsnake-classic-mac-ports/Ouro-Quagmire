@@ -160,6 +160,34 @@ impl Game {
         r.aim = 2;
     }
 
+    /// CODE 6 0x57c6, state 55: dissolving into a dome - Quagmire's
+    /// (seg2:0x61d4) but for its end: no story sequence or end of the game
+    /// is looked for (Quagmire's after level 50); at sub-state 50, while
+    /// playing, sound 450 and CODE 2 0x4fa6 through the teleporter.
+    pub(crate) fn sammy_dissolving(&mut self) {
+        let v = self.robot.v as usize;
+        self.level.teleporters[v].used = true;
+        let s = self.robot.sub;
+        if s < 44 {
+            self.anim(s + 1, [78, s + 49, 90, 93], [0, 1, 0, 0]);
+        } else {
+            if s != 50 && s != 51 {
+                self.robot.sub += 1;
+            }
+            let r = &mut self.robot;
+            r.source = Rect::default();
+            r.rect = Rect::set(r.rect.left, r.rect.top, r.rect.left, r.rect.top);
+        }
+        if self.robot.sub == 50 && self.playing {
+            // the Ouro ports' level records (not the original's)
+            let to = self.level.teleporters[v].dest;
+            self.run = Some(crate::game::Run { level: self.level.number, to, frames: self.level_frames, deaths: self.level_deaths });
+            self.sound(450, 9);
+            let mouse = self.frame_mouse;
+            self.sammy_teleport(v, mouse);
+        }
+    }
+
     /// CODE 2 0x4fa6: through teleporter `i` (without the fades, the
     /// palette and the drawing): the next level built - once here, once
     /// more after a clear by CODE 2 0x3f7e, which also draws it and sets
