@@ -160,3 +160,10 @@ heli_low_fuel_l2 | 2 | 160 | 49:gone=1+gone=2+gone=3+gone=4 50:at=140,470,1+fuel
 # 55, CODE 6 0x57c6: sound 450, CODE 2 0x4fa6) by the special key under
 # its dome, the new level, walking on
 dome_exit_l1    | 1 | 260 | 50:at=40,100,2 51:- 55:q 57:- 180:d 230:-
+# landings from high up: a running jump 200 px down (v 32: 3 x (v - 6),
+# CODE 6 0x6a74), one landing at v 27 (no harm; Quagmire's rule would take
+# 2 x the last step), rolling off a platform 120 px down (state 10, then
+# 7: 6 x the last step above 12)
+run_jump_far_l4  | 4 | 160 | 50:at=300,150,3 51:a 82:a+space 85:a 116:-
+run_jump_land_l3 | 3 | 140 | 50:at=520,100,3 51:a 86:a+space 89:a 114:-
+fall_high_l3     | 3 | 140 | 50:at=420,100,3 51:a 70:-

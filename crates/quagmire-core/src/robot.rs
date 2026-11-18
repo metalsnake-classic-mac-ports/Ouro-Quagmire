@@ -148,7 +148,15 @@ impl Game {
                 let (landed, step) = self.after_step();
                 if landed {
                     self.robot.sub = 11;
-                    if step > 6 {
+                    if self.is_sammy() {
+                        // Sammy (CODE 6 0x6a74): by the frames in the air
+                        // (+0x20 counting from 1), not the last step: 3 x
+                        // (frames - 6) above 21, not hooked onto a wire
+                        let v = self.robot.v;
+                        if v - 6 > 21 && !self.robot.sammy.b5 {
+                            self.robot.energy -= 3 * (v - 6);
+                        }
+                    } else if step > 6 {
                         self.robot.energy -= 2 * step;
                     }
                 }

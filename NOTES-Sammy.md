@@ -1070,7 +1070,16 @@ it is to land; fuel +0x42 (0..655, the status bar's).
   its top (CODE 3 0x1ada).
 - A hard landing (state 7, sub-state 11; CODE 6 0x6d5e) costs 6 times the
   last step above 12 px, not on a wire (Quagmire: 2 times above 6). A
-  fall from the top of the window when the fuel is out kills.
+  fall from the top of the window when the fuel is out kills. Rolling or
+  walking off a platform (state 10) lands the same way (state 7, the last
+  step kept, CODE 6 0x6894).
+- A running jump's landing (state 11; CODE 6 0x6a74) goes by the frames
+  in the air instead (+0x20, from 1, one up before the landing test): 3
+  times (frames - 6) when that is above 21, not on a wire (Quagmire: 2
+  times the last step above 6). The port had Quagmire's (found in play,
+  2026-11-18). Checked: `run_jump_far_l4` (200 px down at frame 32: 78),
+  `run_jump_land_l3` (frame 27: nothing, Quagmire's rule 30),
+  `fall_high_l3` (rolled off, 120 px: 6 x 14).
 - Sammy keeps the key that ends aiming (`-0x10c`, CODE 5 0x6a18) but
   never reads it; Quagmire runs its actions the next frame (seg5:0x64a4)
   - the port did that for Sammy too until now.
