@@ -48,8 +48,8 @@ drop an Ouro pack (a zip with its `pack.txt`) on the window, or choose
 a gamepad). An added pack is a dataset of the game its `pack.txt` names
 (`game Sammy the Cyclebot`, else Quagmire; `name ...` for its name); when
 switched on (Space), its files are loaded over the game's pack. They are
-kept in the settings folder (`Ouro Quagmire/packs/`). Mac applications
-and disk images cannot be added yet.
+kept in the settings folder (`Ouro Quagmire/packs/`). The originals
+took no add-on files, so the library adds only Ouro packs.
 
 A pack on the command line, in `QUAGMIRE_DATA` or named
 `ouro-quagmire-data.zip` next to the program starts that pack directly,

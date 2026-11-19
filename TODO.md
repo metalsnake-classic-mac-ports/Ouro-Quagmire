@@ -53,9 +53,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       found); a projectile hitting the robot itself
 
 ## Game library (ouro-framework; decided 2026-11-19)
-- [ ] Adding a Mac application or disk image (.sit, .hqx, .dsk, MacBinary) in the
-      library: the extract tool's conversion in the program (quagmire-original), with
-      progress (the mockup E2); for now only Ouro packs
 - [ ] While a file is dragged over the window: the drop overlay of the mockup (SDL3's
       drop position events)
 - [ ] Saves across versions: a version in the save, or a conversion, so an update keeps
