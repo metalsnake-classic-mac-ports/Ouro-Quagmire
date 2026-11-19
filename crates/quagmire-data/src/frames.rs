@@ -9,12 +9,18 @@ use crate::{Result, corrupt};
 
 /// The list as the port knows it.
 pub const LIST: &str = include_str!("../frames.txt");
+/// Sammy the Cyclebot's (made by re/tools/sammy_frames.py).
+pub const SAMMY_LIST: &str = include_str!("../frames-sammy.txt");
 
 /// One frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     /// The sheet (PICT id)
     pub sheet: i16,
+    /// Its mask picture (Sammy's sheets: the frame's alpha goes there);
+    /// 0: none (Quagmire's sheets carry their alpha; Sammy's lock buttons
+    /// use their mask elsewhere)
+    pub mask: i16,
     /// Its group (one per sheet; the five world sheets share their names)
     pub group: String,
     pub name: String,
@@ -40,11 +46,16 @@ impl Frames {
         Frames::parse(LIST).expect("frames.txt")
     }
 
-    /// Read a list: `[GROUP SHEET] ...` sections, `NAME LEFT TOP RIGHT
-    /// BOTTOM` lines, `#` comments.
+    /// Sammy's list.
+    pub fn sammy_list() -> Frames {
+        Frames::parse(SAMMY_LIST).expect("frames-sammy.txt")
+    }
+
+    /// Read a list: `[GROUP SHEET] ...` sections (or `[GROUP SHEET MASK]`),
+    /// `NAME LEFT TOP RIGHT BOTTOM` lines, `#` comments.
     pub fn parse(text: &str) -> Result<Frames> {
         let mut frames = Vec::new();
-        let mut groups: Vec<(String, i16)> = Vec::new();
+        let mut groups: Vec<(String, i16, i16)> = Vec::new();
         for (n, line) in text.lines().enumerate() {
             let line = line.split('#').next().unwrap().trim();
             if line.is_empty() {
@@ -54,11 +65,14 @@ impl Frames {
             if line.starts_with('[') {
                 groups.clear();
                 for part in line.split(']').map(str::trim).filter(|p| !p.is_empty()) {
-                    let (group, sheet) = part
-                        .strip_prefix('[')
-                        .and_then(|p| p.split_once(' '))
-                        .ok_or_else(bad)?;
-                    groups.push((group.to_string(), sheet.trim().parse().map_err(|_| bad())?));
+                    let words: Vec<&str> = part.strip_prefix('[').ok_or_else(bad)?.split_whitespace().collect();
+                    let number = |w: &str| w.parse::<i16>().map_err(|_| bad());
+                    let (group, sheet, mask) = match words[..] {
+                        [g, s] => (g, number(s)?, 0),
+                        [g, s, m] => (g, number(s)?, number(m)?),
+                        _ => return Err(bad()),
+                    };
+                    groups.push((group.to_string(), sheet, mask));
                 }
                 continue;
             }
@@ -74,9 +88,10 @@ impl Frames {
             if rect.right <= rect.left || rect.bottom <= rect.top {
                 return Err(bad());
             }
-            for (group, sheet) in &groups {
+            for (group, sheet, mask) in &groups {
                 frames.push(Frame {
                     sheet: *sheet,
+                    mask: *mask,
                     group: group.clone(),
                     name: f[0].to_string(),
                     rect,
@@ -107,7 +122,12 @@ mod tests {
     /// (so a cut belongs to one frame).
     #[test]
     fn the_list_is_sound() {
-        let f = Frames::list();
+        for f in [Frames::list(), Frames::sammy_list()] {
+            the_list_is_sound_for(f);
+        }
+    }
+
+    fn the_list_is_sound_for(f: Frames) {
         assert!(f.frames.len() > 200);
         for (i, a) in f.frames.iter().enumerate() {
             for b in &f.frames[i + 1..] {

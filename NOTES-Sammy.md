@@ -403,6 +403,46 @@ Floyd-Steinberg onto the system palette, MAME), the stored colours look
 best. QuickDraw's exact dither was not read; a faithful 8-bit view
 would need it. Listed in NOTES.md, "Port improvements".
 
+## The frames (2026-11-19)
+
+As Quagmire's pack, Sammy's has every frame of its sprite sheets as a file
+of its own, the unit a fan dataset replaces: `frames/GROUP/NAME.png`, 541
+frames of 36 sheets (`crates/quagmire-data/frames-sammy.txt`). Unlike
+Quagmire's, Sammy's sheets have their masks as separate pictures (mostly
+the sheet's id + 1; the small sheet 132's is 131): a frame's alpha is its
+mask at the same place (black: drawn), and loading puts it back there.
+The lock's buttons (191) use their mask (192, 11 x 12) at other places:
+their frames carry no alpha and the mask stays a picture. The whole
+pictures (title, help pages, status bar, splash, 143, 150) stay pictures.
+
+The list is made by `re/tools/sammy_frames.py` from three sources: the
+cuts of a long run of the port (`census_of_the_cuts`: levels 1-100, six
+seeds, 3000 frames of random keys each, and the ending three times; the
+core is checked against the original), the original's recorded level drawing
+(`diff/draw.txt`, `draw_game.txt`), and the opaque areas of each mask
+(8-connected), so a sprite no run reached still has its frame; overlapping
+rects merged, so a cut lies in one frame (more runs reach more cuts and
+merge more: three seeds gave 603 frames, six 541). Frames are named by their place
+in the sheet (`x78-y49`), grouped by role (`robot`, `small`,
+`platforms-133`, the enemy kinds' names, `bonus`, `ending`).
+
+Checked: loading the pack's frames changes no sheet and no mask; a frame
+of another colour and alpha changes its place in the sheet and the mask;
+one of the wrong size is refused (`frames_replace_their_part_of_sheet_and_mask`);
+every cut of the original's level drawing (`sammy_frames_cover_the_original`)
+and of the port's runs (`the_frames_cover_the_cuts`) lies in a frame. The
+original's drawing found a lock button the port's runs never cut (level 17,
+a game under way: (0, 65, 11, 77)).
+
+Two oddities met on the way, kept as they are:
+- The bonus' mask (221) is 31 x 175, its sheet (220) 47 x 351: the core
+  takes the mask at the sheet's rects, and where the mask does not reach
+  the port draws nothing. The frames keep that (alpha 0 there). Not
+  compared with the original's screen.
+- The crawler's (6) sheet 152 is 37 px wide, but a cut of it is at (79,
+  6)-(97, 11) - past the sheet, so nothing is drawn (Quagmire's crawler
+  frames on Sammy's smaller sheet).
+
 ## The ending's end (2026-11-19)
 
 At `-0x16a` 200 the input routine sends Cmd-W (Abort Game) and the game

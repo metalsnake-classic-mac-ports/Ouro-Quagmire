@@ -152,9 +152,10 @@ pub const SAMMY_MARK: &str = "game Sammy the Cyclebot";
 /// alike, since Sammy's CopyMasks pair them by more than one rule (the
 /// lock's buttons, 191, have one small mask, 192) and the frontend applies
 /// the mask picture as the original does -, the patterns, the sounds.
-/// `texts/ending.txt` (the ending's lines) and `fonts/star-trek-18.png`
-/// / `.txt` (their font, see `quagmire_data::font`). Not yet: frames, the
-/// help and story pictures' use.
+/// `frames/GROUP/NAME.png` (every frame of the sprite sheets on its own,
+/// its mask as alpha: `quagmire_data::frames::SAMMY_LIST`), `texts/ending.txt`
+/// (the ending's lines) and `fonts/star-trek-18.png` / `.txt` (their font,
+/// see `quagmire_data::font`).
 pub fn build_sammy(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let mut files = BTreeMap::new();
     files.insert("pack.txt".to_string(), format!("{FORMAT}\n{SAMMY_MARK}\n").into_bytes());
@@ -163,10 +164,30 @@ pub fn build_sammy(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> 
     let scripts = crate::sammy_levels::extract(&code0, &code4[4..], &code5[4..]).map_err(|e| Error::Other(e.to_string()))?;
     files.insert("levels.txt".to_string(), quagmire_data::levels::write(&scripts).into_bytes());
     let pal = screen_palette(res)?;
+    let mut pictures = BTreeMap::new();
     for id in res.ids(b"tPIC") {
         let p = pict::render(res.get(b"tPIC", id)?)?;
         let rgb: Vec<[u8; 3]> = p.rgb.iter().map(|&c| on_screen(c, &pal)).collect();
-        files.insert(format!("pictures/{id}.png"), encode_png(&image(p.width, p.height, &rgb, |_| 255), false));
+        let img = image(p.width, p.height, &rgb, |_| 255);
+        files.insert(format!("pictures/{id}.png"), encode_png(&img, false));
+        pictures.insert(id, img);
+    }
+    // every frame on its own, its mask (black: drawn) as alpha
+    for f in Frames::sammy_list().frames {
+        let sheet = pictures.get(&f.sheet).ok_or_else(|| Error::Other(format!("{}: sheet {} missing", f.path(), f.sheet)))?;
+        let mut cut = crop(sheet, f.rect);
+        if f.mask != 0 {
+            // drawn where the mask is black; where the mask does not reach
+            // (the bonus' 221 is 31 x 175, its sheet 47 x 351) nothing is
+            let mask = pictures.get(&f.mask).ok_or_else(|| Error::Other(format!("{}: mask {} missing", f.path(), f.mask)))?;
+            let w = cut.width;
+            for (k, px) in cut.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let (x, y) = (f.rect.left as usize + k % w, f.rect.top as usize + k / w);
+                let black = x < mask.width && y < mask.height && mask.rgba[(y * mask.width + x) * 4..][..3] == [0, 0, 0];
+                px[3] = if black { 255 } else { 0 };
+            }
+        }
+        files.insert(f.path(), encode_png(&cut, true));
     }
     for id in res.ids(b"ppat") {
         let p = ppat::decode(res.get(b"ppat", id)?)?;

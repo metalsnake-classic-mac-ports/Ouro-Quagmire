@@ -260,3 +260,38 @@ fn frames_from_the_code_only() {
         ]
     );
 }
+
+/// Sammy's frame list (crates/quagmire-data/frames-sammy.txt) against the
+/// original's level drawing (`re/tools/sammy_draw.py` →
+/// `re/work/sammy/diff/draw.txt` and `draw_game.txt`: every CopyMask of
+/// levels 1-100, rects as "(top, left, bottom, right)"): each cut lies in a
+/// frame of its sheet, the part in the sheet. The sprites are checked in
+/// the frontend (`the_frames_cover_the_cuts`, the port's core against the
+/// original by the frame tests).
+#[test]
+fn sammy_frames_cover_the_original() {
+    let frames = Frames::sammy_list();
+    let mut cuts = Vec::new();
+    for file in ["sammy/diff/draw.txt", "sammy/diff/draw_game.txt"] {
+        let Some(path) = common::work_file(file) else { return };
+        let mut level = String::new();
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let line = line.trim();
+            if let Some(n) = line.strip_prefix("level ") {
+                level = n.to_string();
+            }
+            let Some(rest) = line.strip_prefix("CopyMask PICT ") else { continue };
+            let sheet: i16 = rest.split_whitespace().next().unwrap().parse().unwrap();
+            let open = rest.find('(').unwrap();
+            let close = rest[open..].find(')').unwrap() + open;
+            let v: Vec<i16> = rest[open + 1..close].split(',').map(|x| x.trim().parse().unwrap()).collect();
+            let r = Rect::set(v[1].max(0), v[0].max(0), v[3], v[2]);
+            if !empty(r) {
+                cuts.push((sheet, r, format!("{file} level {level}")));
+            }
+        }
+    }
+    assert!(cuts.len() > 10_000, "{} cuts", cuts.len());
+    let miss = missing(&frames, cuts);
+    assert!(miss.is_empty(), "not in frames-sammy.txt:\n{}", miss.join("\n"));
+}

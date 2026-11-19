@@ -20,7 +20,10 @@
 //! - `patterns/ID.png`: one tile of each `ppat`, RGB
 //! - `sounds/ID.wav`: the `snd ` resources, 8-bit unsigned mono WAV
 //!
-//! Sammy's pack also has `texts/ending.txt` (the ending's lines) and
+//! Sammy's pack: `pictures/ID.png` every picture (sheets and their masks
+//! opaque), `patterns/`, `sounds/`, `frames/GROUP/NAME.png` (every frame of
+//! its sprite sheets on its own, its mask as alpha: [`crate::frames`]'
+//! Sammy list), `texts/ending.txt` (the ending's lines) and
 //! `fonts/star-trek-18.png` / `.txt` (their font: [`crate::font`]).
 
 use std::collections::BTreeMap;

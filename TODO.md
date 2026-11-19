@@ -88,9 +88,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       2026-11-19: next compare the ending and the help's reveal with the
       original running); the game marks items taken, walls and enemies
       gone, levels solved
-- [ ] A pack for Sammy: the extract tool for its application (levels.txt is read
-      and checked; the ending's lines and font in; frames to come); built into the program since
-      2026-11-19 (`data/ouro-sammy-data.zip`)
 - [ ] The core for both games, steps 3-5 of NOTES-Sammy.md "Plan for the shared core"
       (one core with `Title`; the level scripts done): next the sprite queue's size
       (18 against 15) and the tables' sizes by title, then the near-same routines

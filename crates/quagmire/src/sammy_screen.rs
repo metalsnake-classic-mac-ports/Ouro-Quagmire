@@ -680,6 +680,148 @@ mod tests {
         assert_eq!(differing, 0, "the offscreen after the teleport is not level 2's");
     }
 
+    /// A cut from a sheet: sheet, mask (0: none), the rect in the sheet,
+    /// the rect in the mask. The robot's mirrored sheets as the sheet's
+    /// own (the rect mirrored back).
+    pub(crate) type Cut = (i16, i16, [i16; 4], [i16; 4]);
+
+    fn sides(r: Rect) -> [i16; 4] {
+        [r.left, r.top, r.right, r.bottom]
+    }
+
+    fn mirror_back(r: Rect, width: i16) -> Rect {
+        Rect::set(width - r.right, r.top, width - r.left, r.bottom)
+    }
+
+    /// The cuts a run of the game makes: the level's drawing, the sprites,
+    /// the stamps from sheets, and the status bar's pieces.
+    pub(crate) fn census(levels: impl Iterator<Item = i16>, seeds: &[u32], frames: i32, ending: bool) -> std::collections::BTreeSet<Cut> {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let robot_width = assets.canvas(ROBOT).unwrap().width as i16;
+        let mut cuts = std::collections::BTreeSet::new();
+        // the status bar (`status_bar`): the deaths' card and the dots
+        for r in [Rect::set(4, 0, 29, 32), Rect::set(0, 0, 4, 4), Rect::set(0, 4, 4, 8)] {
+            cuts.insert((SMALL, SMALL_MASK, sides(r), sides(r)));
+        }
+        let mut add = |sheet: i16, mask: i16, src: Rect, mask_rect: Rect| {
+            if src.right <= src.left || src.bottom <= src.top {
+                return;
+            }
+            let (sheet, src) = if sheet == ROBOT_LEFT { (ROBOT, mirror_back(src, robot_width)) } else { (sheet, src) };
+            let (mask, mask_rect) = match mask {
+                ROBOT_MASK_LEFT | BLINK_MASK_LEFT => (ROBOT_MASK, mirror_back(mask_rect, robot_width)),
+                BLINK_MASK => (ROBOT_MASK, mask_rect),
+                m => (m, mask_rect),
+            };
+            cuts.insert((sheet, mask, sides(src), sides(mask_rect)));
+        };
+        let levels: Vec<i16> = levels.collect();
+        for &seed in seeds {
+            for &level in &levels {
+                let mut game = Game::sammy(scripts.clone(), seed);
+                game.count_deaths = true;
+                game.start_level(level, &Input::default());
+                if ending {
+                    game.ending.dest = Rect::set(230, 248, 259, 295);
+                    game.sequence = 20;
+                }
+                let mut rng = seed.wrapping_mul(2654435761) | 1;
+                let mut held = [0u8; 16];
+                for k in 0..frames {
+                    // keys held for a while, changed now and then
+                    rng ^= rng << 13;
+                    rng ^= rng >> 17;
+                    rng ^= rng << 5;
+                    if k % 20 == 0 {
+                        held = [0; 16];
+                        for (bit, byte, key) in [(2u32, 0usize, 0x04u8), (0, 0, 0x01), (1, 0, 0x02), (13, 1, 0x20), (27, 6, 0x02), (12, 1, 0x10)] {
+                            if rng >> (bit + 3) & 1 == 1 {
+                                held[byte] |= key;
+                            }
+                        }
+                    }
+                    let input = Input { ticks: 1000 + 2 * k, keymap: held, button: rng & 7 == 0, mouse: ((rng >> 8) as i16 & 511, (rng >> 20) as i16 & 383), ..Input::default() };
+                    game.frame(&input);
+                    for p in &game.sammy_picture {
+                        if let Paint::Mask { sheet, mask, src, mask_rect, .. } = *p {
+                            add(sheet, mask, src, mask_rect);
+                        }
+                    }
+                    for sp in &game.sprites {
+                        let (sheet, mask) = sheet_ids(sp.sheet, &game);
+                        add(sheet, mask, sp.source, sp.source);
+                    }
+                    let id = |src: &Source| match *src {
+                        Source::Small => Some(SMALL),
+                        Source::SmallMask => Some(SMALL_MASK),
+                        Source::Enemy(k) => ENEMY_SHEETS.get(k as usize).copied(),
+                        Source::EnemyMask(k) => ENEMY_SHEETS.get(k as usize).map(|id| id + 1),
+                        Source::Slot(i) => Some(slot_sheet(&game, i)),
+                        Source::Picture(id) => Some(id),
+                        _ => None,
+                    };
+                    let stamps: Vec<_> = game
+                        .stamps
+                        .iter()
+                        .filter_map(|st| match st {
+                            Stamp::Copy { from, src, .. } => id(from).map(|s| (s, 0, *src, Rect::default())),
+                            Stamp::Mask { from, mask, src, mask_rect, .. } => id(from).map(|s| (s, id(mask).unwrap_or(0), *src, *mask_rect)),
+                            _ => None,
+                        })
+                        .collect();
+                    for (sheet, mask, src, mask_rect) in stamps {
+                        add(sheet, mask, src, mask_rect);
+                    }
+                }
+            }
+        }
+        cuts
+    }
+
+    /// Every cut a run makes lies in one frame of its sheet, and its mask
+    /// is the frame's (at the same place) where the frame carries one: the
+    /// frames cover what the game draws (levels 1-100 a while, the ending).
+    #[test]
+    fn the_frames_cover_the_cuts() {
+        let frames = quagmire_data::frames::Frames::sammy_list();
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let mut cuts = census(1..=100, &[1], 400, false);
+        cuts.extend(census(std::iter::once(100), &[1], 2500, true));
+        let mut missing = Vec::new();
+        for (sheet, mask, src, mask_rect) in &cuts {
+            // the part in the sheet (beyond it nothing is drawn: the
+            // crawler's (79, 6) is past its 37 px sheet)
+            let p = &assets.pictures[sheet];
+            let r = Rect::set(src[0].max(0), src[1].max(0), src[2].min(p.width as i16), src[3].min(p.height as i16));
+            if r.right <= r.left || r.bottom <= r.top {
+                continue;
+            }
+            match frames.find(*sheet, r) {
+                Some(f) if f.mask == 0 || (f.mask == *mask && src == mask_rect) || *mask == 0 => {}
+                Some(f) => missing.push(format!("{sheet} {src:?}: mask {mask} at {mask_rect:?}, the frame's {}", f.mask)),
+                None => missing.push(format!("{sheet} {src:?}: in no frame")),
+            }
+        }
+        assert!(cuts.len() > 500 && missing.is_empty(), "{} cuts; {missing:#?}", cuts.len());
+    }
+
+    /// `OURO_CENSUS=file cargo test census -- --ignored`: every cut of a
+    /// long run through all levels (and the ending), for the frame list.
+    #[test]
+    #[ignore]
+    fn census_of_the_cuts() {
+        let mut cuts = census(1..=100, &[1, 2, 3, 4, 5, 6], 3000, false);
+        cuts.extend(census(std::iter::once(100), &[1, 2, 3], 3000, true));
+        let out: String = cuts
+            .iter()
+            .map(|(s, m, r, mr)| format!("{s} {m} {} {} {} {} {} {} {} {}\n", r[0], r[1], r[2], r[3], mr[0], mr[1], mr[2], mr[3]))
+            .collect();
+        std::fs::write(std::env::var("OURO_CENSUS").unwrap(), out).unwrap();
+    }
+
     /// The status bar against MAME's screenshot of level 1 (the original
     /// running, `re/work/sammy/mame/level1.png`; skipped without it): the
     /// part the port leaves as it is - the frame, the projectiles' dots,

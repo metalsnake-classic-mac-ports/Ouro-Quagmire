@@ -38,6 +38,47 @@ pub struct Assets {
     pub ending_font: Option<BitmapFont>,
 }
 
+/// Each frame's file (`frames/GROUP/NAME.png`, quagmire_data::frames'
+/// Sammy list) over its place in its sheet, its alpha into the sheet's
+/// mask (black where drawn): the frames are the pack's unit a fan dataset
+/// replaces, the sheets only where they are cut from. A frame must have its
+/// size in the original (higher resolutions: not yet).
+fn paste_frames(pictures: &mut BTreeMap<i16, Image>, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    for f in quagmire_data::frames::Frames::sammy_list().frames {
+        let path = f.path();
+        let Some(data) = files.get(&path) else { continue };
+        let img = decode_png(data).with_context(|| path.clone())?;
+        let r = f.rect;
+        let (w, h) = ((r.right - r.left) as usize, (r.bottom - r.top) as usize);
+        if (img.width, img.height) != (w, h) {
+            return Err(anyhow!("{path}: {}x{}, the frame is {w}x{h}", img.width, img.height));
+        }
+        let (left, top) = (r.left as usize, r.top as usize);
+        let sheet = pictures.get_mut(&f.sheet).ok_or_else(|| anyhow!("{path}: sheet {} missing", f.sheet))?;
+        let sheet_width = sheet.width;
+        for y in 0..h {
+            for x in 0..w {
+                let (o, d) = ((y * w + x) * 4, ((top + y) * sheet_width + left + x) * 4);
+                sheet.rgba[d..d + 3].copy_from_slice(&img.rgba[o..o + 3]);
+            }
+        }
+        if f.mask == 0 {
+            continue;
+        }
+        let mask = pictures.get_mut(&f.mask).ok_or_else(|| anyhow!("{path}: mask {} missing", f.mask))?;
+        let (mask_width, mask_height) = (mask.width, mask.height);
+        // only where the mask reaches (the bonus' is smaller than its sheet)
+        for y in 0..h.min(mask_height.saturating_sub(top)) {
+            for x in 0..w.min(mask_width.saturating_sub(left)) {
+                let (o, d) = ((y * w + x) * 4, ((top + y) * mask_width + left + x) * 4);
+                let v = if img.rgba[o + 3] >= 128 { 0 } else { 255 };
+                mask.rgba[d..d + 3].copy_from_slice(&[v, v, v]);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The ending's font in the pack.
 const ENDING_FONT: &str = "fonts/star-trek-18";
 
@@ -64,6 +105,7 @@ impl Assets {
             };
             map.insert(id, decode_png(data).with_context(|| name.clone())?);
         }
+        paste_frames(&mut a.pictures, files)?;
         for (&id, img) in &a.pictures {
             a.canvases.insert(id, to_canvas(img));
         }
@@ -223,6 +265,44 @@ pub fn level_picture(level: &mut Level, assets: &Assets) -> Result<Canvas> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The pack's frames are cut from its sheets: loading them changes no
+    /// sheet and no mask. A frame of another colour changes its place in
+    /// the sheet and, by its alpha, the mask; one of the wrong size is
+    /// refused.
+    #[test]
+    fn frames_replace_their_part_of_sheet_and_mask() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let bare: BTreeMap<String, Vec<u8>> = files.iter().filter(|(k, _)| !k.starts_with("frames/")).map(|(k, v)| (k.clone(), v.clone())).collect();
+        assert!(files.len() - bare.len() > 500, "the pack has its frames");
+        let (with, without) = (Assets::load(&files).unwrap(), Assets::load(&bare).unwrap());
+        assert!(with.pictures == without.pictures, "frames change nothing");
+        // the robot standing (frame x78-y49 of sheet 137): red, its left
+        // half transparent
+        let frames = quagmire_data::frames::Frames::sammy_list();
+        let f = frames.frames.iter().find(|f| f.sheet == 137 && f.rect.left == 78 && f.rect.top == 49).expect("the robot's frame");
+        let (w, h) = ((f.rect.right - f.rect.left) as usize, (f.rect.bottom - f.rect.top) as usize);
+        let mut img = Image { width: w, height: h, rgba: vec![0; w * h * 4] };
+        for (k, px) in img.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            px.copy_from_slice(&[255, 0, 0, if k % w >= w / 2 { 255 } else { 0 }]);
+        }
+        let mut changed = files.clone();
+        changed.insert(f.path(), quagmire_data::pack::encode_png(&img, true));
+        let a = Assets::load(&changed).unwrap();
+        let at = |id: i16, x: usize, y: usize| {
+            let p = &a.pictures[&id];
+            p.rgba[(y * p.width + x) * 4..][..3].to_vec()
+        };
+        let (x, y) = (f.rect.left as usize, f.rect.top as usize);
+        assert_eq!(at(137, x + w - 1, y), vec![255, 0, 0]);
+        assert_eq!(at(138, x + w - 1, y), vec![0, 0, 0], "drawn");
+        assert_eq!(at(138, x, y), vec![255, 255, 255], "not drawn");
+        // the wrong size
+        let small = Image { width: 1, height: 1, rgba: vec![0; 4] };
+        changed.insert(f.path(), quagmire_data::pack::encode_png(&small, true));
+        let err = Assets::load(&changed).err().unwrap().to_string();
+        assert!(err.contains(&f.path()), "{err}");
+    }
     use quagmire_core::level::{Kept, Title};
     use quagmire_core::random::Random;
 
