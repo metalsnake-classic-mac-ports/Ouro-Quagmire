@@ -27,15 +27,33 @@ You need Rust (via [rustup](https://rustup.rs)). The workspace:
 - `quagmire-original`: reads the original application and holds the
   differential tests against it; `ouro-quagmire-extract` converts it
   into the data pack
-- `quagmire`: the game, `ouro-quagmire` (SDL3; for now a level viewer:
-  ← → change the level)
+- `quagmire`: the program, `ouro-quagmire` (SDL3): both games
+
+The screens all Ouro ports share (the game library, the file browser)
+come from [ouro-framework](https://github.com/metalsnake-classic-mac-ports/ouro-framework),
+checked out next to this repository (`../ouro-framework`):
 
       cargo run --release --bin ouro-quagmire
       cargo test
 
-The game data, `data/ouro-quagmire-data.zip` (PNG, WAV, text), is built
-into the program; a pack on the command line, in `QUAGMIRE_DATA` or
-named `ouro-quagmire-data.zip` next to the program replaces it. It is
+The program starts in the game library: Quagmire and Sammy the Cyclebot,
+the one played last chosen (Return continues it), each drawn in its
+game's style. Esc on Quagmire's title, or in Sammy, goes back to it.
+
+**Packs and fan datasets.** Both games' data,
+`data/ouro-quagmire-data.zip` and `data/ouro-sammy-data.zip` (PNG, WAV,
+text), are built into the program. More packs are added in the library:
+drop an Ouro pack (a zip with its `pack.txt`) on the window, or choose
+"Add from a file..." (a file browser that works in full screen and with
+a gamepad). An added pack is a dataset of the game its `pack.txt` names
+(`game Sammy the Cyclebot`, else Quagmire; `name ...` for its name); when
+switched on (Space), its files are loaded over the game's pack. They are
+kept in the settings folder (`Ouro Quagmire/packs/`). Mac applications
+and disk images cannot be added yet.
+
+A pack on the command line, in `QUAGMIRE_DATA` or named
+`ouro-quagmire-data.zip` next to the program starts that pack directly,
+without the library (as do `--level N` and `--screenshot`). It is
 made from the original application (`re/tools/prepare_work.sh` puts it
 into `re/work/orig/`):
 
@@ -47,9 +65,11 @@ The tests against the original are skipped when `re/work` is missing.
 
 ## Sammy the Cyclebot
 
-Quagmire's sequel (Tony Small, 1995) is ported in the same workspace. Its
-pack is made from Sammy's application (MacBinary or resource fork) by the same tool, and the game
-plays it (no menus yet: a new game starts at once, Esc quits):
+Quagmire's sequel (Tony Small, 1995) is ported in the same workspace and
+chosen in the game library (no menus yet: a new game starts at once, Esc
+goes back to the library). Its pack is made from Sammy's application
+(MacBinary or resource fork) by the same tool; with a pack on the command
+line the game plays it directly:
 
       cargo run --release --bin ouro-quagmire-extract -- re/work/sammy/files/Sammy.bin ouro-sammy-data.zip
       cargo run --release --bin ouro-quagmire -- ouro-sammy-data.zip [--level N]

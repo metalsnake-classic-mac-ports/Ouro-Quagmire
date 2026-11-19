@@ -1,0 +1,686 @@
+//! The program's first screen: the game library of ouro-ui with
+//! Quagmire and Sammy the Cyclebot, each drawn in its game's style (the
+//! theme follows the chosen game), their fan datasets, and adding packs -
+//! dropped on the window or chosen in the file browser.
+//!
+//! The packs: both games' packs are built into the program; packs added
+//! by the player are kept in SDL's pref folder (`Ouro Quagmire/packs/`).
+//! Each is a dataset of the game its `pack.txt` names (rule 8 of the
+//! ports): when on, its files are loaded over the game's pack, file by
+//! file. `library.txt` there keeps the game played last and the datasets
+//! switched on.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use ouro_ui::{Ink, Key, Mark, Rect, Role, Theme};
+use quagmire_core::rect::Rect as QdRect;
+use quagmire_data::pack::{decode_png, pack_txt, read_zip};
+use sdl3::event::{Event, WindowEvent};
+use sdl3::keyboard::Scancode;
+use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
+
+use crate::render::Canvas;
+use crate::text::{Face, Fonts, Line};
+use crate::{Sys, play_mouse, present};
+
+/// The library's screen: Sammy's size, the larger of the two.
+pub const WIDTH: usize = 640;
+pub const HEIGHT: usize = 480;
+const SCREEN: Rect = Rect::new(0, 0, WIDTH as i32, HEIGHT as i32);
+
+/// Sammy's pack, built into the program as Quagmire's is.
+const SAMMY_PACK: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ouro-sammy-data.zip"));
+
+const FOLDER: &str = "Ouro Quagmire";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameId {
+    Quagmire,
+    Sammy,
+}
+
+impl GameId {
+    const ALL: [GameId; 2] = [GameId::Quagmire, GameId::Sammy];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            GameId::Quagmire => "quagmire",
+            GameId::Sammy => "sammy",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            GameId::Quagmire => "Quagmire",
+            GameId::Sammy => "Sammy the Cyclebot",
+        }
+    }
+
+    fn from_id(id: &str) -> Option<GameId> {
+        GameId::ALL.into_iter().find(|g| g.id() == id)
+    }
+}
+
+/// How a game is started from the library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// The saved game
+    Continue,
+    /// A new game (Quagmire: with the intro)
+    New,
+    /// The title and menu
+    Menu,
+}
+
+pub enum Choice {
+    Quit,
+    Play(GameId, Start),
+}
+
+/// What a pack's `pack.txt` says: its game and name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PackInfo {
+    game: GameId,
+    name: String,
+}
+
+/// The game and name in a `pack.txt` (`game Sammy the Cyclebot`: Sammy,
+/// else Quagmire; `name ...`, else `fallback`).
+fn pack_info(text: &str, fallback: &str) -> PackInfo {
+    let mut info = PackInfo { game: GameId::Quagmire, name: fallback.to_string() };
+    for line in text.lines().skip(1) {
+        if line == crate::sammy::MARK {
+            info.game = GameId::Sammy;
+        }
+        if let Some(name) = line.strip_prefix("name ") {
+            info.name = name.trim().to_string();
+        }
+    }
+    info
+}
+
+/// What a file is, for adding: an Ouro pack and its game.
+fn what_file(path: &Path) -> Option<PackInfo> {
+    let is_zip = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+    if !is_zip {
+        return None;
+    }
+    let text = pack_txt(std::fs::File::open(path).ok()?)?;
+    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    Some(pack_info(&text, &stem))
+}
+
+fn note(path: &Path) -> Option<String> {
+    what_file(path).map(|i| format!("Ouro pack for {}", i.game.name()))
+}
+
+fn pref_dir() -> Option<PathBuf> {
+    sdl3::filesystem::get_pref_path("", FOLDER).ok()
+}
+
+fn packs_dir() -> Option<PathBuf> {
+    pref_dir().map(|d| d.join("packs"))
+}
+
+/// The game played last and the datasets switched on (`library.txt`:
+/// `last = sammy`, `on = file.zip` lines).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Kept {
+    last: Option<String>,
+    on: Vec<String>,
+}
+
+impl Kept {
+    fn parse(text: &str) -> Kept {
+        let mut k = Kept::default();
+        for line in text.lines() {
+            let Some((name, value)) = line.split_once('=') else { continue };
+            match name.trim() {
+                "last" => k.last = Some(value.trim().to_string()),
+                "on" => k.on.push(value.trim().to_string()),
+                _ => {}
+            }
+        }
+        k
+    }
+
+    fn text(&self) -> String {
+        let mut s = String::new();
+        if let Some(l) = &self.last {
+            s += &format!("last = {l}\n");
+        }
+        for f in &self.on {
+            s += &format!("on = {f}\n");
+        }
+        s
+    }
+
+    fn load() -> Kept {
+        pref_dir().and_then(|d| std::fs::read_to_string(d.join("library.txt")).ok()).map(|t| Kept::parse(&t)).unwrap_or_default()
+    }
+
+    fn save(&self) {
+        let Some(d) = pref_dir() else { return };
+        if let Err(e) = std::fs::write(d.join("library.txt"), self.text()) {
+            eprintln!("library.txt: {e}");
+        }
+    }
+}
+
+/// A dataset installed: its file in the packs folder.
+struct Installed {
+    file: String,
+    info: PackInfo,
+}
+
+fn installed() -> Vec<Installed> {
+    let Some(dir) = packs_dir() else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut v: Vec<Installed> =
+        entries.flatten().filter_map(|e| Some(Installed { file: e.file_name().to_string_lossy().into_owned(), info: what_file(&e.path())? })).collect();
+    v.sort_by_key(|s| s.info.name.to_lowercase());
+    v
+}
+
+/// Copy a pack into the packs folder and switch it on; returns its info.
+fn install(path: &Path, kept: &mut Kept) -> Result<PackInfo> {
+    let info = what_file(path).with_context(|| format!("not an Ouro pack: {}", path.display()))?;
+    let dir = packs_dir().context("no pref folder")?;
+    std::fs::create_dir_all(&dir)?;
+    let file = path.file_name().context("no file name")?.to_string_lossy().into_owned();
+    std::fs::copy(path, dir.join(&file)).with_context(|| path.display().to_string())?;
+    if !kept.on.contains(&file) {
+        kept.on.push(file);
+    }
+    kept.save();
+    Ok(info)
+}
+
+/// The built-in packs of both games.
+pub struct Packs {
+    quagmire: BTreeMap<String, Vec<u8>>,
+    sammy: BTreeMap<String, Vec<u8>>,
+}
+
+impl Packs {
+    pub fn load(quagmire: &[u8]) -> Result<Packs> {
+        Ok(Packs { quagmire: read_zip(quagmire)?, sammy: read_zip(SAMMY_PACK)? })
+    }
+
+    fn base(&self, game: GameId) -> &BTreeMap<String, Vec<u8>> {
+        match game {
+            GameId::Quagmire => &self.quagmire,
+            GameId::Sammy => &self.sammy,
+        }
+    }
+
+    /// The game's files: its pack with the datasets switched on over it
+    /// (their `pack.txt` aside).
+    pub fn files(&self, game: GameId) -> BTreeMap<String, Vec<u8>> {
+        let mut files = self.base(game).clone();
+        let kept = Kept::load();
+        let Some(dir) = packs_dir() else { return files };
+        for set in installed().into_iter().filter(|s| s.info.game == game && kept.on.contains(&s.file)) {
+            match std::fs::read(dir.join(&set.file)).map_err(anyhow::Error::from).and_then(|b| Ok(read_zip(&b)?)) {
+                Ok(over) => files.extend(over.into_iter().filter(|(name, _)| name != "pack.txt")),
+                Err(e) => eprintln!("{}: {e:#}", set.file),
+            }
+        }
+        files
+    }
+}
+
+/// The look of one game: its colours, and its title picture.
+struct Look {
+    game: GameId,
+    title: Option<Canvas>,
+}
+
+const BLACK: [u8; 3] = [0, 0, 0];
+
+impl Look {
+    fn new(game: GameId, files: &BTreeMap<String, Vec<u8>>) -> Look {
+        let title = files.get("pictures/128.png").and_then(|b| decode_png(b).ok()).map(|img| {
+            let mut c = Canvas::new(img.width, img.height);
+            for (k, p) in img.rgba.chunks_exact(4).enumerate() {
+                c.rgb[k] = [p[0], p[1], p[2]];
+            }
+            c
+        });
+        Look { game, title }
+    }
+
+    /// Quagmire: its menu's yellow on black (the status bar's); Sammy: the
+    /// navy of its title's box, white text, the status bar's yellow.
+    fn colours(&self, ink: Ink) -> [u8; 3] {
+        match (self.game, ink) {
+            (GameId::Quagmire, Ink::Normal | Ink::Accent) => [255, 255, 0],
+            (GameId::Quagmire, Ink::Chosen) => BLACK,
+            (GameId::Quagmire, Ink::Dim) => [136, 136, 0],
+            (GameId::Sammy, Ink::Normal) => [255, 255, 255],
+            (GameId::Sammy, Ink::Chosen) => [0, 0, 51],
+            (GameId::Sammy, Ink::Dim) => [136, 144, 192],
+            (GameId::Sammy, Ink::Accent) => [255, 255, 0],
+        }
+    }
+
+    fn frame(&self) -> [u8; 3] {
+        match self.game {
+            GameId::Quagmire => [255, 255, 0],
+            GameId::Sammy => [160, 168, 224],
+        }
+    }
+
+    fn ground(&self) -> [u8; 3] {
+        match self.game {
+            GameId::Quagmire => BLACK,
+            GameId::Sammy => [0, 0, 51],
+        }
+    }
+
+    fn highlight(&self) -> [u8; 3] {
+        match self.game {
+            GameId::Quagmire => [255, 255, 0],
+            GameId::Sammy => [200, 208, 255],
+        }
+    }
+}
+
+/// A look with the fonts: the theme the library draws with.
+struct Styled<'a> {
+    look: &'a Look,
+    fonts: &'a Fonts,
+}
+
+fn qd(r: Rect) -> QdRect {
+    QdRect::set(r.left as i16, r.top as i16, r.right as i16, r.bottom as i16)
+}
+
+fn role_size(role: Role) -> f32 {
+    match role {
+        Role::Heading => 16.0,
+        Role::Row => 12.0,
+        Role::Small => 10.0,
+        Role::Hint => 9.0,
+    }
+}
+
+impl Theme for Styled<'_> {
+    type Surface = Canvas;
+    type Text = Line;
+
+    fn width(&self, role: Role, text: &str) -> f32 {
+        self.fonts.width(Face::Chicago, role_size(role), text)
+    }
+
+    fn backdrop(&self, c: &mut Canvas, screen: Rect) {
+        match (self.look.game, &self.look.title) {
+            // Sammy: its title picture behind (it is the screen's size)
+            (GameId::Sammy, Some(t)) if t.width == c.width && t.height == c.height => {
+                for (to, from) in c.rgb.iter_mut().zip(&t.rgb) {
+                    *to = from.map(|v| (v as u16 * 2 / 5) as u8);
+                }
+            }
+            _ => c.fill(qd(screen), BLACK),
+        }
+    }
+
+    fn panel(&self, c: &mut Canvas, r: Rect) {
+        c.fill(qd(r), self.look.frame());
+        c.fill(qd(r.inset(2)), self.look.ground());
+    }
+
+    fn highlight(&self, c: &mut Canvas, r: Rect) {
+        c.fill(qd(r), self.look.highlight());
+    }
+
+    fn button(&self, c: &mut Canvas, r: Rect, _primary: bool, focused: bool) {
+        c.fill(qd(r), self.look.frame());
+        if !focused {
+            c.fill(qd(r.inset(1)), self.look.ground());
+        }
+    }
+
+    fn button_ink(&self, _primary: bool, focused: bool) -> Ink {
+        if focused { Ink::Chosen } else { Ink::Normal }
+    }
+
+    fn rule(&self, c: &mut Canvas, r: Rect) {
+        c.fill(qd(r), self.look.colours(Ink::Dim));
+    }
+
+    fn mark(&self, c: &mut Canvas, x: i32, y: i32, mark: Mark, ink: Ink) {
+        let colour = self.look.colours(ink);
+        let (x, y) = (x as i16, y as i16);
+        match mark {
+            Mark::MoreUp | Mark::MoreDown => {
+                for k in 0..5 {
+                    let row = if mark == Mark::MoreDown { y + k } else { y + 4 - k };
+                    c.fill(QdRect::set(x + k, row, x + 9 - k, row + 1), colour);
+                }
+            }
+            Mark::Tick => {
+                for k in 0..4 {
+                    c.fill(QdRect::set(x + k, y + 4 + k, x + k + 2, y + 6 + k), colour);
+                }
+                for k in 0..5 {
+                    c.fill(QdRect::set(x + 4 + k, y + 6 - k, x + 6 + k, y + 8 - k), colour);
+                }
+            }
+            Mark::Folder => {
+                c.fill(QdRect::set(x, y + 2, x + 11, y + 10), colour);
+                c.fill(QdRect::set(x, y, x + 5, y + 2), colour);
+            }
+        }
+    }
+
+    fn text(&self, x: f32, baseline: f32, role: Role, ink: Ink, text: &str) -> Line {
+        Line { x, baseline, size: role_size(role), face: Face::Chicago, color: self.look.colours(ink), text: text.to_string() }
+    }
+}
+
+/// `src` into `r`, as large as fits without changing its shape, centred;
+/// the rest black.
+fn scaled_into(c: &mut Canvas, r: Rect, src: &Canvas) {
+    c.fill(qd(r), BLACK);
+    if src.width == 0 || src.height == 0 {
+        return;
+    }
+    let scale = (r.width() as f32 / src.width as f32).min(r.height() as f32 / src.height as f32);
+    let (w, h) = ((src.width as f32 * scale) as i32, (src.height as f32 * scale) as i32);
+    let (left, top) = (r.left + (r.width() - w) / 2, r.top + (r.height() - h) / 2);
+    for y in 0..h {
+        let sy = (y as f32 / scale) as usize;
+        for x in 0..w {
+            let sx = (x as f32 / scale) as usize;
+            let (dx, dy) = ((left + x) as usize, (top + y) as usize);
+            if dx < c.width && dy < c.height {
+                c.rgb[dy * c.width + dx] = src.rgb[sy.min(src.height - 1) * src.width + sx.min(src.width - 1)];
+            }
+        }
+    }
+}
+
+/// Quagmire's saved game for the library: its window and a line about it.
+fn quagmire_saved() -> Option<(Canvas, String)> {
+    let (game, screen) = crate::save::peek()?;
+    let deaths = if game.deaths == 1 { "1 death".to_string() } else { format!("{} deaths", game.deaths) };
+    Some((screen, format!("Saved: level {} {}, {deaths}", game.level.number, game.level.name)))
+}
+
+/// The library's games as they are now.
+fn games(packs: &Packs, kept: &Kept, saved: Option<&str>) -> Vec<ouro_ui::library::Game> {
+    let sets = installed();
+    GameId::ALL
+        .into_iter()
+        .map(|g| {
+            let mut about = Vec::new();
+            match g {
+                GameId::Quagmire => {
+                    if let Some(s) = saved {
+                        about.push(s.to_string());
+                    }
+                    let levels = quagmire_data::levels::read(&String::from_utf8_lossy(&packs.quagmire["levels.txt"])).map(|s| s.len()).unwrap_or(0);
+                    let done = crate::records::Records::load().levels.len();
+                    about.push(format!("{levels} levels, {done} done"));
+                }
+                GameId::Sammy => {
+                    about.push("100 levels".into());
+                    about.push("No menus yet: Esc ends the game".into());
+                }
+            }
+            ouro_ui::library::Game {
+                id: g.id().into(),
+                name: g.name().into(),
+                about,
+                saved: g == GameId::Quagmire && saved.is_some(),
+                menu: g == GameId::Quagmire,
+                datasets: sets
+                    .iter()
+                    .filter(|s| s.info.game == g)
+                    .map(|s| ouro_ui::library::Dataset { id: s.file.clone(), name: s.info.name.clone(), on: kept.on.contains(&s.file) })
+                    .collect(),
+            }
+        })
+        .collect()
+}
+
+fn ui_key(sc: Scancode) -> Option<Key> {
+    Some(match sc {
+        Scancode::Up => Key::Up,
+        Scancode::Down => Key::Down,
+        Scancode::Left => Key::Left,
+        Scancode::Right => Key::Right,
+        Scancode::PageUp => Key::PageUp,
+        Scancode::PageDown => Key::PageDown,
+        Scancode::Home => Key::Home,
+        Scancode::End => Key::End,
+        Scancode::Return | Scancode::KpEnter => Key::Accept,
+        Scancode::Escape => Key::Back,
+        Scancode::Space => Key::Toggle,
+        _ => return None,
+    })
+}
+
+/// Add the pack at `path`: the line for the library's message.
+fn add(path: &Path, kept: &mut Kept) -> String {
+    match install(path, kept) {
+        Ok(info) => format!("Added for {}: {}", info.game.name(), info.name),
+        Err(e) => {
+            eprintln!("adding {}: {e:#}", path.display());
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            format!("Not an Ouro pack: {name}")
+        }
+    }
+}
+
+/// The library until a game is chosen or the program left.
+pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
+    let _ = sys.canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    sys.canvas.window_mut().set_title("Ouro Quagmire")?;
+    let creator = sys.canvas.texture_creator();
+    let mut texture = creator.create_texture_streaming(sdl3::pixels::PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
+    texture.set_scale_mode(sdl3::render::ScaleMode::Nearest);
+    let mut text_texture = None;
+    let mut text_shown = None;
+    let mut pad = crate::pad::Pad::new(&sys.sdl);
+
+    // with the datasets switched on (one may replace the title picture)
+    let looks_now = || [Look::new(GameId::Quagmire, &packs.files(GameId::Quagmire)), Look::new(GameId::Sammy, &packs.files(GameId::Sammy))];
+    let mut looks = looks_now();
+    // the mouse chooses only once it has moved: entering a screen sends a
+    // motion event where the pointer happens to be
+    let mouse_at_start = {
+        let m = sys.events.mouse_state();
+        (m.x(), m.y())
+    };
+    let mut mouse_moved = false;
+    let mut kept = Kept::load();
+    let saved = quagmire_saved();
+    let mut library = ouro_ui::library::Library::new(games(packs, &kept, saved.as_ref().map(|s| s.1.as_str())), kept.last.as_deref());
+    let mut browser: Option<ouro_ui::browser::Browser> = None;
+    let what = |p: &Path| note(p);
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
+    loop {
+        if sys.step()? {
+            return Ok(Choice::Quit);
+        }
+        let mut keys = Vec::new();
+        let mut action = None;
+        let mut picked = None;
+        for e in sys.events.poll_iter() {
+            pad.device(&e);
+            if let Event::GamepadButtonDown { button: sdl3::gamepad::Button::West, .. } = e {
+                keys.push(Key::Toggle);
+            } else if let Some(k) = pad.menu_key(&e).and_then(ui_key) {
+                keys.push(k);
+            }
+            match e {
+                Event::Quit { .. } => return Ok(Choice::Quit),
+                Event::KeyDown { scancode: Some(sc), .. } => keys.extend(ui_key(sc)),
+                Event::DropFile { filename, .. } => {
+                    library.message = Some(add(Path::new(&filename), &mut kept));
+                    browser = None;
+                    library = rebuilt(library, packs, &kept, saved.as_ref());
+                    looks = looks_now();
+                }
+                Event::MouseMotion { x, y, .. } if !mouse_moved && (x, y) == mouse_at_start => {}
+                Event::MouseMotion { x, y, .. } | Event::MouseButtonDown { x, y, .. } => {
+                    mouse_moved = true;
+                    let click = matches!(e, Event::MouseButtonDown { .. });
+                    let (h, v) = play_mouse(&sys.canvas, x, y);
+                    match &mut browser {
+                        Some(b) => {
+                            let width = |s: &str| fonts.width(Face::Chicago, role_size(Role::Small), s);
+                            picked = picked.or(b.mouse(h as i32, v as i32, click, SCREEN, &width, &what));
+                        }
+                        None => action = action.or(library.mouse(h as i32, v as i32, click, SCREEN)),
+                    }
+                }
+                Event::MouseWheel { y, .. } => match &mut browser {
+                    Some(b) => b.wheel(y.round() as i32, SCREEN),
+                    None => library.wheel(y.round() as i32, SCREEN),
+                },
+                Event::Window { win_event: WindowEvent::FocusLost, .. } => {}
+                _ => {}
+            }
+        }
+        for k in keys {
+            match &mut browser {
+                Some(b) => picked = picked.or(b.key(k, SCREEN, &what)),
+                None => action = action.or(library.key(k, SCREEN)),
+            }
+        }
+        match picked {
+            Some(ouro_ui::browser::Action::Pick(path)) => {
+                browser = None;
+                let message = add(&path, &mut kept);
+                library = rebuilt(library, packs, &kept, saved.as_ref());
+                library.message = Some(message);
+                looks = looks_now();
+            }
+            Some(ouro_ui::browser::Action::Close) => browser = None,
+            None => {}
+        }
+        use ouro_ui::library::Action;
+        match action {
+            Some(Action::Quit) => return Ok(Choice::Quit),
+            Some(Action::Play(ref id) | Action::Menu(ref id)) if GameId::from_id(id).is_some() => {
+                let game = GameId::from_id(id).unwrap_or(GameId::Quagmire);
+                kept.last = Some(id.clone());
+                kept.save();
+                let start = match (game, &action) {
+                    (_, Some(Action::Menu(_))) => Start::Menu,
+                    (GameId::Quagmire, _) if saved.is_some() => Start::Continue,
+                    _ => Start::New,
+                };
+                return Ok(Choice::Play(game, start));
+            }
+            Some(Action::Toggle(_, file, on)) => {
+                kept.on.retain(|f| *f != file);
+                if on {
+                    kept.on.push(file);
+                }
+                kept.save();
+                looks = looks_now();
+            }
+            Some(Action::Add) => browser = Some(ouro_ui::browser::Browser::new(ouro_ui::browser::places(&home), &what)),
+            _ => {}
+        }
+
+        let look = &looks[match library.game() {
+            1 => 1,
+            _ => 0,
+        }];
+        let theme = Styled { look, fonts };
+        let mut c = Canvas::new(WIDTH, HEIGHT);
+        let texts = match &mut browser {
+            Some(b) => b.draw(&theme, &mut c, SCREEN),
+            None => library.draw(&theme, &mut c, SCREEN, true, |c, r, g| {
+                let picture = match g {
+                    0 => saved.as_ref().map(|s| &s.0).or(looks[0].title.as_ref()),
+                    _ => looks[1].title.as_ref(),
+                };
+                match picture {
+                    Some(p) => scaled_into(c, r, p),
+                    None => c.fill(qd(r), BLACK),
+                }
+            }),
+        };
+        present(&mut sys.canvas, &mut texture, &creator, &c, fonts, texts, &mut text_texture, &mut text_shown)?;
+        sys.canvas.present();
+        std::thread::sleep(Duration::from_millis(8));
+    }
+}
+
+/// The library again with the packs as they are now, on the same game.
+fn rebuilt(old: ouro_ui::library::Library, packs: &Packs, kept: &Kept, saved: Option<&(Canvas, String)>) -> ouro_ui::library::Library {
+    let id = old.games[old.game()].id.clone();
+    let mut l = ouro_ui::library::Library::new(games(packs, kept, saved.map(|s| s.1.as_str())), Some(&id));
+    l.message = old.message;
+    l
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quagmire_data::pack::FORMAT;
+
+    #[test]
+    fn pack_txt_names_game_and_name() {
+        let q = pack_info(&format!("{FORMAT}\n"), "file");
+        assert_eq!(q, PackInfo { game: GameId::Quagmire, name: "file".into() });
+        let s = pack_info(&format!("{FORMAT}\n{}\nname Smooth Sammy\n", crate::sammy::MARK), "file");
+        assert_eq!(s, PackInfo { game: GameId::Sammy, name: "Smooth Sammy".into() });
+    }
+
+    /// Files: a Sammy dataset is Sammy's, a zip without a pack's
+    /// `pack.txt` and other files are not packs.
+    #[test]
+    fn what_a_file_is() {
+        let dir = std::env::temp_dir().join(format!("ouro-quagmire-games-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut files = BTreeMap::new();
+        files.insert("pack.txt".to_string(), format!("{FORMAT}\n{}\n", crate::sammy::MARK).into_bytes());
+        std::fs::write(dir.join("smooth.zip"), quagmire_data::pack::write_zip(&files)).unwrap();
+        files.insert("pack.txt".to_string(), b"a zip of something else\n".to_vec());
+        std::fs::write(dir.join("other.zip"), quagmire_data::pack::write_zip(&files)).unwrap();
+        std::fs::write(dir.join("notes.txt"), b"text").unwrap();
+        assert_eq!(what_file(&dir.join("smooth.zip")), Some(PackInfo { game: GameId::Sammy, name: "smooth".into() }));
+        assert_eq!(note(&dir.join("smooth.zip")).as_deref(), Some("Ouro pack for Sammy the Cyclebot"));
+        assert_eq!(what_file(&dir.join("other.zip")), None);
+        assert_eq!(what_file(&dir.join("notes.txt")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn kept_round_trip() {
+        let k = Kept { last: Some("sammy".into()), on: vec!["a.zip".into(), "b c.zip".into()] };
+        assert_eq!(Kept::parse(&k.text()), k);
+    }
+
+    /// Both packs are built in and each is its game's.
+    #[test]
+    fn both_packs_built_in() {
+        let packs = Packs::load(crate::BUNDLED).unwrap();
+        assert!(!crate::sammy::is_sammy(&packs.quagmire));
+        assert!(crate::sammy::is_sammy(&packs.sammy));
+        assert!(packs.sammy.contains_key("pictures/128.png"));
+    }
+
+    /// Scaled into a box: Quagmire's 512 x 364 into 360 x 270 keeps its
+    /// shape, black above and below.
+    #[test]
+    fn scaled_keeps_the_shape() {
+        let mut src = Canvas::new(512, 364);
+        src.rgb.iter_mut().for_each(|p| *p = [255, 0, 0]);
+        let mut c = Canvas::new(640, 480);
+        scaled_into(&mut c, Rect::new(0, 0, 360, 270), &src);
+        assert_eq!(c.rgb[0], BLACK, "a bar above");
+        assert_eq!(c.rgb[135 * 640 + 180], [255, 0, 0]);
+        assert_eq!(c.rgb[135 * 640 + 361], BLACK, "outside the box untouched");
+    }
+}

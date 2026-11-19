@@ -1,5 +1,6 @@
-//! Playing Sammy the Cyclebot: straight into a new game (or `--level N`),
-//! no menus yet. Its 640 x 480 screen (`crate::sammy_screen`), the keys as
+//! Playing Sammy the Cyclebot: from the game library (or with its pack on
+//! the command line) straight into a new game (or `--level N`), no menus
+//! yet; Esc goes back to the library. Its 640 x 480 screen (`crate::sammy_screen`), the keys as
 //! set for Quagmire, the mouse aims and throws, sound; the game's frames
 //! by its own clock, the picture at the display's rate (sprites drawn in
 //! between). Esc quits, Command-P pauses (and goes on), focus lost pauses.
@@ -21,7 +22,7 @@ use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
 use crate::render::Canvas;
 use crate::sammy::{self, Assets, HEIGHT, WIDTH};
 use crate::sammy_screen::Screen;
-use crate::{audio, keys, overlay, play_mouse, present, settings, speed, text, with_text, write_bmp};
+use crate::{Exit, Sys, audio, keys, overlay, play_mouse, present, settings, speed, text, with_text, write_bmp};
 
 /// A new game into level `level` (New Game: 1), by the ports' rules.
 fn start(game: &mut Game, level: Option<i16>) {
@@ -64,7 +65,15 @@ pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: O
         }
         return write_bmp(out, &with_text(&screen.window, &fonts, &screen.lines(&game)));
     }
-    play(files, scripts, &assets, number)
+    let mut sys = crate::Sys::open()?;
+    play(&mut sys, files, scripts, &assets, number).map(|_| ())
+}
+
+/// A new game from the game library; back to it with Esc.
+pub fn play_from_library(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>) -> Result<Exit> {
+    let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
+    let assets = Assets::load(files)?;
+    play(sys, files, scripts, &assets, None)
 }
 
 /// Level `n` as the level's drawing leaves it (built as New Game does).
@@ -78,19 +87,14 @@ fn still(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets, out:
     write_bmp(out, &sammy::level_picture(&mut level, assets)?)
 }
 
-fn play(files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Script>, assets: &Assets, number: Option<i16>) -> Result<()> {
-    let sdl = sdl3::init()?;
-    let mut audio = audio::Audio::open(&sdl, audio::load(files));
-    let video = sdl.video()?;
-    let window = video.window("Sammy the Cyclebot", 2 * WIDTH as u32, 2 * HEIGHT as u32).resizable().position_centered().build()?;
-    let mut canvas = window.into_canvas();
-    let _ = canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
-    // SAFETY: the renderer is alive
-    let vsync = unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) };
-    let creator = canvas.texture_creator();
+fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Script>, assets: &Assets, number: Option<i16>) -> Result<Exit> {
+    let mut audio = audio::Audio::open(&sys.sdl, audio::load(files));
+    sys.canvas.window_mut().set_title("Sammy the Cyclebot")?;
+    let _ = sys.canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    let vsync = sys.vsync;
+    let creator = sys.canvas.texture_creator();
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
-    let mut events = sdl.event_pump()?;
     let fonts = text::Fonts::load();
     let settings = settings::Settings::load();
 
@@ -108,23 +112,16 @@ fn play(files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Sc
     let mut focus_lost = false;
     let mut menu_before = None;
     let mut next = Instant::now();
-    // a test aid as the Quagmire loop's: OURO_SHOT=file.bmp
-    // OURO_SHOT_AT=n saves the window as shown after pass n and quits
-    let shot = std::env::var("OURO_SHOT").ok();
-    let shot_at: u64 = std::env::var("OURO_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
-    let mut pass: u64 = 0;
     loop {
-        pass += 1;
-        if let Some(path) = &shot
-            && pass == shot_at
-        {
-            canvas.read_pixels(None)?.save_bmp(path)?;
-            eprintln!("shot after {pass} passes, {} game frames", game.frames);
-            return Ok(());
+        if sys.step()? {
+            eprintln!("{} game frames", game.frames);
+            return Ok(Exit::Quit);
         }
-        for e in events.poll_iter() {
+        for e in sys.events.poll_iter() {
             match e {
-                Event::Quit { .. } | Event::KeyDown { keycode: Some(Keycode::Escape), repeat: false, .. } => return Ok(()),
+                Event::Quit { .. } => return Ok(Exit::Quit),
+                // no menus yet: Escape ends the game (back to the library)
+                Event::KeyDown { keycode: Some(Keycode::Escape), repeat: false, .. } => return Ok(Exit::Library),
                 // Command-P again ends the pause (the core reads no keys
                 // while paused)
                 Event::KeyDown { keycode: Some(Keycode::P), keymod, repeat: false, .. }
@@ -147,12 +144,12 @@ fn play(files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Sc
         let mut steps = 0;
         while !focus_lost && Instant::now() >= next && steps < 8 {
             steps += 1;
-            let mouse = events.mouse_state();
+            let mouse = sys.events.mouse_state();
             let input = Input {
-                keymap: keys::play_keymap(&events.keyboard_state(), &settings.keys, &game.keys, &[false; 6]),
+                keymap: keys::play_keymap(&sys.events.keyboard_state(), &settings.keys, &game.keys, &[false; 6]),
                 button: mouse.left(),
                 // the window is the whole screen of the original
-                mouse: play_mouse(&canvas, mouse.x(), mouse.y()),
+                mouse: play_mouse(&sys.canvas, mouse.x(), mouse.y()),
                 sound_channels: audio.status(),
                 ticks: ticks(),
             };
@@ -163,10 +160,10 @@ fn play(files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Sc
             }
             if game.menu != menu_before {
                 match game.menu {
-                    Some(MenuCommand::Quit) => return Ok(()),
+                    Some(MenuCommand::Quit) => return Ok(Exit::Quit),
                     Some(MenuCommand::Pause) => game.paused = true,
                     Some(MenuCommand::Sound) => audio.on = !audio.on,
-                    Some(MenuCommand::Abort) => return Ok(()),
+                    Some(MenuCommand::Abort) => return Ok(Exit::Library),
                     None => {}
                 }
             }
@@ -175,7 +172,7 @@ fn play(files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Sc
                 eprintln!("not ported yet: {what}");
             }
             if game.finished {
-                return Ok(());
+                return Ok(Exit::Library);
             }
             next += speed.period(game.frame_ticks());
         }
@@ -185,11 +182,11 @@ fn play(files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Sc
         let period = speed.period(game.frame_ticks()).as_secs_f32();
         let alpha = if game.paused || focus_lost { 1.0 } else { 1.0 - (next.saturating_duration_since(Instant::now()).as_secs_f32() / period).clamp(0.0, 1.0) };
         let view: Canvas = screen.between(alpha, &game, assets);
-        present(&mut canvas, &mut texture, &creator, &view, &fonts, screen.lines(&game), &mut text_texture, &mut text_shown)?;
+        present(&mut sys.canvas, &mut texture, &creator, &view, &fonts, screen.lines(&game), &mut text_texture, &mut text_shown)?;
         if game.paused || focus_lost {
-            overlay(&mut canvas, "PAUSED")?;
+            overlay(&mut sys.canvas, "PAUSED")?;
         }
-        canvas.present();
+        sys.canvas.present();
         if !vsync || focus_lost {
             std::thread::sleep(Duration::from_millis(if focus_lost { 10 } else { 2 }));
         }

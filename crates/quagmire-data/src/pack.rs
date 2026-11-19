@@ -102,6 +102,16 @@ pub fn write_zip(files: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     z.finish().expect("zip").into_inner()
 }
 
+/// The `pack.txt` of a zip, read without the rest (to tell what a file
+/// is); `None` when it is not a pack of [`FORMAT`].
+pub fn pack_txt<R: Read + std::io::Seek>(reader: R) -> Option<String> {
+    let mut z = zip::ZipArchive::new(reader).ok()?;
+    let mut f = z.by_name("pack.txt").ok()?;
+    let mut text = String::new();
+    f.read_to_string(&mut text).ok()?;
+    (text.lines().next() == Some(FORMAT)).then_some(text)
+}
+
 /// All files of a zip (path → bytes); checks `pack.txt`.
 pub fn read_zip(data: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut z = zip::ZipArchive::new(Cursor::new(data)).map_err(|e| corrupt(format!("pack: {e}")))?;
@@ -138,5 +148,17 @@ mod tests {
         let wav = encode_wav(11127, &[0x80, 0x81, 0x7f]);
         assert_eq!(&wav[..4], b"RIFF");
         assert_eq!(wav.len(), 44 + 4);
+    }
+
+    /// `pack.txt` alone: a pack's, not another zip's.
+    #[test]
+    fn pack_txt_alone() {
+        let mut files = BTreeMap::new();
+        files.insert("pack.txt".to_string(), format!("{FORMAT}\ngame X\n").into_bytes());
+        files.insert("a.png".to_string(), vec![0; 100]);
+        assert_eq!(pack_txt(Cursor::new(write_zip(&files))).as_deref(), Some(format!("{FORMAT}\ngame X\n").as_str()));
+        files.insert("pack.txt".to_string(), b"something else\n".to_vec());
+        assert_eq!(pack_txt(Cursor::new(write_zip(&files))), None);
+        assert_eq!(pack_txt(Cursor::new(b"not a zip".to_vec())), None);
     }
 }

@@ -32,7 +32,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       whole multiple of their size (a renderer above 512 × 364), frames for facing left
       (`robot/stand-left.png`, else mirrored), more animation steps between two of the
       game's (`roll-1+1.png`, `roll-1+2.png`... shown between game frames, rule 7), the
-      dataset's config file, a dataset folder or zip loaded over the pack; then the sheets
+      dataset's config file (name, author, licence, version, limits), a dataset folder
+      (a zip is loaded over the pack since 2026-11-19: the game library); then the sheets
       can leave the pack
 
 ## Port
@@ -50,6 +51,17 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its
       end exactly; up at a ladder's top with no projectiles (the snap without a ladder
       found); a projectile hitting the robot itself
+
+## Game library (ouro-framework; decided 2026-11-19)
+- [ ] Adding a Mac application or disk image (.sit, .hqx, .dsk, MacBinary) in the
+      library: the extract tool's conversion in the program (quagmire-original), with
+      progress (the mockup E2); for now only Ouro packs
+- [ ] While a file is dragged over the window: the drop overlay of the mockup (SDL3's
+      drop position events)
+- [ ] Saves across versions: a version in the save, or a conversion, so an update keeps
+      Continue (a save of 2026-11-13 no longer loads)
+- [ ] Sammy's records and Continue, then its "about" lines in the library as Quagmire's
+- [ ] The pack library (server) behind "Get packs online..."
 
 ## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)
 - [ ] Play it further in MAME (`re/tools/make_mame_disk.sh sammy`, NOTES-Sammy.md
@@ -86,7 +98,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       screenshot pixel by pixel); the game marks items taken, walls and enemies
       gone, levels solved
 - [ ] A pack for Sammy: the extract tool for its application (levels.txt is read
-      and checked; pictures, sounds, frames to come)
+      and checked; pictures, sounds, frames to come); built into the program since
+      2026-11-19 (`data/ouro-sammy-data.zip`)
 - [ ] The core for both games, steps 3-5 of NOTES-Sammy.md "Plan for the shared core"
       (one core with `Title`; the level scripts done): next the sprite queue's size
       (18 against 15) and the tables' sizes by title, then the near-same routines

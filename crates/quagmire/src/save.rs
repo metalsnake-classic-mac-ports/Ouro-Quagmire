@@ -22,9 +22,10 @@ fn dir() -> Option<PathBuf> {
     sdl3::filesystem::get_pref_path("", FOLDER).ok().map(|d| d.join("continue"))
 }
 
-/// A saved state is there.
+/// A saved state is there that this version can read (a save from an
+/// older version may not be: the core's state changed).
 pub fn exists() -> bool {
-    dir().is_some_and(|d| d.join("game.json").exists())
+    dir().and_then(|d| std::fs::read(d.join("game.json")).ok()).is_some_and(|b| serde_json::from_slice::<Game>(&b).is_ok())
 }
 
 fn png(c: &Canvas) -> Vec<u8> {
@@ -78,6 +79,15 @@ pub fn load(scripts: &[Script]) -> Result<(Game, Screen, Timeline)> {
     Ok((game, screen, timeline))
 }
 
+/// The saved game without its scripts and the window as it was left, for
+/// the library's preview; `None` when there is none.
+pub fn peek() -> Option<(Game, Canvas)> {
+    let d = dir()?;
+    let game: Game = serde_json::from_slice(&std::fs::read(d.join("game.json")).ok()?).ok()?;
+    let window = canvas(&std::fs::read(d.join("window.png")).ok()?).ok()?;
+    Some((game, window))
+}
+
 /// Forget the saved game (the game was won).
 pub fn remove() {
     if let Some(d) = dir() {
@@ -120,3 +130,4 @@ mod tests {
         }
     }
 }
+

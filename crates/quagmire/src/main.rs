@@ -1,22 +1,21 @@
-//! Ouro Quagmire. For now straight into a new game (no title or menus
-//! yet): the level picture, the sprites, the status bar picture, sound.
+//! Ouro Quagmire: Quagmire and its sequel Sammy the Cyclebot.
 //!
 //! Usage: ouro-quagmire [pack] [--debug] [--level N] [--screenshot out.bmp]
-//! The data pack (`ouro-quagmire-data.zip`, made by ouro-quagmire-extract)
-//! comes from the command line, `QUAGMIRE_DATA`, next to the program or the
-//! current folder; else the one built into the program
-//! (`data/ouro-quagmire-data.zip`). `--level N` starts in level N;
+//! Without arguments the game library (`games.rs`, ouro-ui's library):
+//! both games' packs are built into the program, the fan datasets added
+//! there are loaded over them. A pack from the command line,
+//! `QUAGMIRE_DATA`, or `ouro-quagmire-data.zip` next to the program or in
+//! the current folder plays that pack directly (Sammy's pack: Sammy,
+//! `sammy_play`). `--level N` starts in level N;
 //! `--screenshot FILE` writes level N's picture and quits, with
 //! `--frames F` the screen after F frames without input. Esc quits.
 //! `--debug` shows the Debug submenu in the main menu (the platform-edge
 //! and crawler options).
-//!
-//! A pack of Sammy the Cyclebot (Quagmire's sequel; ouro-quagmire-extract
-//! on Sammy's application) plays Sammy, without menus yet (`sammy_play`).
 
 mod audio;
 mod credits;
 mod fade;
+mod games;
 mod keys;
 mod menu;
 mod movie;
@@ -147,6 +146,10 @@ fn main() -> Result<()> {
         }
         i += 1;
     }
+    // no pack, level or picture asked for: the game library
+    if pack_arg.is_none() && number.is_none() && screenshot.is_none() && menu_page.is_none() {
+        return library(&pack_bytes(None)?, debug);
+    }
     let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
     if sammy::is_sammy(&files) {
         return sammy_play::run(&files, number, screenshot.as_deref(), frames);
@@ -159,20 +162,7 @@ fn main() -> Result<()> {
     let count = scripts.len() as i16;
     let number = number.map(|n| n.clamp(1, count));
 
-    let start = |game: &mut Game, level: Option<i16>| {
-        let input = Input::default();
-        // the menu's New Game clears "cheated" (seg1:0x6fb2)
-        game.cheated = false;
-        game.paused = false;
-        // the Ouro ports' rules: deaths counted instead of lives
-        game.count_deaths = true;
-        game.fix_crawler = true;
-        game.fix_witch_dodge = true;
-        match level {
-            Some(n) => game.start_level(n, &input),
-            None => game.new_game(&input),
-        }
-    };
+    let start = start_quagmire;
     if let (Some(out), Some(page)) = (&screenshot, &menu_page) {
         let fonts = text::Fonts::load();
         let mut m = menu::Menu::new(scripts.iter().map(|s| s.name.clone()).collect());
@@ -250,21 +240,193 @@ fn main() -> Result<()> {
         let lines = screen.lines(&game, &fonts);
         return write_bmp(&out, &with_text(&screen.window, &fonts, &lines));
     }
+    let mut sys = Sys::open()?;
+    let open = match number {
+        Some(n) => Open::Level(n),
+        None => Open::Menu,
+    };
+    play_quagmire(&mut sys, &files, assets, movies, open, Mode { debug, from_library: false }).map(|_| ())
+}
 
-    let sdl = sdl3::init()?;
-    let mut audio = audio::Audio::open(&sdl, audio::load(&files));
-    let video = sdl.video()?;
-    let window = video.window("Quagmire", 2 * WIDTH as u32, 2 * HEIGHT as u32).resizable().position_centered().build()?;
-    let mut canvas = window.into_canvas();
-    let _ = canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
-    // the picture at the display's rate
-    // SAFETY: the renderer is alive
-    let vsync = unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) };
-    let creator = canvas.texture_creator();
+/// The game library, then the game chosen, and back (ouro-ui's library,
+/// `games.rs`): both games' packs built in, the datasets switched on over
+/// them.
+fn library(quagmire: &[u8], debug: bool) -> Result<()> {
+    let packs = games::Packs::load(quagmire)?;
+    let fonts = text::Fonts::load();
+    let mut sys = Sys::open()?;
+    loop {
+        let exit = match games::run(&mut sys, &packs, &fonts)? {
+            games::Choice::Quit => return Ok(()),
+            games::Choice::Play(games::GameId::Quagmire, start) => {
+                let files = packs.files(games::GameId::Quagmire);
+                let mut assets = Assets::load(&files)?;
+                assets.set_edge(settings::Settings::load().edge);
+                let movies = movie::load(&files);
+                let open = match start {
+                    games::Start::Continue => Open::Continue,
+                    games::Start::New => Open::NewGame,
+                    games::Start::Menu => Open::Menu,
+                };
+                play_quagmire(&mut sys, &files, assets, movies, open, Mode { debug, from_library: true })?
+            }
+            games::Choice::Play(games::GameId::Sammy, _) => sammy_play::play_from_library(&mut sys, &packs.files(games::GameId::Sammy))?,
+        };
+        if exit == Exit::Quit {
+            return Ok(());
+        }
+    }
+}
+
+/// The window and SDL, shared by the library and the games.
+pub(crate) struct Sys {
+    pub sdl: sdl3::Sdl,
+    _video: sdl3::VideoSubsystem,
+    pub canvas: sdl3::render::WindowCanvas,
+    pub events: sdl3::EventPump,
+    /// The picture is shown at the display's rate
+    pub vsync: bool,
+    /// Test aids across all screens: OURO_KEYS="120:Down 130:Return"
+    /// presses keys at those passes of the screens' loops (counted
+    /// together); OURO_SHOT=file.bmp OURO_SHOT_AT=n saves the window as
+    /// shown after pass n and quits
+    script: Vec<(u64, Scancode)>,
+    shot: Option<(String, u64)>,
+    pub pass: u64,
+}
+
+impl Sys {
+    /// A window of twice the library's size (Sammy's screen), resizable.
+    pub fn open() -> Result<Sys> {
+        let sdl = sdl3::init()?;
+        let video = sdl.video()?;
+        let window = video.window("Ouro Quagmire", 2 * games::WIDTH as u32, 2 * games::HEIGHT as u32).resizable().position_centered().build()?;
+        let canvas = window.into_canvas();
+        // SAFETY: the renderer is alive
+        let vsync = unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) };
+        let events = sdl.event_pump()?;
+        let shot_at = std::env::var("OURO_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
+        let shot = std::env::var("OURO_SHOT").ok().map(|f| (f, shot_at));
+        Ok(Sys { sdl, _video: video, canvas, events, vsync, script: key_script(), shot, pass: 0 })
+    }
+
+    /// A pass of a screen's loop begins: the test keys due now are sent;
+    /// true when the test shot was taken (the program ends).
+    pub fn step(&mut self) -> Result<bool> {
+        self.pass += 1;
+        push_script_keys(&mut self.script, self.pass, &self.sdl, &self.canvas)?;
+        if let Some((path, at)) = &self.shot
+            && self.pass == *at
+        {
+            self.canvas.read_pixels(None)?.save_bmp(path)?;
+            eprintln!("shot after {} passes", self.pass);
+            return Ok(true);
+        }
+        Ok(false)
+    }
+}
+
+/// How Quagmire is entered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Open {
+    /// The title and menu
+    Menu,
+    /// The saved game (the menu if there is none)
+    Continue,
+    /// New Game: the intro, then level 1
+    NewGame,
+    /// `--level N`
+    Level(i16),
+}
+
+/// Where a game was left to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Exit {
+    /// Back to the game library
+    Library,
+    /// The program ends
+    Quit,
+}
+
+#[derive(Clone, Copy)]
+struct Mode {
+    /// `--debug`: the Debug submenu
+    debug: bool,
+    /// Started from the library: Escape on the title goes back to it
+    from_library: bool,
+}
+
+/// A new game of Quagmire into level `level` (New Game: 1), by the ports'
+/// rules.
+fn start_quagmire(game: &mut Game, level: Option<i16>) {
+    let input = Input::default();
+    // the menu's New Game clears "cheated" (seg1:0x6fb2)
+    game.cheated = false;
+    game.paused = false;
+    // the Ouro ports' rules: deaths counted instead of lives
+    game.count_deaths = true;
+    game.fix_crawler = true;
+    game.fix_witch_dodge = true;
+    match level {
+        Some(n) => game.start_level(n, &input),
+        None => game.new_game(&input),
+    }
+}
+
+/// OURO_KEYS="120:Down 130:Return": keys pressed at those passes of the
+/// screens' loops (a test aid), last first.
+fn key_script() -> Vec<(u64, Scancode)> {
+    let mut script: Vec<(u64, Scancode)> = std::env::var("OURO_KEYS")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|t| t.split_once(':').and_then(|(n, k)| Some((n.parse().ok()?, Scancode::from_name(k)?))))
+        .collect();
+    script.reverse();
+    script
+}
+
+/// The script's keys due at `pass`, as key events.
+fn push_script_keys(script: &mut Vec<(u64, Scancode)>, pass: u64, sdl: &sdl3::Sdl, canvas: &sdl3::render::WindowCanvas) -> Result<()> {
+    let sender = sdl.event()?;
+    while script.last().is_some_and(|(n, _)| *n <= pass) {
+        let (_, sc) = script.pop().unwrap_or((0, Scancode::Escape));
+        let _ = sender.push_event(Event::KeyDown {
+            timestamp: 0,
+            window_id: canvas.window().id(),
+            keycode: Keycode::from_scancode(sc, sdl3::sys::keycode::SDL_KMOD_NONE, false),
+            scancode: Some(sc),
+            keymod: sdl3::keyboard::Mod::NOMOD,
+            repeat: false,
+            which: 0,
+            raw: 0,
+        });
+    }
+    Ok(())
+}
+
+/// Quagmire in the window: the title and menu, the game, the story
+/// sequences, until the program is left or (from the library) Escape on
+/// the title goes back.
+fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u8>>, mut assets: Assets, movies: std::collections::BTreeMap<String, quagmire_core::movie::Script>, open: Open, mode: Mode) -> Result<Exit> {
+    let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
+    let number = match open {
+        Open::Level(n) => Some(n),
+        _ => None,
+    };
+    let debug = mode.debug;
+    let start = start_quagmire;
+    let _ = sys.canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    sys.canvas.window_mut().set_title("Quagmire")?;
+    let creator = sys.canvas.texture_creator();
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
-    let mut events = sdl.event_pump()?;
-
+    let mut audio = audio::Audio::open(&sys.sdl, audio::load(files));
+    // the library's Continue and Play
+    let mut pending = match open {
+        Open::Continue => Some(menu::Action::Continue),
+        Open::NewGame => Some(menu::Action::NewGame),
+        _ => None,
+    };
     let clock = Instant::now();
     // `TickCount`: 60ths of a second; any start will do
     let ticks = || 1000 + (clock.elapsed().as_micros() * 60 / 1_000_000) as i32;
@@ -284,27 +446,16 @@ fn main() -> Result<()> {
     menu.fix_crawler = settings.fix_crawler;
     menu.debug = debug;
     assets.set_edge(settings.edge);
-    let mut pad = pad::Pad::new(&sdl);
+    let mut pad = pad::Pad::new(&sys.sdl);
     menu.saved = save::exists();
     let mut in_menu = number.is_none();
+    menu.from_library = mode.from_library;
     if let Some(n) = number {
         start(&mut game, Some(n));
     }
     let mut menu_canvas = Canvas::new(WIDTH, HEIGHT);
     let mut timeline = timeline::Timeline::default();
-    // a test aid: OURO_KEYS="120:Down 130:Return" presses keys at those
-    // passes of the main loop; OURO_SHOT=file.bmp OURO_SHOT_AT=n saves the
-    // window as shown after pass n and quits
-    let mut script: Vec<(u64, Scancode)> = std::env::var("OURO_KEYS")
-        .unwrap_or_default()
-        .split_whitespace()
-        .filter_map(|t| t.split_once(':').and_then(|(n, k)| Some((n.parse().ok()?, Scancode::from_name(k)?))))
-        .collect();
-    script.reverse();
-    let shot = std::env::var("OURO_SHOT").ok();
-    let shot_at: u64 = std::env::var("OURO_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
-    let sender = sdl.event()?;
-    let mut pass: u64 = 0;
+    let sender = sys.sdl.event()?;
     let mut in_timeline = false;
 
     let mut speed = speed::Speed::default();
@@ -325,30 +476,12 @@ fn main() -> Result<()> {
     let mut player: Option<movie::Player> = None;
     let mut after_movie = AfterMovie::Menu;
     loop {
-        pass += 1;
-        while script.last().is_some_and(|(n, _)| *n <= pass) {
-            let (_, sc) = script.pop().unwrap();
-            let e = Event::KeyDown {
-                timestamp: 0,
-                window_id: canvas.window().id(),
-                keycode: Keycode::from_scancode(sc, sdl3::sys::keycode::SDL_KMOD_NONE, false),
-                scancode: Some(sc),
-                keymod: sdl3::keyboard::Mod::NOMOD,
-                repeat: false,
-                which: 0,
-                raw: 0,
-            };
-            let _ = sender.push_event(e);
+        if sys.step()? {
+            eprintln!("{:.2} s, {} game frames", clock.elapsed().as_secs_f32(), game.frames);
+            return Ok(Exit::Quit);
         }
-        if let Some(path) = &shot
-            && pass == shot_at
-        {
-            canvas.read_pixels(None)?.save_bmp(path)?;
-            eprintln!("shot after {pass} passes, {:.2} s, {} game frames", clock.elapsed().as_secs_f32(), game.frames);
-            return Ok(());
-        }
-        let mut action = None;
-        for e in events.poll_iter() {
+        let mut action = pending.take();
+        for e in sys.events.poll_iter() {
             // the gamepad: plugged in or out; a button on the keys page;
             // in the menus and the timeline the arrows, Return and Escape,
             // in play Start and Back as Escape and Backspace
@@ -381,7 +514,7 @@ fn main() -> Result<()> {
             } else if let Some(sc) = if in_menu || in_timeline { pad.menu_key(&e) } else { pad::Pad::play_key(&e) } {
                 let _ = sender.push_event(Event::KeyDown {
                     timestamp: 0,
-                    window_id: canvas.window().id(),
+                    window_id: sys.canvas.window().id(),
                     keycode: Keycode::from_scancode(sc, sdl3::sys::keycode::SDL_KMOD_NONE, false),
                     scancode: Some(sc),
                     keymod: sdl3::keyboard::Mod::NOMOD,
@@ -414,11 +547,11 @@ fn main() -> Result<()> {
                     action = action.or(menu.key(sc));
                 }
                 Event::MouseMotion { x, y, .. } if in_menu => {
-                    let (h, v) = play_mouse(&canvas, x, y);
+                    let (h, v) = play_mouse(&sys.canvas, x, y);
                     action = action.or(menu.mouse(h, v, false));
                 }
                 Event::MouseButtonDown { x, y, .. } if in_menu => {
-                    let (h, v) = play_mouse(&canvas, x, y);
+                    let (h, v) = play_mouse(&sys.canvas, x, y);
                     action = action.or(menu.mouse(h, v, true));
                 }
                 Event::MouseWheel { y, .. } if in_menu => menu.wheel(y),
@@ -502,6 +635,7 @@ fn main() -> Result<()> {
                 settings.save();
             }
             Some(menu::Action::Quit) => return quit(&game, &screen, &mut timeline),
+            Some(menu::Action::Games) => return Ok(Exit::Library),
             Some(menu::Action::Continue) => match save::load(&all_scripts) {
                 Ok((g, s, t)) => {
                     game = g;
@@ -518,12 +652,12 @@ fn main() -> Result<()> {
         if let Some(p) = &mut player {
             let done = !focus_lost && p.update(now, &assets, &mut audio)?;
             let (c, l) = p.view();
-            present(&mut canvas, &mut texture, &creator, &c, &fonts, l.clone(), &mut text_texture, &mut text_shown)?;
+            present(&mut sys.canvas, &mut texture, &creator, &c, &fonts, l.clone(), &mut text_texture, &mut text_shown)?;
             if focus_lost {
-                overlay(&mut canvas, "PAUSED")?;
+                overlay(&mut sys.canvas, "PAUSED")?;
             }
-            canvas.present();
-            if !vsync || focus_lost {
+            sys.canvas.present();
+            if !sys.vsync || focus_lost {
                 std::thread::sleep(Duration::from_millis(if focus_lost { 10 } else { 2 }));
             }
             if done {
@@ -549,8 +683,8 @@ fn main() -> Result<()> {
             let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
             let lines = timeline.draw(&mut c, &fonts);
             menu_canvas = c;
-            present(&mut canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
-            canvas.present();
+            present(&mut sys.canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
+            sys.canvas.present();
             std::thread::sleep(Duration::from_millis(8));
             next = Instant::now();
             continue;
@@ -580,8 +714,8 @@ fn main() -> Result<()> {
             };
             last_view = menu_canvas.clone();
             last_lines = lines.clone();
-            present(&mut canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
-            canvas.present();
+            present(&mut sys.canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
+            sys.canvas.present();
             std::thread::sleep(Duration::from_millis(8));
             next = Instant::now();
             continue;
@@ -595,11 +729,11 @@ fn main() -> Result<()> {
         let mut steps = 0;
         while !focus_lost && !in_menu && !in_timeline && fading.is_none() && player.is_none() && Instant::now() >= next && steps < 8 {
             steps += 1;
-            let mouse = events.mouse_state();
+            let mouse = sys.events.mouse_state();
             let (pad_held, pad_throw) = pad.actions(&settings.pad);
-            let (h, v) = aim_mouse(play_mouse(&canvas, mouse.x(), mouse.y()));
+            let (h, v) = aim_mouse(play_mouse(&sys.canvas, mouse.x(), mouse.y()));
             let input = Input {
-                keymap: keys::play_keymap(&events.keyboard_state(), &settings.keys, &game.keys, &pad_held),
+                keymap: keys::play_keymap(&sys.events.keyboard_state(), &settings.keys, &game.keys, &pad_held),
                 button: mouse.left() || pad_throw,
                 mouse: (h, pad.aim((mouse.x(), mouse.y()), v, Instant::now())),
                 sound_channels: audio.status(),
@@ -674,7 +808,7 @@ fn main() -> Result<()> {
         let alpha = if game.paused || focus_lost { 1.0 } else { 1.0 - (next.saturating_duration_since(Instant::now()).as_secs_f32() / period).clamp(0.0, 1.0) };
 
         if title_serial != Some(game.picture_serial) {
-            canvas.window_mut().set_title(&format!("Quagmire - Level {} {}", game.level.number, game.level.name))?;
+            sys.canvas.window_mut().set_title(&format!("Quagmire - Level {} {}", game.level.number, game.level.name))?;
             title_serial = Some(game.picture_serial);
         }
         let lines = screen.lines(&game, &fonts);
@@ -682,26 +816,26 @@ fn main() -> Result<()> {
         match fading.as_ref().and_then(|f| f.show(Instant::now())) {
             Some(fade::Show::Old(c, l, b)) => {
                 let (c, l) = (fade::dim(c, b), fade::dim_lines(l, b));
-                present(&mut canvas, &mut texture, &creator, &c, &fonts, l, &mut text_texture, &mut text_shown)?;
+                present(&mut sys.canvas, &mut texture, &creator, &c, &fonts, l, &mut text_texture, &mut text_shown)?;
             }
             Some(fade::Show::New(b)) => {
                 let (c, l) = (fade::dim(&view, b), fade::dim_lines(&lines, b));
-                present(&mut canvas, &mut texture, &creator, &c, &fonts, l, &mut text_texture, &mut text_shown)?;
+                present(&mut sys.canvas, &mut texture, &creator, &c, &fonts, l, &mut text_texture, &mut text_shown)?;
             }
             None => {
-                present(&mut canvas, &mut texture, &creator, &view, &fonts, lines.clone(), &mut text_texture, &mut text_shown)?;
+                present(&mut sys.canvas, &mut texture, &creator, &view, &fonts, lines.clone(), &mut text_texture, &mut text_shown)?;
                 last_view = view;
                 last_lines = lines;
             }
         }
         if let Some(text) = speed.overlay(now) {
-            overlay(&mut canvas, &text)?;
+            overlay(&mut sys.canvas, &text)?;
         }
         if game.paused || focus_lost {
-            overlay(&mut canvas, "PAUSED")?;
+            overlay(&mut sys.canvas, "PAUSED")?;
         }
-        canvas.present();
-        if !vsync || focus_lost {
+        sys.canvas.present();
+        if !sys.vsync || focus_lost {
             std::thread::sleep(Duration::from_millis(if focus_lost { 10 } else { 2 }));
         }
     }
@@ -739,9 +873,9 @@ fn keep(game: &Game, screen: &render::Screen, timeline: &mut timeline::Timeline)
 }
 
 /// Quit the program, keeping a game under way.
-fn quit(game: &Game, screen: &render::Screen, timeline: &mut timeline::Timeline) -> Result<()> {
+fn quit(game: &Game, screen: &render::Screen, timeline: &mut timeline::Timeline) -> Result<Exit> {
     keep(game, screen, timeline);
-    Ok(())
+    Ok(Exit::Quit)
 }
 
 /// A picture with its texts, at twice the size (for screenshots).

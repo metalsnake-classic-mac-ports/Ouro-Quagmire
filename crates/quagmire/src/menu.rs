@@ -45,6 +45,8 @@ pub enum Action {
     Quit,
     /// A key or pad binding changed (saved at once)
     Controls(Settings),
+    /// Escape on the title: back to the game library
+    Games,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +129,8 @@ pub struct Menu {
     pub fix_crawler: bool,
     /// Started with `--debug`: the main page offers the Debug submenu
     pub debug: bool,
+    /// Started from the game library: Escape on the title goes back to it
+    pub from_library: bool,
 }
 
 /// The main box and its row height. Over the title: under the rail
@@ -156,7 +160,7 @@ const LIST_ROWS: usize = 14;
 
 impl Menu {
     pub fn new(names: Vec<String>) -> Menu {
-        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), edge: Default::default(), fix_crawler: true, debug: false }
+        Menu { page: Page::Main, selected: 0, game: false, saved: false, names, controls: Settings::default(), edge: Default::default(), fix_crawler: true, debug: false, from_library: false }
     }
 
     pub fn open(&mut self, game: bool, saved: bool) {
@@ -240,6 +244,7 @@ impl Menu {
                     Scancode::Down => self.selected = (self.selected + 1) % items.len(),
                     Scancode::Return | Scancode::KpEnter | Scancode::Space => return self.choose(items[self.selected]),
                     Scancode::Escape if self.game => return Some(Action::Resume),
+                    Scancode::Escape if self.from_library => return Some(Action::Games),
                     _ => {}
                 }
             }
@@ -486,6 +491,12 @@ impl Menu {
                     let w = fonts.width(Face::Chicago, 12.0, &text);
                     let x = (r.left + r.right) as f32 / 2.0 - w / 2.0;
                     lines.push(Line { x, baseline: (top + row / 2 + 4) as f32, size: 12.0, face: Face::Chicago, color: if chosen { BLACK } else { YELLOW }, text });
+                }
+                // at the top: the box reaches the title's bottom
+                if self.page == Page::Main && !self.game && self.from_library {
+                    let mut l = hint(fonts, "Esc: back to the games");
+                    l.baseline = 12.0;
+                    lines.push(l);
                 }
             }
             Page::Levels { first } => {

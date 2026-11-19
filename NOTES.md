@@ -1935,6 +1935,27 @@ Rust workspace (see README). What is ported and tested:
 
 ## Port improvements
 
+- **A game library first** (decided 2026-11-19): the program plays both
+  Quagmire and Sammy; it starts in ouro-framework's library (the screens
+  shared by the Ouro ports: their logic and layout in the framework, the
+  look by the game - Quagmire's yellow on black, Sammy's navy over its
+  darkened title, switching as the choice moves). The selection starts on
+  the game played last (`library.txt`: `last = ...`), so Return is
+  Continue; Esc on Quagmire's title (from the library) and in Sammy go
+  back to it. Both packs are built in.
+- **Fan datasets loaded over the pack** (rule 8, first step): a pack
+  dropped on the library or chosen in its file browser (full screen,
+  gamepad) is copied into `Ouro Quagmire/packs/`; it belongs to the game
+  its `pack.txt` names (`game Sammy the Cyclebot`, else Quagmire) and has
+  the name of its `name` line. Switched on (`on = file.zip` in
+  `library.txt`), its files replace the pack's of the same name; its
+  `pack.txt` does not. The dataset's own config file (licence, version,
+  limits) is still to come.
+- **Continue only for a game this version can read**: a save from an
+  older version may not load (the core's state changed: a save of
+  2026-11-13 fails on an array that grew from 11 to 21); the menu and
+  the library then offer New Game / Play instead of a Continue that
+  fails.
 - **Sammy's status bar by the ports' rules** (rules 1-3): at its left the
   level's number and its time; one robot card and "×" with the deaths in
   place of a card per life; the name box at the top left as the original

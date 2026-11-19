@@ -11,6 +11,8 @@ repository = "https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire"
 [workspace.dependencies]
 quagmire-core = { path = "crates/quagmire-core" }
 quagmire-data = { path = "crates/quagmire-data" }
+# the screens shared by the Ouro ports (the repository next to this one)
+ouro-ui = { path = "../ouro-framework/crates/ouro-ui" }
 thiserror = "2"
 anyhow = "1"
 sdl3 = "0.20"
