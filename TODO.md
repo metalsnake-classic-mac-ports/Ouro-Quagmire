@@ -17,7 +17,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       standard colours QuickDraw picks (only the yellow is seen: index 5)
 
 ## Reverse engineering
-- [ ] Seed Ghidra with routine starts from `link a6` (seg2 shows only 8 functions)
 - [ ] More scenarios: every level once (random keys, fixed seeds), items, every enemy
       kind; the dump to cover all state the port keeps (enemy fields, items, score)
 
