@@ -939,11 +939,6 @@ pub(crate) fn with_text(w: &Canvas, fonts: &text::Fonts, lines: &[text::Line]) -
     big
 }
 
-/// The picture and its texts into the window (not yet shown: overlays may
-/// follow, then `canvas.present()`). The texts are drawn at the window's
-/// resolution: k window pixels per picture pixel; their texture is made
-/// again only when they change.
-#[allow(clippy::too_many_arguments)]
 /// A test shot is asked for: [`present`] keeps what it shows.
 static KEEP_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -952,6 +947,11 @@ thread_local! {
     static SHOWN: std::cell::RefCell<Option<(Canvas, Vec<text::Line>)>> = const { std::cell::RefCell::new(None) };
 }
 
+/// The picture and its texts into the window (not yet shown: overlays may
+/// follow, then `canvas.present()`). The texts are drawn at the window's
+/// resolution: k window pixels per picture pixel; their texture is made
+/// again only when they change.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn present<'a>(
     canvas: &mut sdl3::render::WindowCanvas,
     texture: &mut sdl3::render::Texture,
