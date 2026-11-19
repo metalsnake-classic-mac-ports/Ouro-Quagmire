@@ -75,15 +75,15 @@ pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: O
         let mut game = Game::sammy(scripts, 1);
         start(&mut game, number);
         let mut screen = Screen::new();
-        screen.update(&game, &assets, &fonts);
+        screen.update(&game, &assets);
         for k in 0..frames {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
-            screen.update(&game, &assets, &fonts);
+            screen.update(&game, &assets);
             if let Some(what) = game.unported.take() {
                 eprintln!("not ported yet: {what}");
             }
         }
-        return write_bmp(out, &with_text(&screen.window, &fonts, &screen.lines(&game)));
+        return write_bmp(out, &with_text(&screen.window, &fonts, &screen.lines(&game, &fonts)));
     }
     let mut sys = crate::Sys::open()?;
     let open = match number {
@@ -296,10 +296,10 @@ fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets,
     let mut game = Game::sammy(scripts.to_vec(), 1);
     start(&mut game, Some(n));
     let mut screen = Screen::new();
-    screen.update(&game, assets, fonts);
+    screen.update(&game, assets);
     game.frame(&Input { ticks: 1000, ..Input::default() });
-    screen.update(&game, assets, fonts);
-    with_text(&screen.window, fonts, &screen.lines(&game))
+    screen.update(&game, assets);
+    with_text(&screen.window, fonts, &screen.lines(&game, fonts))
 }
 
 fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Script>, assets: &Assets, open: Open, from_library: bool) -> Result<Exit> {
@@ -431,7 +431,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 Event::KeyDown { keycode: Some(Keycode::Escape), repeat: false, .. } => {
                     in_menu = true;
                     menus.open(true);
-                    behind = (fade::dim(&screen.window, 0.4), fade::dim_lines(&screen.lines(&game), 0.4));
+                    behind = (fade::dim(&screen.window, 0.4), fade::dim_lines(&screen.lines(&game, &fonts), 0.4));
                 }
                 // Command-P again ends the pause (the core reads no keys
                 // while paused)
@@ -486,7 +486,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 timeline.clear();
                 start(&mut game, None);
                 screen = Screen::new();
-                screen.update(&game, assets, &fonts);
+                screen.update(&game, assets);
                 in_menu = false;
                 next = Instant::now();
             }
@@ -494,7 +494,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 timeline.clear();
                 start(&mut game, Some(n));
                 screen = Screen::new();
-                screen.update(&game, assets, &fonts);
+                screen.update(&game, assets);
                 in_menu = false;
                 next = Instant::now();
             }
@@ -557,7 +557,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             {
                 records.add(&run);
             }
-            screen.update(&game, assets, &fonts);
+            screen.update(&game, assets);
             timeline.tick(&game, &screen);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);
@@ -603,7 +603,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         let period = speed.period(game.frame_ticks()).as_secs_f32();
         let alpha = if game.paused || focus_lost { 1.0 } else { 1.0 - (next.saturating_duration_since(Instant::now()).as_secs_f32() / period).clamp(0.0, 1.0) };
         let view: Canvas = screen.between(alpha, &game, assets);
-        present(&mut sys.canvas, &mut texture, &creator, &view, &fonts, screen.lines(&game), &mut text_texture, &mut text_shown)?;
+        present(&mut sys.canvas, &mut texture, &creator, &view, &fonts, screen.lines(&game, &fonts), &mut text_texture, &mut text_shown)?;
         if game.paused || focus_lost {
             overlay(&mut sys.canvas, "PAUSED")?;
         }

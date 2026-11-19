@@ -1995,10 +1995,14 @@ Rust workspace (see README). What is ported and tested:
   omissions of buffers, saved backgrounds, sheets, the pattern caught;
   play alone does not reach them in 400 frames). Checked in the
   window: quit, Continue from the library, the timeline, rewinding.
-- **Sammy's status bar by the ports' rules** (rules 1-3): at its left the
-  level's number and its time; one robot card and "×" with the deaths in
-  place of a card per life; the name box at the top left as the original
-  draws it.
+- **Sammy's status bar by the ports' rules** (rules 1-3; as Quagmire's,
+  decided 2026-11-19): at its left the level's number, its name (in up
+  to two lines, smaller only if it does not fit) and its time; the name
+  box the original draws at the top left is left out. For the room the
+  energy and fuel boxes with their arrows (picture 129's x 70..224), the
+  robot card and the deaths move 50 px right, into the space the
+  original leaves before the projectiles (x 379); one robot card and "×"
+  with the deaths in place of a card per life.
 - **Sammy's blinking robot**: the original's blink mask comes from a
   pattern it never loads (BUGS.md); the port blinks through every other
   pixel.

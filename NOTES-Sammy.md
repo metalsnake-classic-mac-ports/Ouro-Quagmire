@@ -374,7 +374,9 @@ the stamps and the sprite pass. What the original does there:
 - **The name box** (CODE 2 0x3e5a): Chicago 12, "Level N  name" at (9,
   17); a box from (4, 4) to (text width + 17, 21) filled white, framed
   black, and a frame 1 px further out in the world's colour (-0x6be).
-  Seen in MAME: red in level 1.
+  Seen in MAME: red in level 1. The port leaves it out since 2026-11-19
+  (the status bar names the level, as in Quagmire's port: NOTES.md,
+  "Port improvements").
 Checked by eye against MAME's level 1 (positions, the energy box's end
 at x 139); a test (`sammy_screen::tests`) has the domes in the offscreen
 and level 2 drawn after level 1's exit as when entered anew. Not done: the

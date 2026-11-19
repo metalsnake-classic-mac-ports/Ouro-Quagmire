@@ -40,9 +40,17 @@ const SMALL_MASK: i16 = 131;
 pub const BAR_TOP: i16 = 396;
 pub const BAR_BOTTOM: i16 = 448;
 const BAR_PICTURE: i16 = 129;
+/// The ports' rules put the level's name, number and time at the bar's
+/// left: the energy and fuel boxes (picture 129's x 73..219 with their
+/// arrows), the robot card and the deaths move right by this much, into
+/// room the original leaves free before the projectiles (x 379 on).
+const SHIFT: i16 = 50;
+const BOXES_LEFT: i16 = 70;
+const BOXES_RIGHT: i16 = 224;
+/// The name's room: from x 10 to the moved energy box.
+const NAME_WIDTH: f32 = (BOXES_LEFT + SHIFT - 16) as f32;
 
 const BLACK: [u8; 3] = [0, 0, 0];
-const WHITE: [u8; 3] = [255, 255, 255];
 const YELLOW: [u8; 3] = [255, 255, 0];
 
 /// The original's pictures while playing.
@@ -68,8 +76,6 @@ pub struct Screen {
     /// The sprites' places in the frame before and in this one, by id
     before: Vec<(u16, Rect)>,
     now: Vec<(u16, Rect)>,
-    /// The name box's text, as the level's drawing left it
-    name_box: Option<String>,
 }
 
 fn buffer_index(b: Buffer) -> usize {
@@ -210,7 +216,6 @@ impl Screen {
             serial: None,
             before: Vec::new(),
             now: Vec::new(),
-            name_box: None,
         }
     }
 
@@ -221,12 +226,12 @@ impl Screen {
 
     /// After a frame of the core: the level drawn when one was entered,
     /// its stamps, the sprite pass, the status bar.
-    pub fn update(&mut self, game: &Game, assets: &Assets, fonts: &Fonts) {
+    pub fn update(&mut self, game: &Game, assets: &Assets) {
         if self.serial != Some(game.picture_serial) && !game.stamps.contains(&Stamp::Level) {
-            self.enter(game, assets, fonts);
+            self.enter(game, assets);
         }
         for st in &game.stamps {
-            self.stamp(st, game, assets, fonts);
+            self.stamp(st, game, assets);
         }
         let moved_on = self.serial == Some(game.picture_serial);
         self.serial = Some(game.picture_serial);
@@ -240,7 +245,7 @@ impl Screen {
 
     /// The level's drawing (CODE 2 0x40bc) into the offscreen and the
     /// window, its saves into the buffers.
-    fn enter(&mut self, game: &Game, assets: &Assets, fonts: &Fonts) {
+    fn enter(&mut self, game: &Game, assets: &Assets) {
         self.changed.clear();
         let mut port = Port::Level;
         for p in &game.sammy_picture {
@@ -266,11 +271,9 @@ impl Screen {
                     put(&mut self.buffers[buffer_index(buffer)], dst, &g, None);
                 }
                 Paint::Line { from, to, color } => self.port(port).line(from, to, (1, 1), quickdraw_color(color)),
-                Paint::NameBox => {
-                    let frame = game.level.world.frame_color;
-                    name_box(self.port(port), &game.level, frame, fonts);
-                    self.name_box = Some(name_text(&game.level));
-                }
+                // the ports' rules: the status bar names the level (as
+                // Quagmire's port); the box is not drawn
+                Paint::NameBox => {}
                 Paint::Present => self.window = self.offscreen.clone(),
             }
         }
@@ -316,9 +319,9 @@ impl Screen {
         Some(grab(c, r))
     }
 
-    fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets, fonts: &Fonts) {
+    fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets) {
         match *st {
-            Stamp::Level => self.enter(game, assets, fonts),
+            Stamp::Level => self.enter(game, assets),
             // the ending's text lines: their strings are not in the pack yet
             Stamp::EndingText { .. } => {}
             Stamp::Erase { to, rect } => {
@@ -457,52 +460,33 @@ impl Screen {
         out
     }
 
-    /// The texts over the picture: the name box's (Chicago 12), and in the
-    /// status bar by the ports' rules - where the original shows the
-    /// password the level's number and time, the deaths after one robot
-    /// card, the score (New York 18, CODE 2 0x5806).
-    pub fn lines(&self, game: &Game) -> Vec<Line> {
+    /// The texts in the status bar by the ports' rules (as Quagmire's
+    /// port): where the original shows the password the level's number,
+    /// its name (the name box at the top left, CODE 2 0x3e5a, is not
+    /// drawn) and its time; the deaths after one robot card; the score
+    /// (New York 18, CODE 2 0x5806).
+    pub fn lines(&self, game: &Game, fonts: &Fonts) -> Vec<Line> {
         let mut out = Vec::new();
-        if let Some(text) = &self.name_box {
-            out.push(Line { x: 9.0, baseline: 17.0, size: 12.0, face: Face::Chicago, color: BLACK, text: text.clone() });
-        }
         let s = game.level_frames / 30;
-        out.push(Line { x: 10.0, baseline: 416.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: format!("Level {}", game.level.number) });
-        out.push(Line { x: 10.0, baseline: 430.0, size: 10.0, face: Face::Chicago, color: YELLOW, text: format!("{}:{:02}", s / 60, s % 60) });
+        let (name, size) = crate::render::fit_name(fonts, &game.level.name, NAME_WIDTH);
+        let mut rows = vec![(format!("Level {}", game.level.number), 10.0)];
+        rows.extend(name.into_iter().map(|n| (n, size)));
+        rows.push((format!("{}:{:02}", s / 60, s % 60), 10.0));
+        // centred in the bar's four rows (two to four lines)
+        let first = 410.0 + 5.0 * (4 - rows.len().min(4)) as f32;
+        for (k, (text, size)) in rows.into_iter().enumerate() {
+            out.push(Line { x: 10.0, baseline: first + 10.0 * k as f32, size, face: Face::Chicago, color: YELLOW, text });
+        }
         if game.count_deaths {
-            out.push(Line { x: 271.0, baseline: 428.0, size: 16.0, face: Face::Chicago, color: YELLOW, text: "×".into() });
-            out.push(Line { x: 285.0, baseline: 429.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.deaths.to_string() });
+            let x = f32::from(SHIFT);
+            out.push(Line { x: 271.0 + x, baseline: 428.0, size: 16.0, face: Face::Chicago, color: YELLOW, text: "×".into() });
+            out.push(Line { x: 285.0 + x, baseline: 429.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.deaths.to_string() });
         }
         out.push(Line { x: 554.0, baseline: 428.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score.to_string() });
         out
     }
 }
 
-/// "Level N  name" (the number at most 100, CODE 2 0x3e7c).
-fn name_text(level: &quagmire_core::level::Level) -> String {
-    format!("Level {}  {}", level.number.min(100), level.name)
-}
-
-/// CODE 2 0x3e5a without its text (the frontend's, [`Screen::lines`]): a
-/// white box from (4, 4), as wide as the text + 13, 21 high, framed black,
-/// and a frame 1 px further out in the world's colour.
-fn name_box(c: &mut Canvas, level: &quagmire_core::level::Level, frame: i32, fonts: &Fonts) {
-    // StringWidth in Chicago 12 (or the face standing in for it)
-    let width = fonts.width(Face::Chicago, 12.0, &name_text(level));
-    let right = 4 + width.round() as i16 + 13;
-    let r = Rect::set(4, 4, right, 21);
-    c.fill(r, WHITE);
-    frame_rect(c, r, BLACK);
-    frame_rect(c, Rect::set(3, 3, right + 1, 22), quickdraw_color(frame));
-}
-
-/// QuickDraw `FrameRect` with a 1 x 1 pen.
-fn frame_rect(c: &mut Canvas, r: Rect, color: [u8; 3]) {
-    c.fill(Rect::set(r.left, r.top, r.right, r.top + 1), color);
-    c.fill(Rect::set(r.left, r.bottom - 1, r.right, r.bottom), color);
-    c.fill(Rect::set(r.left, r.top, r.left + 1, r.bottom), color);
-    c.fill(Rect::set(r.right - 1, r.top, r.right, r.bottom), color);
-}
 
 /// The status bar (CODE 2 0x53b2) as it follows from the game's state: the
 /// picture at (0, 396); the energy box black and red up to energy / 2
@@ -514,17 +498,23 @@ fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
     if let Some(bar) = assets.canvas(BAR_PICTURE) {
         let r = Rect::set(0, 0, bar.width as i16, bar.height as i16);
         put(out, Rect::set(0, BAR_TOP, bar.width as i16, BAR_TOP + bar.height as i16), &grab(bar, r), None);
+        // the energy and fuel boxes with their arrows moved right, inside
+        // the bar's frame (room for the level's name at the left)
+        let boxes = Rect::set(BOXES_LEFT, 5, BOXES_RIGHT, 47);
+        out.fill(Rect::set(BOXES_LEFT, BAR_TOP + 5, BOXES_LEFT + SHIFT, BAR_TOP + 47), BLACK);
+        put(out, Rect::set(BOXES_LEFT + SHIFT, BAR_TOP + 5, BOXES_RIGHT + SHIFT, BAR_TOP + 47), &grab(bar, boxes), None);
     }
     let r = &game.robot;
-    out.fill(Rect::set(75, 409, 140, 424), BLACK);
+    let x = SHIFT;
+    out.fill(Rect::set(75 + x, 409, 140 + x, 424), BLACK);
     let energy = r.energy.clamp(0, 131) / 2;
     let red = if r.sammy.b12 { YELLOW } else { quickdraw_color(205) };
-    out.fill(Rect::set(75, 409, 75 + energy, 424), red);
-    out.fill(Rect::set(153, 409, 218, 424), BLACK);
-    out.fill(Rect::set(153, 409, 153 + r.sammy.fuel.clamp(0, 655) / 10, 424), quickdraw_color(341));
+    out.fill(Rect::set(75 + x, 409, 75 + x + energy, 424), red);
+    out.fill(Rect::set(153 + x, 409, 218 + x, 424), BLACK);
+    out.fill(Rect::set(153 + x, 409, 153 + x + r.sammy.fuel.clamp(0, 655) / 10, 424), quickdraw_color(341));
     let (Some(small), Some(mask)) = (assets.canvas(SMALL), assets.canvas(SMALL_MASK)) else { return };
     let card = Rect::set(4, 0, 29, 32);
-    put(out, Rect::set(240, 406, 265, 438), &grab(small, card), Some(&grab(mask, card)));
+    put(out, Rect::set(240 + x, 406, 265 + x, 438), &grab(small, card), Some(&grab(mask, card)));
     for n in 1..=r.projectiles.clamp(0, 20) {
         let (top, k) = match n {
             1..=5 => (414, n),
@@ -544,14 +534,12 @@ fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
 struct Rest {
     pattern: i16,
     serial: Option<u32>,
-    name_box: Option<String>,
 }
 
 /// Continue and rewind keep every picture the game draws into and reads
 /// back: the offscreen, the window, the three save buffers, the
 /// backgrounds saved under enemies (`saved0`..), the sheets the game drew
-/// into (`sheet<id>`); and the background pattern, the level's serial and
-/// the name box. The bare window and the sprites' places of the frame
+/// into (`sheet<id>`); and the background pattern and the level's serial. The bare window and the sprites' places of the frame
 /// before are not kept: after a restore the first picture is the window
 /// itself (no sprites drawn in between until the next game frame).
 impl crate::timeline::Kept for Screen {
@@ -570,7 +558,7 @@ impl crate::timeline::Kept for Screen {
     }
 
     fn rest(&self) -> serde_json::Value {
-        serde_json::to_value(Rest { pattern: self.pattern, serial: self.serial, name_box: self.name_box.clone() }).unwrap_or_default()
+        serde_json::to_value(Rest { pattern: self.pattern, serial: self.serial }).unwrap_or_default()
     }
 
     fn restored(mut pictures: BTreeMap<String, Canvas>, rest: serde_json::Value, _game: &Game) -> anyhow::Result<Screen> {
@@ -600,7 +588,6 @@ impl crate::timeline::Kept for Screen {
         s.bare = s.window.clone();
         s.pattern = rest.pattern;
         s.serial = rest.serial;
-        s.name_box = rest.name_box;
         Ok(s)
     }
 }
@@ -624,9 +611,9 @@ mod tests {
         Some((scripts, Assets::load(&files).unwrap()))
     }
 
-    fn frame(game: &mut Game, screen: &mut Screen, assets: &Assets, fonts: &Fonts, k: i32, keymap: [u8; 16]) {
+    fn frame(game: &mut Game, screen: &mut Screen, assets: &Assets, k: i32, keymap: [u8; 16]) {
         game.frame(&Input { ticks: 1000 + 2 * k, keymap, ..Input::default() });
-        screen.update(game, assets, fonts);
+        screen.update(game, assets);
     }
 
     /// The domes are drawn into the level's offscreen though the port is
@@ -636,11 +623,10 @@ mod tests {
     #[test]
     fn domes_shown_and_the_next_level_drawn() {
         let Some((scripts, assets)) = pack() else { return };
-        let fonts = Fonts::load();
         let mut game = Game::sammy(scripts.clone(), 1);
         game.new_game(&Input::default());
         let mut screen = Screen::new();
-        screen.update(&game, &assets, &fonts);
+        screen.update(&game, &assets);
         let exit = game.level.teleporters[2].rect;
         let pattern = assets.patterns.get(&screen.pattern).unwrap();
         let mut plain = Canvas::new(WIDTH, HEIGHT);
@@ -651,7 +637,7 @@ mod tests {
 
         // dome_exit_l1 of re/tools/sammy_scenarios.txt: under the dome, Q
         for k in 0..50 {
-            frame(&mut game, &mut screen, &assets, &fonts, k, [0; 16]);
+            frame(&mut game, &mut screen, &assets, k, [0; 16]);
         }
         let r = &mut game.robot.rect;
         *r = Rect::new(100 - (r.bottom - r.top), 40, 100, 40 + r.right - r.left);
@@ -659,13 +645,13 @@ mod tests {
         let mut q = [0u8; 16];
         q[0x0c >> 3] |= 1 << (0x0c & 7);
         for k in 50..130 {
-            frame(&mut game, &mut screen, &assets, &fonts, k, if (55..57).contains(&k) { q } else { [0; 16] });
+            frame(&mut game, &mut screen, &assets, k, if (55..57).contains(&k) { q } else { [0; 16] });
         }
         assert_eq!(game.level.number, 2);
         let mut fresh = Game::sammy(scripts, 1);
         fresh.start_level(2, &Input::default());
         let mut entered = Screen::new();
-        entered.update(&fresh, &assets, &fonts);
+        entered.update(&fresh, &assets);
         let differing = screen.offscreen.rgb.iter().zip(&entered.offscreen.rgb).filter(|(a, b)| a != b).count();
         assert_eq!(differing, 0, "the offscreen after the teleport is not level 2's");
     }
@@ -702,11 +688,11 @@ mod tests {
             a.fix_witch_dodge = true;
             a.start_level(level, &Input::default());
             let mut sa = Screen::new();
-            sa.update(&a, &assets, &fonts);
+            sa.update(&a, &assets);
             let mut t = Timeline::default();
             for k in 0..300 {
                 a.frame(&input(k));
-                sa.update(&a, &assets, &fonts);
+                sa.update(&a, &assets);
             }
             t.snapshot(&a, &sa);
             sheets += sa.changed.len();
@@ -720,13 +706,13 @@ mod tests {
             for k in 300..700 {
                 a.frame(&input(k));
                 b.frame(&input(k));
-                sa.update(&a, &assets, &fonts);
-                sb.update(&b, &assets, &fonts);
+                sa.update(&a, &assets);
+                sb.update(&b, &assets);
                 assert_eq!(format!("{:?}{:?}{:?}", a.robot, a.level, a.rng), format!("{:?}{:?}{:?}", b.robot, b.level, b.rng), "level {level}, frame {k}");
                 assert_eq!(a.sounds, b.sounds, "level {level}, frame {k}");
                 assert!(sa.window.rgb == sb.window.rgb, "level {level}, frame {k}: the window");
                 assert!(sa.offscreen.rgb == sb.offscreen.rgb, "level {level}, frame {k}: the offscreen");
-                assert_eq!(sa.lines(&a), sb.lines(&b), "level {level}, frame {k}: the texts");
+                assert_eq!(sa.lines(&a, &fonts), sb.lines(&b, &fonts), "level {level}, frame {k}: the texts");
             }
         }
         eprintln!("sheets the game drew into at the snapshots: {sheets}");
@@ -742,13 +728,12 @@ mod tests {
         let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
         let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
         let assets = Assets::load(&files).unwrap();
-        let fonts = Fonts::load();
         let mut game = Game::sammy(scripts, 5);
         game.start_level(7, &Input::default());
         let mut s = Screen::new();
-        s.update(&game, &assets, &fonts);
+        s.update(&game, &assets);
         game.frame(&Input { ticks: 1000, ..Input::default() });
-        s.update(&game, &assets, &fonts);
+        s.update(&game, &assets);
         let mark = |c: &mut Canvas, k: usize| {
             for (i, p) in c.rgb.iter_mut().enumerate() {
                 if (i + k).is_multiple_of(7) {
@@ -777,7 +762,7 @@ mod tests {
         }
         assert_eq!(r.changed.keys().collect::<Vec<_>>(), vec![&201]);
         assert!(r.changed[&201].rgb == s.changed[&201].rgb);
-        assert_eq!((r.pattern, r.serial, &r.name_box), (s.pattern, s.serial, &s.name_box));
-        assert!(s.pattern != 0 && s.name_box.is_some());
+        assert_eq!((r.pattern, r.serial), (s.pattern, s.serial));
+        assert!(s.pattern != 0);
     }
 }

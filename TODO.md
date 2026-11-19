@@ -72,7 +72,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       code (reached by playing or by patching the level number)
 - [ ] Read its robot states; what the builders' new fields mean (the platform's and
       wall's end pieces, the teleporter's byte and its 276 bytes), the wires
-- [ ] Sammy's name box (CODE 2 0x3e5a) and its fonts
 - [ ] Sammy in the game (`Game::sammy`, checked by tests/diff_sammy_frames.rs against
       re/tools/sammy_frame.py): done New Game, the main loop's order, appearing,
       standing, rolling, jumping, landing, falling, a life lost, ducking, items, the
@@ -93,7 +92,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       (playable since 2026-11-18, `sammy_play.rs`; the menus, level selection,
       keys page, help, gamepad, Continue and rewind since 2026-11-19: next the
       help's slide and fades, the ending's text lines and font - the strings into the pack -, what Abort Game after the
-      ending does with Continue, the name box and status bar against MAME's
+      ending does with Continue, the status bar against MAME's
       screenshot pixel by pixel); the game marks items taken, walls and enemies
       gone, levels solved
 - [ ] A pack for Sammy: the extract tool for its application (levels.txt is read

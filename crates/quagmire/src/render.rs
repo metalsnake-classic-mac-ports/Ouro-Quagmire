@@ -367,7 +367,7 @@ impl Screen {
     pub fn lines(&self, game: &Game, fonts: &Fonts) -> Vec<Line> {
         let mut out = Vec::new();
         let s = game.level_frames / 30;
-        let (name, size) = fit(fonts, &game.level.name);
+        let (name, size) = fit_name(fonts, &game.level.name, NAME_WIDTH);
         let mut rows = vec![(format!("Level {}", game.level.number), 10.0)];
         rows.extend(name.into_iter().map(|n| (n, size)));
         rows.push((format!("{}:{:02}", s / 60, s % 60), 10.0));
@@ -391,13 +391,14 @@ const YELLOW: [u8; 3] = [255, 255, 0];
 /// The room for the level's name left of the energy box.
 const NAME_WIDTH: f32 = 64.0;
 
-/// The level's name in at most two lines of Chicago 10, broken between
-/// words; only if it does not fit so it is made smaller.
-fn fit(fonts: &Fonts, name: &str) -> (Vec<String>, f32) {
+/// The level's name in at most two lines of Chicago 10 of `width`, broken
+/// between words; only if it does not fit so it is made smaller (Sammy's
+/// status bar too).
+pub(crate) fn fit_name(fonts: &Fonts, name: &str, width: f32) -> (Vec<String>, f32) {
     let mut size = 10.0;
     loop {
-        let lines = wrap(fonts, name, size);
-        if size <= 6.0 || (lines.len() <= 2 && lines.iter().all(|l| fonts.width(Face::Chicago, size, l) <= NAME_WIDTH)) {
+        let lines = wrap(fonts, name, size, width);
+        if size <= 6.0 || (lines.len() <= 2 && lines.iter().all(|l| fonts.width(Face::Chicago, size, l) <= width)) {
             return (lines, size);
         }
         size -= 0.5;
@@ -405,11 +406,11 @@ fn fit(fonts: &Fonts, name: &str) -> (Vec<String>, f32) {
 }
 
 /// Greedy line breaking at spaces (a word wider than a line gets its own).
-fn wrap(fonts: &Fonts, text: &str, size: f32) -> Vec<String> {
+fn wrap(fonts: &Fonts, text: &str, size: f32, width: f32) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
         match lines.last_mut() {
-            Some(l) if fonts.width(Face::Chicago, size, &format!("{l} {word}")) <= NAME_WIDTH => {
+            Some(l) if fonts.width(Face::Chicago, size, &format!("{l} {word}")) <= width => {
                 l.push(' ');
                 l.push_str(word);
             }
