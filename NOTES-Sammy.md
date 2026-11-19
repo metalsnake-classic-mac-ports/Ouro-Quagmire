@@ -145,9 +145,10 @@ the enemy, item and wall flags and clears "solved", **for levels 1-100
 only**: the levels 101-110 read past their table into the next one
 (level 110's items are level 1's walls 9-10 ...). The port keeps the four
 tables as the one block of bytes they are (`quagmire_core::level::
-Kept`), so those reads give what the original's do. 101-110 are not
-reachable in play: no teleporter leads there but 105's (to 110), and the
-name box shows a level above 100 as 100 (CODE 2 0x3e7c).
+Kept`), so those reads give what the original's do. No teleporter of
+levels 1-100 leads to 101-110; only the ending's password does, to 105
+and from there to 110 (see "The ending's password"). The name box shows
+a level above 100 as 100 (CODE 2 0x3e7c).
 
 **The clear** (CODE 1 0x622a) takes the "in use" flags of the tables
 (wires 6, items 12, notes 5 with +1, walls and platforms 10 - with their
@@ -412,6 +413,38 @@ begins (`-0x16a` above 16: the last wizard gone; its time up to then),
 since it has no exit teleporter to report a run (`Game::run`). Not
 tested in a run to the end (the frontend's part; the core's ending is
 compared, above).
+
+## The ending's password (2026-11-19)
+
+The ending's last line shows a password (`-0x2754`, from the prefs file
+like the level codes; "Sammy Codes" lists it as "Ending scene -
+KIIJKBB"). Password Continue (CODE 4 0x5c20 ff.) compares the typed code
+with the stored ones in turn (CODE 1 0xac0), each a new game through a
+teleporter (CODE 2 0x50d0(level, teleporter): level 5 teleporter 2 for
+level 6's code and so on); the last, at 0x601a, is the ending's: level
+105 (0x69), teleporter 2.
+
+- Level 105 is empty (no world, no name) but for teleporter 2, which
+  leads on to level 110, arrival 1.
+- Level 110 is level 100, "Wizard's Empire", with two differences: no
+  second wizard (enemy 2, kind 25, the one that cannot be beaten) and
+  item 4 of kind 3 at x 250 instead of kind 7 at x 400. Its teleporter
+  1 leads back to level 99, as level 100's.
+- What makes level 100's ending happen is tied to level 100 exactly
+  (`cmpi.w #$64, -$1648(a5)`, CODE 6 0x2982 and 0x29ec;
+  `wizard_appears` in the port): only there does the first wizard, the
+  second gone, appear at (230, 248) and set `-0x16a` to 10 (the robot to
+  the middle, his last spell, the ending). In level 110 he is an
+  ordinary wizard as in levels 35 and 70: he appears at random, throws
+  his ball, and shot six times falls away for 2500 points; nothing else
+  follows. The name box shows "Level 100".
+
+So the password leads to a copy of the last level with one ordinary
+wizard and no ending. Read from the code and seen in the port (level 110
+started with `--level 110`: the wizard there and attacking); not tried in
+the running original (the MAME runs used the twenty level codes only).
+Not a bug (the user's view, 2026-11-19): written down as how it is. The
+port has no passwords, so levels 105 and 110 cannot be reached in it.
 
 ## The ending's text lines (2026-11-19)
 
