@@ -208,7 +208,7 @@ fn main() -> Result<()> {
         }
         let mut c = Canvas::new(WIDTH, HEIGHT);
         let preview = match m.chosen() {
-            Some(menu::Entry::Level(n)) => Some(start_view(&scripts, n, &assets)?),
+            Some(menu::Entry::Level(n)) => Some(start_view(&scripts, n, &assets, &fonts)?),
             Some(menu::Entry::Movie(name)) => movie::still(name, &movies, &assets),
             None => None,
         };
@@ -222,7 +222,9 @@ fn main() -> Result<()> {
             at += Duration::from_millis(100);
         }
         credits.update(end);
-        let lines = m.draw(&mut c, &assets, &fonts, None, true, &records::Records::default(), preview.as_ref(), |c| credits.draw(c, end, &assets, &fonts));
+        let look = games::Look::new(games::GameId::Quagmire, &files);
+        let theme = games::Styled { look: &look, fonts: &fonts };
+        let lines = m.draw(&theme, &mut c, &assets, None, true, &records::Records::default(), preview.as_ref(), |c| credits.draw(c, end, &assets, &fonts));
         return write_bmp(out, &with_text(&c, &fonts, &lines));
     }
     if let Some(out) = screenshot {
@@ -465,6 +467,8 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
         start(&mut game, Some(n));
     }
     let mut menu_canvas = Canvas::new(WIDTH, HEIGHT);
+    // the game behind the menu
+    let mut behind = (Canvas::new(WIDTH, HEIGHT), Vec::new());
     let mut timeline = timeline::Timeline::default();
     let sender = sys.sdl.event()?;
     let mut in_timeline = false;
@@ -585,6 +589,8 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                 Event::KeyDown { keycode: Some(Keycode::Escape), repeat: false, .. } => {
                     in_menu = true;
                     menu.open(true, false);
+                    // darkened, with its texts, as Sammy's
+                    behind = (fade::dim(&screen.window, 0.4), fade::dim_lines(&screen.lines(&game, &fonts), 0.4));
                 }
                 // Command-P again ends the pause (the core reads no keys
                 // while paused)
@@ -720,13 +726,13 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
         }
         if in_menu {
             let lines = {
-                let behind = menu.game.then_some(&screen.window);
+                let behind = menu.game.then_some((&behind.0, &behind.1[..]));
                 let pic = menu_canvas.clone();
                 let mut c = pic;
                 let preview = match menu.chosen() {
                     Some(menu::Entry::Level(n)) => {
                         if !previews.contains_key(&n) {
-                            previews.insert(n, start_view(&all_scripts, n, &assets)?);
+                            previews.insert(n, start_view(&all_scripts, n, &assets, &fonts)?);
                         }
                         previews.get(&n)
                     }
@@ -734,7 +740,8 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                     None => None,
                 };
                 let now = Instant::now();
-                let l = menu.draw(&mut c, &assets, &fonts, behind, audio.on, &records, preview, |c| {
+                let theme = games::Styled { look: &look, fonts: &fonts };
+                let l = menu.draw(&theme, &mut c, &assets, behind, audio.on, &records, preview, |c| {
                     credits.update(now);
                     credits.draw(c, now, &assets, &fonts);
                 });
@@ -882,14 +889,15 @@ enum AfterMovie {
 
 /// A level's start view for the level selection: the window after the
 /// first frame of the level (seed 1: random placements as in the tests).
-fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets) -> Result<Canvas> {
+fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets, fonts: &text::Fonts) -> Result<Canvas> {
     let mut g = Game::new(scripts.to_vec(), 1);
     g.count_deaths = true;
     g.start_level(n, &Input::default());
     g.frame(&Input { ticks: 1000, ..Input::default() });
     let mut s = render::Screen::new();
     s.update(&g, assets)?;
-    Ok(s.window)
+    // with the status bar's texts (the level's name), as in play
+    Ok(with_text(&s.window, fonts, &s.lines(&g, fonts)))
 }
 
 /// Keep a game under way for Continue.

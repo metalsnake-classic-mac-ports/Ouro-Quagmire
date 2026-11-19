@@ -78,6 +78,19 @@ impl Records {
         }
     }
 
+    /// The level selection's lines about level `n` (under its preview):
+    /// best, first and latest run, or that it is not done yet.
+    pub fn lines(&self, n: i16) -> Vec<(String, ouro_ui::Ink)> {
+        use ouro_ui::Ink;
+        match self.levels.get(&n) {
+            Some(r) => {
+                let t = |t: Time| format!("{}  ({} {})", clock(t.frames), t.deaths, if t.deaths == 1 { "death" } else { "deaths" });
+                vec![(format!("Best:    {}", t(r.best)), Ink::Accent), (format!("First:   {}", t(r.first)), Ink::Normal), (format!("Latest:  {}", t(r.latest)), Ink::Normal)]
+            }
+            None => vec![("Not done yet".into(), Ink::Dim)],
+        }
+    }
+
     /// Level `n` was done at least once.
     pub fn done(&self, n: i16) -> bool {
         self.levels.contains_key(&n)

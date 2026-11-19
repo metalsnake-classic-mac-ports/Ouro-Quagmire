@@ -327,8 +327,9 @@ impl Theme for Styled<'_> {
 
     fn backdrop(&self, c: &mut Canvas, screen: Rect) {
         match (self.look.game, &self.look.title) {
-            // Sammy: its title picture behind (it is the screen's size)
-            (GameId::Sammy, Some(t)) if t.width == c.width && t.height == c.height => {
+            // the game's title picture behind, darkened (when it is the
+            // screen's size: not in the library)
+            (_, Some(t)) if t.width == c.width && t.height == c.height => {
                 for (to, from) in c.rgb.iter_mut().zip(&t.rgb) {
                     *to = from.map(|v| (v as u16 * 2 / 5) as u8);
                 }
@@ -381,6 +382,13 @@ impl Theme for Styled<'_> {
                 }
                 for k in 0..5 {
                     c.fill(QdRect::set(x + 4 + k, y + 6 - k, x + 6 + k, y + 8 - k), colour);
+                }
+            }
+            Mark::Play => {
+                // a triangle pointing right, 7 x 9
+                for k in 0..5 {
+                    c.fill(QdRect::set(x, y + k, x + 2 + k * 3 / 2, y + 1 + k), colour);
+                    c.fill(QdRect::set(x, y + 8 - k, x + 2 + k * 3 / 2, y + 9 - k), colour);
                 }
             }
             Mark::Folder => {

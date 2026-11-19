@@ -2087,17 +2087,20 @@ Rust workspace (see README). What is ported and tested:
   not fit 64 px -, and its time (`Game::level_frames` / 30, m:ss; from
   entering the level, deaths do not reset it). The passwords are not
   made or kept; Password Continue will be the level selection.
-- **Main menu** (`menu.rs`) instead of the Mac menu bar: over the title
-  picture (PICT 128) a box in the status bar's style (black, yellow
+- **Main menu** (`menu.rs`) instead of the Mac menu bar: the ports'
+  shared screens (ouro-ui's `menu`, `levels`, `keys`; since 2026-11-19,
+  as Sammy's) in Quagmire's look, the status bar's style (black, yellow
   frame, Chicago yellow, the chosen line inverted): Resume (while a game
-  waits behind it; Escape in play opens the menu), New Game, Levels (a
-  list of the 50 levels by number and name; Return or a click starts
-  one - in place of Password Continue), Set Controls (below), Help (PICT 180, 151, 181, a key
-  or click for the next page), Sound, Quit. Keys and mouse; Command-Q /
-  -S / -A as in the original (Abort Game goes to the menu). Left out:
-  Print Registration Form. Over the title the box sits under the rail
-  (y 236 on, rows of 14 px), so the credits sign passes above it; over
-  the game it stays in rows of 18.
+  waits behind it, darkened, with its texts; Escape in play opens the
+  menu), New Game, Levels (a list of the 50 levels by number and name;
+  Return or a click starts one - in place of Password Continue), Set
+  Controls (below), Help (the original's PICT 180, 151, 181, a key or
+  click for the next page), Sound, Quit. Keys and mouse; Command-Q / -S
+  / -A as in the original (Abort Game goes to the menu). Left out: Print
+  Registration Form. Over the title the box sits under the rail (y 236
+  on; the rows get lower to fit, 14 px), so the credits sign passes
+  above it; over the game the rows are 20 px. The level selection and
+  the keys page show the title darkened behind them.
 - **Credits sign** (`credits.rs`; "Title screen credits" above): as the
   original, a tick every 60th of a second while the title's main page is
   shown, drawn between ticks for smooth movement. The two shareware
@@ -2123,9 +2126,10 @@ Rust workspace (see README). What is ported and tested:
   keeps per level the first, best (fewest frames, then deaths) and latest
   done run with its deaths (`records.rs`, `Ouro Quagmire/records.json`);
   runs with a cheat are not recorded. The level list marks done levels
-  with a tick and shows for the chosen one its start view at half size
-  (the window after the level's first frame, seed 1) and the three
-  times.
+  with a tick and shows for the chosen one its start view (the window
+  after the level's first frame, seed 1, with the status bar's texts)
+  and the three times; a name too long for the list is drawn smaller.
+  The story sequences stand between the levels with a play mark.
 - **Rewind** (`timeline.rs`): every 150 frames of play (5 seconds at
   the original's speed, `Game::frames`) a snapshot: the `Game` (without
   the scripts) and the screen's pictures as PNG (`timeline::Kept`:
@@ -2169,7 +2173,8 @@ Rust workspace (see README). What is ported and tested:
 - **Set Controls** (decided by the user 2026-11-12, a rule for all Ouro
   ports): not the original's keys dialog (see "Set Controls") but a page
   of the main menu like S.C.Out's keys page: the six actions (in the
-  dialog's order, UP above DOWN/DUCK) with their keys, Defaults, Back;
+  dialog's order, UP above DOWN/DUCK) with their keys and pad buttons,
+  Defaults, Back (ouro-ui's keys page, one setting with Sammy's);
   Return on a row, then any key (not Escape, Backspace, Command / Ctrl,
   Option: the menu, the timeline, the shortcuts and the cheats); a key
   another action has is swapped. Saved at once in SDL's pref folder

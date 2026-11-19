@@ -57,9 +57,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       drop position events)
 - [ ] Saves across versions: a version in the save, or a conversion, so an update keeps
       Continue (a save of 2026-11-13 no longer loads)
-- [ ] Quagmire's menu onto ouro-ui's shared screens (`menu`, `levels`, `keys`), as
-      Sammy's, so both look and work the same (Quagmire's `menu.rs` is the older
-      version: its level list, keys page and boxes in its own code)
 - [ ] The pack library (server) behind "Get packs online..."
 
 ## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)

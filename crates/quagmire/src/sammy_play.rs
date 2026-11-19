@@ -279,17 +279,6 @@ fn bindings(s: &Settings) -> Vec<ouro_ui::keys::Binding> {
 
 const KEY_NOTES: [&str; 2] = ["Aim: the mouse or the right stick, up and down; the left stick moves", "The same keys as Quagmire's (one setting for both games)"];
 
-/// The level selection's lines under the preview.
-fn record_lines(records: &records::Records, n: i16) -> Vec<(String, Ink)> {
-    match records.levels.get(&n) {
-        Some(r) => {
-            let t = |t: records::Time| format!("{}  ({} {})", records::clock(t.frames), t.deaths, if t.deaths == 1 { "death" } else { "deaths" });
-            vec![(format!("Best:    {}", t(r.best)), Ink::Accent), (format!("First:   {}", t(r.first)), Ink::Normal), (format!("Latest:  {}", t(r.latest)), Ink::Normal)]
-        }
-        None => vec![("Not done yet".into(), Ink::Dim)],
-    }
-}
-
 /// A level's start view for the level selection: the window after the
 /// level's first frame (seed 1), its texts (the name box) drawn in.
 fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets, fonts: &text::Fonts) -> Canvas {
@@ -751,7 +740,7 @@ fn draw_menus(
                 .collect();
             let n = levels.get(menus.levels.selected).copied().unwrap_or(1);
             let picture = preview(n);
-            menus.levels.draw(theme, c, SCREEN, "Levels", &rows, &record_lines(records, n), |c, r| scaled_into(c, r, &picture))
+            menus.levels.draw(theme, c, SCREEN, "Levels", &rows, &records.lines(n), |c, r| scaled_into(c, r, &picture))
         }
         Page::Main => {
             // over the title, or over the game waiting behind

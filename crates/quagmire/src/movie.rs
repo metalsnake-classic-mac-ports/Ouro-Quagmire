@@ -62,9 +62,9 @@ pub const ALL: [(&str, i16); 6] = [("intro", 0), ("l10", 10), ("l20", 20), ("l30
 /// A movie's title in the level selection.
 pub fn title(name: &str) -> String {
     match name {
-        "intro" => "Movie: The Beginning".into(),
-        "end" => "Movie: The End".into(),
-        _ => format!("Movie: After Level {}", &name[1..]),
+        "intro" => "The Beginning".into(),
+        "end" => "The End".into(),
+        _ => format!("After Level {}", &name[1..]),
     }
 }
 
@@ -354,7 +354,7 @@ mod tests {
         // levels 11-20 without 1-10: only l20
         assert_eq!(open(&|k| (11..=20).contains(&k)), ["intro", "l20"]);
         assert_eq!(needs("end"), Some((41, 50)));
-        assert_eq!(title("l30"), "Movie: After Level 30");
+        assert_eq!(title("l30"), "After Level 30");
     }
 
     #[test]
