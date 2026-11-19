@@ -2167,6 +2167,28 @@ Rust workspace (see README). What is ported and tested:
   frame the same as the one it was saved from (600 frames of level 34,
   random numbers included; a lost RNG is caught). Not kept: the
   frontend's choice between the 60 and 120 fps fast steps.
+- **Saves across versions** (`save.rs`, 2026-11-19): an update keeps
+  Continue, the timeline and the records. `game.json` and each snapshot
+  hold the format they were written in (`{"format": 1, "game": ...}`; a
+  save without it is format 0, the same shape); an older format is
+  brought up step by step (`save::upgrade`) before it is read, a field
+  added to the core's state takes `#[serde(default)]`. Guarded by tests:
+  `the_saved_state_keeps_its_shape` traces every saved type field by
+  field (serde-reflection, the core's state, the records, Sammy's screen
+  rest, the timeline's index) against `crates/quagmire/save-format.json`
+  and fails on any change - written anew with `OURO_BLESS=1` when the
+  change keeps older saves readable, else `FORMAT` is raised with a step;
+  `older_saves_still_load` reads the kept samples of every format
+  (`crates/quagmire/saves/format-N-*.json`: a new game of each title,
+  no level data). Nothing is lost silently: a save this version cannot
+  read (from a newer version, damaged) is moved to `continue.unreadable/`
+  (`continue-sammy.unreadable/`) before a new one is written, unreadable
+  records to `records.json.unreadable`. The timeline's index reads
+  without `next_id` (after the highest picture). Tested: the paths above
+  in unit tests, and live: a format-0 save continued and saved again as
+  format 1, a format-99 save kept aside, broken records kept. Not
+  covered by the shape test: what a field means (a change of meaning
+  with the same type needs the format raised by hand).
 - **No name box**: the original's "Level n  name" box at the top left
   (seg2:0x428, see "The name box") is left out (decided by the user
   2026-11-12) - the status bar names the level.

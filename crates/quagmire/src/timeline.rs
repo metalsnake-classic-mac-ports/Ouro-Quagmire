@@ -244,15 +244,19 @@ struct SavedNode {
     /// The pictures: name and number (`p<id>.png`)
     pictures: Vec<(String, usize)>,
     rest: serde_json::Value,
-    game: Game,
+    /// As in `game.json`: the format and the state (save.rs)
+    game: serde_json::Value,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
-struct Index {
+pub(crate) struct Index {
     count: usize,
     current: Option<usize>,
     next_at: u64,
     gone: Vec<usize>,
+    /// The next picture's number (0 in a save without it: after the
+    /// highest one used)
+    #[serde(default)]
     next_id: usize,
 }
 
@@ -273,7 +277,7 @@ impl Timeline {
             }
             let taken = n.taken.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
             let pictures = n.pictures.iter().map(|p| (p.name.clone(), p.id)).collect();
-            let saved = SavedNode { parent: n.parent, taken, pictures, rest: n.rest.clone(), game: n.game.clone() };
+            let saved = SavedNode { parent: n.parent, taken, pictures, rest: n.rest.clone(), game: crate::save::game_to_json(&n.game)? };
             std::fs::write(dir.join(format!("n{k}.json")), serde_json::to_vec(&saved)?)?;
         }
         // the pictures of snapshots dropped since, unless a snapshot still
@@ -321,9 +325,10 @@ impl Timeline {
                 }
             }
             let taken = SystemTime::UNIX_EPOCH + Duration::from_millis(n.taken);
-            nodes.push(Node { parent: n.parent, game: n.game, pictures, rest: n.rest, taken, gone });
+            nodes.push(Node { parent: n.parent, game: crate::save::game_from_json(n.game)?, pictures, rest: n.rest, taken, gone });
         }
-        Ok(Timeline { nodes, current: index.current, last: HashMap::new(), next_at: index.next_at, next_id: index.next_id, written: index.count, preview: None })
+        let next_id = index.next_id.max(nodes.iter().flat_map(|n| n.pictures.iter().map(|p| p.id + 1)).max().unwrap_or(0));
+        Ok(Timeline { nodes, current: index.current, last: HashMap::new(), next_at: index.next_at, next_id, written: index.count, preview: None })
     }
 }
 

@@ -1,0 +1,1691 @@
+{
+  "Blit": {
+    "STRUCT": [
+      {
+        "sheet": "I16"
+      },
+      {
+        "src": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "dst": {
+          "TYPENAME": "Rect"
+        }
+      }
+    ]
+  },
+  "Bonus": {
+    "STRUCT": [
+      {
+        "flying": "BOOL"
+      },
+      {
+        "taken": "BOOL"
+      },
+      {
+        "kind": "I16"
+      },
+      {
+        "dx": "I16"
+      },
+      {
+        "dy": "I16"
+      },
+      {
+        "step": "I16"
+      },
+      {
+        "steps": "I16"
+      },
+      {
+        "rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "old_rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "source": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "budget": "I16"
+      }
+    ]
+  },
+  "Buffer": {
+    "ENUM": {
+      "0": {
+        "Items": "UNIT"
+      },
+      "1": {
+        "LockWall": "UNIT"
+      },
+      "2": {
+        "TrapDoors": "UNIT"
+      }
+    }
+  },
+  "Drawn": {
+    "STRUCT": [
+      {
+        "set": "I16"
+      },
+      {
+        "scratch": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Rect"
+            },
+            "SIZE": 3
+          }
+        }
+      },
+      {
+        "item_saved": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Rect"
+            },
+            "SIZE": 13
+          }
+        }
+      },
+      {
+        "item_saved_end": "I16"
+      },
+      {
+        "items_end": "I16"
+      },
+      {
+        "trap_saved": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TUPLEARRAY": {
+                "CONTENT": {
+                  "TYPENAME": "Rect"
+                },
+                "SIZE": 4
+              }
+            },
+            "SIZE": 11
+          }
+        }
+      },
+      {
+        "trap_saved_end": "I16"
+      },
+      {
+        "lock_buttons": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Rect"
+            },
+            "SIZE": 6
+          }
+        }
+      }
+    ]
+  },
+  "Edge": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "from": "I16"
+      },
+      {
+        "to": "I16"
+      },
+      {
+        "at": "I16"
+      }
+    ]
+  },
+  "Ending": {
+    "STRUCT": [
+      {
+        "source": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "dest": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "old": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "count_a": "I16"
+      },
+      {
+        "count_b": "I16"
+      },
+      {
+        "text_time": "I16"
+      },
+      {
+        "text_width": "I16"
+      }
+    ]
+  },
+  "Enemy": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "flag": "U8"
+      },
+      {
+        "visible": "BOOL"
+      },
+      {
+        "kind": "I16"
+      },
+      {
+        "p6": "I16"
+      },
+      {
+        "sub": "I16"
+      },
+      {
+        "p10": "I16"
+      },
+      {
+        "p12": "I16"
+      },
+      {
+        "rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "old_rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "source": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "zone": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "vx": "I16"
+      },
+      {
+        "vy": "I16"
+      },
+      {
+        "p50": "I16"
+      }
+    ]
+  },
+  "Game": {
+    "STRUCT": [
+      {
+        "level": {
+          "TYPENAME": "Level"
+        }
+      },
+      {
+        "robot": {
+          "TYPENAME": "Robot"
+        }
+      },
+      {
+        "rng": {
+          "TYPENAME": "Random"
+        }
+      },
+      {
+        "previous_level": "I16"
+      },
+      {
+        "arrival": "I16"
+      },
+      {
+        "playing": "BOOL"
+      },
+      {
+        "paused": "BOOL"
+      },
+      {
+        "ticks_per_frame": "I16"
+      },
+      {
+        "gravity": "F32"
+      },
+      {
+        "keys": {
+          "TUPLEARRAY": {
+            "CONTENT": "I16",
+            "SIZE": 6
+          }
+        }
+      },
+      {
+        "aim_enabled": "BOOL"
+      },
+      {
+        "screen_height": "I16"
+      },
+      {
+        "sound_channels": {
+          "TUPLEARRAY": {
+            "CONTENT": "I16",
+            "SIZE": 2
+          }
+        }
+      },
+      {
+        "mouse": {
+          "TUPLEARRAY": {
+            "CONTENT": "I16",
+            "SIZE": 2
+          }
+        }
+      },
+      {
+        "mouse_before": {
+          "TUPLEARRAY": {
+            "CONTENT": "I16",
+            "SIZE": 2
+          }
+        }
+      },
+      {
+        "jump_kept": "BOOL"
+      },
+      {
+        "b54e": "BOOL"
+      },
+      {
+        "keymap": {
+          "TUPLEARRAY": {
+            "CONTENT": "U8",
+            "SIZE": 16
+          }
+        }
+      },
+      {
+        "keymap_before": {
+          "TUPLEARRAY": {
+            "CONTENT": "U8",
+            "SIZE": 16
+          }
+        }
+      },
+      {
+        "key_kept": "I16"
+      },
+      {
+        "menu": {
+          "OPTION": {
+            "TYPENAME": "MenuCommand"
+          }
+        }
+      },
+      {
+        "sequence": "I16"
+      },
+      {
+        "scratch": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "scratch2": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "scratch3": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "wire_hooked": "I16"
+      },
+      {
+        "ending": {
+          "TYPENAME": "Ending"
+        }
+      },
+      {
+        "warp_used": "BOOL"
+      },
+      {
+        "hook_rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "rotor_rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "note_shown": {
+          "OPTION": "I16"
+        }
+      },
+      {
+        "note_index": "I16"
+      },
+      {
+        "bonus": {
+          "TYPENAME": "Bonus"
+        }
+      },
+      {
+        "sounds": {
+          "SEQ": {
+            "TYPENAME": "Sound"
+          }
+        }
+      },
+      {
+        "game_over": "BOOL"
+      },
+      {
+        "cheated": "BOOL"
+      },
+      {
+        "sprites": {
+          "SEQ": {
+            "TYPENAME": "Sprite"
+          }
+        }
+      },
+      {
+        "cheat_now": "I32"
+      },
+      {
+        "cheat_last": "I32"
+      },
+      {
+        "movie": {
+          "OPTION": "I16"
+        }
+      },
+      {
+        "finished": "BOOL"
+      },
+      {
+        "frame_mouse": {
+          "TUPLEARRAY": {
+            "CONTENT": "I16",
+            "SIZE": 2
+          }
+        }
+      },
+      {
+        "unported": {
+          "OPTION": "STR"
+        }
+      },
+      {
+        "picture": {
+          "SEQ": {
+            "TYPENAME": "Blit"
+          }
+        }
+      },
+      {
+        "sammy_picture": {
+          "SEQ": {
+            "TYPENAME": "Paint"
+          }
+        }
+      },
+      {
+        "picture_serial": "U32"
+      },
+      {
+        "stamps": {
+          "SEQ": {
+            "TYPENAME": "Stamp"
+          }
+        }
+      },
+      {
+        "count_deaths": "BOOL"
+      },
+      {
+        "deaths": "U32"
+      },
+      {
+        "level_frames": "U32"
+      },
+      {
+        "level_deaths": "U32"
+      },
+      {
+        "run": {
+          "OPTION": {
+            "TYPENAME": "Run"
+          }
+        }
+      },
+      {
+        "frames": "U64"
+      }
+    ]
+  },
+  "Index": {
+    "STRUCT": [
+      {
+        "count": "U64"
+      },
+      {
+        "current": {
+          "OPTION": "U64"
+        }
+      },
+      {
+        "next_at": "U64"
+      },
+      {
+        "gone": {
+          "SEQ": "U64"
+        }
+      },
+      {
+        "next_id": "U64"
+      }
+    ]
+  },
+  "Item": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "kind": "I16"
+      },
+      {
+        "rect": {
+          "TYPENAME": "Rect"
+        }
+      }
+    ]
+  },
+  "Kept": {
+    "STRUCT": [
+      {
+        "bytes": {
+          "SEQ": "U8"
+        }
+      }
+    ]
+  },
+  "Ladder": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "from": "I16"
+      },
+      {
+        "to": "I16"
+      },
+      {
+        "x": "I16"
+      }
+    ]
+  },
+  "Level": {
+    "STRUCT": [
+      {
+        "number": "I16"
+      },
+      {
+        "name": "STR"
+      },
+      {
+        "world": {
+          "TYPENAME": "World"
+        }
+      },
+      {
+        "platforms": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Platform"
+            },
+            "SIZE": 11
+          }
+        }
+      },
+      {
+        "teleporters": {
+          "SEQ": {
+            "TYPENAME": "Teleporter"
+          }
+        }
+      },
+      {
+        "enemies": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Enemy"
+            },
+            "SIZE": 8
+          }
+        }
+      },
+      {
+        "items": {
+          "SEQ": {
+            "TYPENAME": "Item"
+          }
+        }
+      },
+      {
+        "walls": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Wall"
+            },
+            "SIZE": 11
+          }
+        }
+      },
+      {
+        "ladders": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Ladder"
+            },
+            "SIZE": 11
+          }
+        }
+      },
+      {
+        "movers": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Mover"
+            },
+            "SIZE": 6
+          }
+        }
+      },
+      {
+        "title": {
+          "TYPENAME": "Title"
+        }
+      },
+      {
+        "combination": {
+          "TUPLEARRAY": {
+            "CONTENT": "I16",
+            "SIZE": 9
+          }
+        }
+      },
+      {
+        "entered": {
+          "TUPLEARRAY": {
+            "CONTENT": "I16",
+            "SIZE": 9
+          }
+        }
+      },
+      {
+        "wires": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Wire"
+            },
+            "SIZE": 7
+          }
+        }
+      },
+      {
+        "notes": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Note"
+            },
+            "SIZE": 6
+          }
+        }
+      },
+      {
+        "lock": {
+          "TYPENAME": "Lock"
+        }
+      },
+      {
+        "kept": {
+          "TYPENAME": "Kept"
+        }
+      },
+      {
+        "drawn": {
+          "TYPENAME": "Drawn"
+        }
+      }
+    ]
+  },
+  "Lock": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "p1641": "U8"
+      },
+      {
+        "mover": "BOOL"
+      },
+      {
+        "steps_count": "I16"
+      },
+      {
+        "p163c": "I16"
+      },
+      {
+        "p163a": "I16"
+      },
+      {
+        "p1638": "I16"
+      },
+      {
+        "p1636": "I16"
+      },
+      {
+        "target": "I16"
+      },
+      {
+        "p1632": "I16"
+      },
+      {
+        "steps": {
+          "TUPLEARRAY": {
+            "CONTENT": "I16",
+            "SIZE": 5
+          }
+        }
+      }
+    ]
+  },
+  "MenuCommand": {
+    "ENUM": {
+      "0": {
+        "Abort": "UNIT"
+      },
+      "1": {
+        "Pause": "UNIT"
+      },
+      "2": {
+        "Quit": "UNIT"
+      },
+      "3": {
+        "Sound": "UNIT"
+      }
+    }
+  },
+  "Mover": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "horizontal": "BOOL"
+      },
+      {
+        "rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "rect2": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "source": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "from": "I16"
+      },
+      {
+        "to": "I16"
+      },
+      {
+        "fixed": "I16"
+      },
+      {
+        "position": "I16"
+      },
+      {
+        "speed": "I16"
+      },
+      {
+        "p24": "U8"
+      }
+    ]
+  },
+  "Note": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "p1": "U8"
+      },
+      {
+        "platform": "I16"
+      },
+      {
+        "rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "picture": "I16"
+      },
+      {
+        "number": "I16"
+      }
+    ]
+  },
+  "Paint": {
+    "ENUM": {
+      "0": {
+        "SetPort": {
+          "NEWTYPE": {
+            "TYPENAME": "Port"
+          }
+        }
+      },
+      "1": {
+        "Background": {
+          "NEWTYPE": "I16"
+        }
+      },
+      "2": {
+        "Mask": {
+          "STRUCT": [
+            {
+              "sheet": "I16"
+            },
+            {
+              "mask": "I16"
+            },
+            {
+              "src": {
+                "TYPENAME": "Rect"
+              }
+            },
+            {
+              "mask_rect": {
+                "TYPENAME": "Rect"
+              }
+            },
+            {
+              "dst": {
+                "TYPENAME": "Rect"
+              }
+            }
+          ]
+        }
+      },
+      "3": {
+        "Save": {
+          "STRUCT": [
+            {
+              "buffer": {
+                "TYPENAME": "Buffer"
+              }
+            },
+            {
+              "src": {
+                "TYPENAME": "Rect"
+              }
+            },
+            {
+              "dst": {
+                "TYPENAME": "Rect"
+              }
+            }
+          ]
+        }
+      },
+      "4": {
+        "Line": {
+          "STRUCT": [
+            {
+              "from": {
+                "TUPLEARRAY": {
+                  "CONTENT": "I16",
+                  "SIZE": 2
+                }
+              }
+            },
+            {
+              "to": {
+                "TUPLEARRAY": {
+                  "CONTENT": "I16",
+                  "SIZE": 2
+                }
+              }
+            },
+            {
+              "color": "I32"
+            }
+          ]
+        }
+      },
+      "5": {
+        "NameBox": "UNIT"
+      },
+      "6": {
+        "Present": "UNIT"
+      }
+    }
+  },
+  "Platform": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "kind": "U8"
+      },
+      {
+        "x1": "I16"
+      },
+      {
+        "x2": "I16"
+      },
+      {
+        "y": "I16"
+      },
+      {
+        "f8": "I16"
+      },
+      {
+        "f10": "I16"
+      },
+      {
+        "f12": "I16"
+      },
+      {
+        "flags": {
+          "TUPLEARRAY": {
+            "CONTENT": "U8",
+            "SIZE": 3
+          }
+        }
+      },
+      {
+        "ends": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Edge"
+            },
+            "SIZE": 2
+          }
+        }
+      }
+    ]
+  },
+  "Port": {
+    "ENUM": {
+      "0": {
+        "Level": "UNIT"
+      },
+      "1": {
+        "Window": "UNIT"
+      }
+    }
+  },
+  "Random": {
+    "STRUCT": [
+      {
+        "seed": "U32"
+      }
+    ]
+  },
+  "Record": {
+    "STRUCT": [
+      {
+        "first": {
+          "TYPENAME": "Time"
+        }
+      },
+      {
+        "best": {
+          "TYPENAME": "Time"
+        }
+      },
+      {
+        "latest": {
+          "TYPENAME": "Time"
+        }
+      }
+    ]
+  },
+  "Records": {
+    "STRUCT": [
+      {
+        "levels": {
+          "MAP": {
+            "KEY": "I16",
+            "VALUE": {
+              "TYPENAME": "Record"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "Rect": {
+    "STRUCT": [
+      {
+        "top": "I16"
+      },
+      {
+        "left": "I16"
+      },
+      {
+        "bottom": "I16"
+      },
+      {
+        "right": "I16"
+      }
+    ]
+  },
+  "Rest": {
+    "STRUCT": [
+      {
+        "pattern": "I16"
+      },
+      {
+        "serial": {
+          "OPTION": "U32"
+        }
+      }
+    ]
+  },
+  "Robot": {
+    "STRUCT": [
+      {
+        "mode_flags": {
+          "TUPLEARRAY": {
+            "CONTENT": "BOOL",
+            "SIZE": 5
+          }
+        }
+      },
+      {
+        "b5": "BOOL"
+      },
+      {
+        "dying": "BOOL"
+      },
+      {
+        "facing_right": "BOOL"
+      },
+      {
+        "platform": "I16"
+      },
+      {
+        "state": "I16"
+      },
+      {
+        "sub": "I16"
+      },
+      {
+        "mode": "I16"
+      },
+      {
+        "v": "I16"
+      },
+      {
+        "old_rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "source": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "w2a": "I16"
+      },
+      {
+        "lives": "I16"
+      },
+      {
+        "energy_shown": "I16"
+      },
+      {
+        "energy": "I16"
+      },
+      {
+        "score_shown": "I32"
+      },
+      {
+        "score": "I32"
+      },
+      {
+        "a": {
+          "TUPLEARRAY": {
+            "CONTENT": "BOOL",
+            "SIZE": 11
+          }
+        }
+      },
+      {
+        "b": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TUPLE": [
+                "BOOL",
+                "I16"
+              ]
+            },
+            "SIZE": 21
+          }
+        }
+      },
+      {
+        "projectiles": "I16"
+      },
+      {
+        "w8c": "I16"
+      },
+      {
+        "aim_before": "I16"
+      },
+      {
+        "aim": "I16"
+      },
+      {
+        "throwing": "BOOL"
+      },
+      {
+        "p_source": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "p_old": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "p_rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "p_kind": "I16"
+      },
+      {
+        "p_time": "I16"
+      },
+      {
+        "p_vx": "I16"
+      },
+      {
+        "p_vy": "I16"
+      },
+      {
+        "sammy": {
+          "TYPENAME": "SammyRobot"
+        }
+      }
+    ]
+  },
+  "Run": {
+    "STRUCT": [
+      {
+        "level": "I16"
+      },
+      {
+        "to": "I16"
+      },
+      {
+        "frames": "U32"
+      },
+      {
+        "deaths": "U32"
+      }
+    ]
+  },
+  "SammyRobot": {
+    "STRUCT": [
+      {
+        "b2": "BOOL"
+      },
+      {
+        "b4": "BOOL"
+      },
+      {
+        "b5": "BOOL"
+      },
+      {
+        "ba": "BOOL"
+      },
+      {
+        "bb": "BOOL"
+      },
+      {
+        "wc": "I16"
+      },
+      {
+        "we": "I16"
+      },
+      {
+        "w10": "I16"
+      },
+      {
+        "b12": "BOOL"
+      },
+      {
+        "w14": "I16"
+      },
+      {
+        "fuel": "I16"
+      },
+      {
+        "fuel_shown": "I16"
+      },
+      {
+        "a": {
+          "TUPLEARRAY": {
+            "CONTENT": "BOOL",
+            "SIZE": 21
+          }
+        }
+      },
+      {
+        "shots": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "SammyShot"
+            },
+            "SIZE": 6
+          }
+        }
+      }
+    ]
+  },
+  "SammyShot": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "source": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "old": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "kind": "I16"
+      },
+      {
+        "time": "I16"
+      },
+      {
+        "dx": "I16"
+      },
+      {
+        "dy": "I16"
+      }
+    ]
+  },
+  "Sheet": {
+    "ENUM": {
+      "0": {
+        "RobotRight": "UNIT"
+      },
+      "1": {
+        "RobotLeft": "UNIT"
+      },
+      "2": {
+        "Mover": "UNIT"
+      },
+      "3": {
+        "Projectile": "UNIT"
+      },
+      "4": {
+        "Enemy": {
+          "NEWTYPE": "I16"
+        }
+      },
+      "5": {
+        "RobotInvincible": {
+          "NEWTYPE": "BOOL"
+        }
+      },
+      "6": {
+        "Bonus": "UNIT"
+      },
+      "7": {
+        "Ending": "UNIT"
+      },
+      "8": {
+        "Hook": "UNIT"
+      },
+      "9": {
+        "Rotor": "UNIT"
+      }
+    }
+  },
+  "Sound": {
+    "STRUCT": [
+      {
+        "id": "I16"
+      },
+      {
+        "priority": "I16"
+      }
+    ]
+  },
+  "Source": {
+    "ENUM": {
+      "0": {
+        "Offscreen": "UNIT"
+      },
+      "1": {
+        "Window": "UNIT"
+      },
+      "2": {
+        "Small": "UNIT"
+      },
+      "3": {
+        "SmallMask": "UNIT"
+      },
+      "4": {
+        "Enemy": {
+          "NEWTYPE": "I16"
+        }
+      },
+      "5": {
+        "EnemyMask": {
+          "NEWTYPE": "I16"
+        }
+      },
+      "6": {
+        "Saved": {
+          "NEWTYPE": "U8"
+        }
+      },
+      "7": {
+        "Slot": {
+          "NEWTYPE": "U8"
+        }
+      },
+      "8": {
+        "Picture": {
+          "NEWTYPE": "I16"
+        }
+      },
+      "9": {
+        "Buffer": {
+          "NEWTYPE": {
+            "TYPENAME": "Buffer"
+          }
+        }
+      }
+    }
+  },
+  "Sprite": {
+    "STRUCT": [
+      {
+        "sheet": {
+          "TYPENAME": "Sheet"
+        }
+      },
+      {
+        "source": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "dest": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "old": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "id": "U16"
+      }
+    ]
+  },
+  "Stamp": {
+    "ENUM": {
+      "0": {
+        "Copy": {
+          "STRUCT": [
+            {
+              "from": {
+                "TYPENAME": "Source"
+              }
+            },
+            {
+              "to": {
+                "TYPENAME": "Surface"
+              }
+            },
+            {
+              "src": {
+                "TYPENAME": "Rect"
+              }
+            },
+            {
+              "dst": {
+                "TYPENAME": "Rect"
+              }
+            }
+          ]
+        }
+      },
+      "1": {
+        "Mask": {
+          "STRUCT": [
+            {
+              "from": {
+                "TYPENAME": "Source"
+              }
+            },
+            {
+              "mask": {
+                "TYPENAME": "Source"
+              }
+            },
+            {
+              "to": {
+                "TYPENAME": "Surface"
+              }
+            },
+            {
+              "src": {
+                "TYPENAME": "Rect"
+              }
+            },
+            {
+              "mask_rect": {
+                "TYPENAME": "Rect"
+              }
+            },
+            {
+              "dst": {
+                "TYPENAME": "Rect"
+              }
+            }
+          ]
+        }
+      },
+      "2": {
+        "Erase": {
+          "STRUCT": [
+            {
+              "to": {
+                "TYPENAME": "Surface"
+              }
+            },
+            {
+              "rect": {
+                "TYPENAME": "Rect"
+              }
+            }
+          ]
+        }
+      },
+      "3": {
+        "Fill": {
+          "STRUCT": [
+            {
+              "to": {
+                "TYPENAME": "Surface"
+              }
+            },
+            {
+              "rect": {
+                "TYPENAME": "Rect"
+              }
+            }
+          ]
+        }
+      },
+      "4": {
+        "Line": {
+          "STRUCT": [
+            {
+              "to": {
+                "TYPENAME": "Surface"
+              }
+            },
+            {
+              "from": {
+                "TUPLEARRAY": {
+                  "CONTENT": "I16",
+                  "SIZE": 2
+                }
+              }
+            },
+            {
+              "end": {
+                "TUPLEARRAY": {
+                  "CONTENT": "I16",
+                  "SIZE": 2
+                }
+              }
+            },
+            {
+              "pen": {
+                "TUPLEARRAY": {
+                  "CONTENT": "I16",
+                  "SIZE": 2
+                }
+              }
+            },
+            {
+              "color": "I32"
+            }
+          ]
+        }
+      },
+      "5": {
+        "Level": "UNIT"
+      },
+      "6": {
+        "EndingText": {
+          "STRUCT": [
+            {
+              "line": "U8"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Surface": {
+    "ENUM": {
+      "0": {
+        "Offscreen": "UNIT"
+      },
+      "1": {
+        "Window": "UNIT"
+      },
+      "2": {
+        "Saved": {
+          "NEWTYPE": "U8"
+        }
+      },
+      "3": {
+        "Slot": {
+          "NEWTYPE": "U8"
+        }
+      },
+      "4": {
+        "Buffer": {
+          "NEWTYPE": {
+            "TYPENAME": "Buffer"
+          }
+        }
+      }
+    }
+  },
+  "Teleporter": {
+    "STRUCT": [
+      {
+        "used": "BOOL"
+      },
+      {
+        "active": "BOOL"
+      },
+      {
+        "dest": "I16"
+      },
+      {
+        "arrive": "I16"
+      },
+      {
+        "arrive_platform": "I16"
+      },
+      {
+        "platform": "I16"
+      },
+      {
+        "rect": {
+          "TYPENAME": "Rect"
+        }
+      },
+      {
+        "p2": "U8"
+      },
+      {
+        "p20": "I16"
+      }
+    ]
+  },
+  "Time": {
+    "STRUCT": [
+      {
+        "frames": "U32"
+      },
+      {
+        "deaths": "U32"
+      }
+    ]
+  },
+  "Title": {
+    "ENUM": {
+      "0": {
+        "Quagmire": "UNIT"
+      },
+      "1": {
+        "Sammy": "UNIT"
+      }
+    }
+  },
+  "Wall": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "kind": "U8"
+      },
+      {
+        "y1": "I16"
+      },
+      {
+        "y2": "I16"
+      },
+      {
+        "x": "I16"
+      },
+      {
+        "ends": {
+          "TUPLEARRAY": {
+            "CONTENT": {
+              "TYPENAME": "Edge"
+            },
+            "SIZE": 2
+          }
+        }
+      }
+    ]
+  },
+  "Wire": {
+    "STRUCT": [
+      {
+        "active": "BOOL"
+      },
+      {
+        "from": "I16"
+      },
+      {
+        "to": "I16"
+      },
+      {
+        "y": "I16"
+      }
+    ]
+  },
+  "World": {
+    "STRUCT": [
+      {
+        "pattern": "I16"
+      },
+      {
+        "set": "I16"
+      },
+      {
+        "frame_color": "I32"
+      },
+      {
+        "scenery": "I16"
+      }
+    ]
+  }
+}

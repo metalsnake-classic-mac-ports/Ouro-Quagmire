@@ -20,3 +20,6 @@ serde.workspace = true
 serde_json.workspace = true
 fontdb = "0.24.0"
 ab_glyph = "0.2.32"
+
+[dev-dependencies]
+serde-reflection = "0.5"

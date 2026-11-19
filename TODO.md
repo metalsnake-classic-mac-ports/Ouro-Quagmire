@@ -55,8 +55,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Game library (ouro-framework; decided 2026-11-19)
 - [ ] While a file is dragged over the window: the drop overlay of the mockup (SDL3's
       drop position events)
-- [ ] Saves across versions: a version in the save, or a conversion, so an update keeps
-      Continue (a save of 2026-11-13 no longer loads)
 - [ ] The pack library (server) behind "Get packs online..."
 
 ## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)

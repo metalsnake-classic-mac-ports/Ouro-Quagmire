@@ -80,6 +80,10 @@ gamepad's right stick aims, its button fires. As in all Ouro ports the
 deaths are counted instead of lives; leaving the game keeps it for
 Continue, and Backspace (a pad's Back) opens the timeline to rewind.
 
+An update of the port keeps Continue, the timeline and the level
+records. A saved game it cannot read (one from a newer version) is not
+overwritten: it is kept as `continue.unreadable` in the settings folder.
+
 ## Working on it
 
 The original (`Quagmire.sit`) is not part of this repository. To build the
@@ -90,6 +94,11 @@ disassembly and decompiled C:
 
 It needs `unar` and Ghidra (Homebrew) and the shared tools in
 `../ouro-tools` (or `OURO_TOOLS`).
+
+When a change to the game's state makes the test
+`the_saved_state_keeps_its_shape` fail, see `save.rs`: an added field
+with `#[serde(default)]` only needs `OURO_BLESS=1 cargo test`, anything
+else a new save format with a conversion step.
 
 ## Credits
 Quagmire © 1993 Tony Small (CelluSoft). Title screen: Trevor Powell

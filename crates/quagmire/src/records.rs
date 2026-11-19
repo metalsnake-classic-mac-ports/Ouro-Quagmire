@@ -17,12 +17,14 @@ const FOLDER: &str = "Ouro Quagmire";
 
 /// A done run: frames (30 a second) and deaths.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Time {
     pub frames: u32,
     pub deaths: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Record {
     pub first: Time,
     pub best: Time,
@@ -30,6 +32,7 @@ pub struct Record {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Records {
     pub levels: BTreeMap<i16, Record>,
     /// The file in the pref folder (empty: Quagmire's)
@@ -54,7 +57,18 @@ impl Records {
 
     /// The records in `file` ([`QUAGMIRE`], [`SAMMY`]).
     pub fn load_file(file: &str) -> Records {
-        let mut r: Records = path(file).and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let p = path(file);
+        let mut r: Records = match p.as_ref().and_then(|p| std::fs::read(p).ok()) {
+            Some(b) => serde_json::from_slice(&b).unwrap_or_else(|e| {
+                // not lost with the next save: kept beside it
+                let p = p.as_ref().expect("read from it");
+                let aside = p.with_extension("json.unreadable");
+                let _ = std::fs::rename(p, &aside);
+                eprintln!("{}: {e}; kept as {}", p.display(), aside.display());
+                Records::default()
+            }),
+            None => Records::default(),
+        };
         r.file = file.to_string();
         r
     }

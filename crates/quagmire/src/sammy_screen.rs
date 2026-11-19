@@ -536,8 +536,9 @@ fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
 }
 
 /// What Continue and rewind keep of Sammy's screen besides its pictures.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Rest {
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct Rest {
     pattern: i16,
     serial: Option<u32>,
 }
