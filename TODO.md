@@ -85,13 +85,12 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       ridden, the Command key held;
       the notes' fourteen pages into the pack (CODE 7 0x497c ff.), the frontend
       (playable since 2026-11-18, `sammy_play.rs`; the menus, level selection,
-      keys page, help, gamepad, Continue and rewind since 2026-11-19: next the
-      help's slide and fades, the ending's text lines and font - the strings into the pack -, what Abort Game after the
-      ending does with Continue, the status bar against MAME's
-      screenshot pixel by pixel); the game marks items taken, walls and enemies
+      keys page, help, gamepad, Continue and rewind, the ending's lines since
+      2026-11-19: next compare the ending and the help's reveal with the
+      original running); the game marks items taken, walls and enemies
       gone, levels solved
 - [ ] A pack for Sammy: the extract tool for its application (levels.txt is read
-      and checked; pictures, sounds, frames to come); built into the program since
+      and checked; the ending's lines and font in; frames to come); built into the program since
       2026-11-19 (`data/ouro-sammy-data.zip`)
 - [ ] The core for both games, steps 3-5 of NOTES-Sammy.md "Plan for the shared core"
       (one core with `Title`; the level scripts done): next the sprite queue's size

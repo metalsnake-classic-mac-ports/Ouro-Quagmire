@@ -1,7 +1,6 @@
 //! Mac Roman text (copied from Ouro-Harry).
 
-/// Characters 0x80–0xff of Mac Roman.
-const HIGH: &str = "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\u{f8ff}ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ";
+use quagmire_data::font::MAC_ROMAN_HIGH as HIGH;
 
 pub fn mac_roman(b: &[u8]) -> String {
     let high: Vec<char> = HIGH.chars().collect();

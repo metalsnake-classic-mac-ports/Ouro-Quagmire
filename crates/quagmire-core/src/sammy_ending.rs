@@ -50,6 +50,11 @@ pub const ENDING_LINES: usize = 18;
 const COUNSEL_SPRITE: u16 = 41;
 const RISING_SPRITE: u16 = 42;
 
+/// CODE 7 0x38c8: a text line's x for its width: (|640 - width| + 1) / 2.
+pub fn ending_text_x(width: i16) -> i16 {
+    ((640 - width).abs() + 1) / 2
+}
+
 impl Game {
     /// CODE 7 0x3a00: a frame of the ending.
     pub(crate) fn ending(&mut self, input: &Input) {
@@ -250,16 +255,17 @@ impl Game {
         });
     }
 
-    /// CODE 7 0x384c: a text line drawn centred at y 220 in the font "Star
-    /// Trek", 18 point, white, into the window (the frontend's: the line
-    /// by its number; 17, the password, the port does not show - the Ouro
-    /// ports have none); its time, `sequence` + 1. Its x and width come
-    /// from the font: the port keeps 320 and 0, as the recorder does (they
-    /// only place the wipe).
+    /// CODE 7 0x384c: a text line drawn at ([`ending_text_x`], 220) in the
+    /// font "Star Trek", 18 point, white, into the window (the frontend's:
+    /// the line by its number; 17, the password, the port does not show -
+    /// the Ouro ports have none); its width (the pen after drawing it, from
+    /// `ending_widths`; 0 without), its x, its time, `sequence` + 1. The
+    /// width and x place the wipe.
     fn ending_text(&mut self, line: u8, time: i16) {
         self.stamps.push(Stamp::EndingText { line });
-        self.ending.text_width = 0;
-        self.ending.count_b = 320;
+        let width = self.ending_widths.get(line as usize).copied().unwrap_or(0);
+        self.ending.text_width = width;
+        self.ending.count_b = ending_text_x(width);
         self.ending.text_time = time;
         self.sequence += 1;
     }

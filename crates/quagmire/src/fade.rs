@@ -10,6 +10,9 @@
 //! - New Game (seg2:0x13ba) and Password Continue (seg2:0x1354): out in
 //!   40 from the title, in with 40; the port does so for every game
 //!   started from the menu (New Game, a level, Continue).
+//! - Sammy's help (CODE 2 0x112c, its fades CODE 2 0x3a08 / 0x3a54 the
+//!   same way): out in 30, in with 60 when it opens; out in 30, in with
+//!   45 when it is left.
 
 use std::time::{Duration, Instant};
 
@@ -27,6 +30,8 @@ pub struct Fade {
     from: Canvas,
     from_lines: Vec<Line>,
     out: u32,
+    /// The steps of the fade in
+    into: u32,
     start: Instant,
 }
 
@@ -40,7 +45,12 @@ pub enum Show<'a> {
 
 impl Fade {
     pub fn new(from: Canvas, from_lines: Vec<Line>, out: u32, now: Instant) -> Fade {
-        Fade { from, from_lines, out, start: now }
+        Fade::steps_out_in(from, from_lines, out, IN, now)
+    }
+
+    /// Out in `out` steps, in with `into`.
+    pub fn steps_out_in(from: Canvas, from_lines: Vec<Line>, out: u32, into: u32, now: Instant) -> Fade {
+        Fade { from, from_lines, out, into, start: now }
     }
 
     /// Steps taken by `now`.
@@ -53,8 +63,8 @@ impl Fade {
         let k = self.steps(now);
         if k <= self.out {
             Some(Show::Old(&self.from, &self.from_lines, 1.0 - k as f32 / self.out as f32))
-        } else if k - self.out < IN {
-            Some(Show::New((k - self.out) as f32 / IN as f32))
+        } else if k - self.out < self.into {
+            Some(Show::New((k - self.out) as f32 / self.into as f32))
         } else {
             None
         }

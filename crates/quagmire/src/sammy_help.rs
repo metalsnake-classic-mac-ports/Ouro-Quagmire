@@ -10,10 +10,20 @@
 //! plays as registered): its topic line is covered black on page 1, the
 //! last page is 9.
 //!
+//! A new page is put together off the screen and revealed over the old
+//! one in 256 steps of a 2 px column (CODE 2 0xf98 ff., a CopyBits each):
+//! from the left going back and to the topic page, from the right going
+//! on and to a topic. The original takes the steps as fast as the Mac
+//! copies; the port takes 256 in [`WIPE`] (an estimate, not measured).
+//! The first page appears while the screen is black (the fades around the
+//! help: `crate::fade`), under a line drawn across in 30 px steps that
+//! cannot be seen then - the port leaves that out.
+//!
 //! The port adds keys (← → the pages, ↑ ↓ and Return the topics on page 1,
 //! Home the menu, Esc leaves) and a frame around the topic chosen by the
-//! keys. Not ported: the original slides each page in (CODE 2 0xe6a ff.)
-//! and fades the screen out and in around the help.
+//! keys.
+
+use std::time::{Duration, Instant};
 
 use quagmire_core::rect::Rect;
 
@@ -51,11 +61,21 @@ const TOPICS: [(Rect, u8); 4] = [
 /// The topics' frame (the port's): the help frame's green.
 const MARK: [u8; 3] = [0, 255, 0];
 
+/// The time the port takes to reveal a page (256 columns of 2 px).
+pub const WIPE: Duration = Duration::from_millis(400);
+const COLUMNS: u32 = 256;
+
 pub struct Help {
     /// 1..=LAST
     page: u8,
     /// The topic the keys chose on page 1
     topic: usize,
+    /// The screen as last shown
+    shown: Option<Canvas>,
+    /// A page change to reveal: from the left (else from the right)
+    pending: Option<bool>,
+    /// Revealing: the old screen, since when, from the left
+    wipe: Option<(Canvas, Instant, bool)>,
 }
 
 fn inside(r: Rect, x: i16, y: i16) -> bool {
@@ -69,7 +89,17 @@ fn moved(r: Rect) -> Rect {
 
 impl Help {
     pub fn new() -> Help {
-        Help { page: 1, topic: 0 }
+        Help { page: 1, topic: 0, shown: None, pending: None, wipe: None }
+    }
+
+    /// To page `page`, revealed from the left or the right (CODE 2 0x1290
+    /// ff.: back and Goto Menu from the left, on and the topics from the
+    /// right).
+    fn go(&mut self, page: u8, from_left: bool) {
+        if page != self.page {
+            self.page = page;
+            self.pending = Some(from_left);
+        }
     }
 
     /// A key (as the menus get them): false when the help is left.
@@ -77,14 +107,14 @@ impl Help {
         use sdl3::keyboard::Scancode as S;
         match sc {
             S::Escape => return false,
-            S::Left if self.page > 1 => self.page -= 1,
-            S::Right if self.page < LAST => self.page += 1,
-            S::Home | S::M => self.page = 1,
+            S::Left if self.page > 1 => self.go(self.page - 1, true),
+            S::Right if self.page < LAST => self.go(self.page + 1, false),
+            S::Home | S::M => self.go(1, true),
             S::Up if self.page == 1 => self.topic = (self.topic + TOPICS.len() - 1) % TOPICS.len(),
             S::Down if self.page == 1 => self.topic = (self.topic + 1) % TOPICS.len(),
-            S::Return | S::KpEnter | S::Space if self.page == 1 => self.page = TOPICS[self.topic].1,
-            S::Return | S::KpEnter | S::Space if self.page < LAST => self.page += 1,
-            S::Return | S::KpEnter | S::Space => self.page = 1,
+            S::Return | S::KpEnter | S::Space if self.page == 1 => self.go(TOPICS[self.topic].1, false),
+            S::Return | S::KpEnter | S::Space if self.page < LAST => self.go(self.page + 1, false),
+            S::Return | S::KpEnter | S::Space => self.go(1, true),
             _ => {}
         }
         true
@@ -94,18 +124,18 @@ impl Help {
     /// topics take it: false when the help is left.
     pub fn click(&mut self, x: i16, y: i16) -> bool {
         if inside(BACK, x, y) && self.page > 1 {
-            self.page -= 1;
+            self.go(self.page - 1, true);
         } else if inside(ON, x, y) && self.page < LAST {
-            self.page += 1;
+            self.go(self.page + 1, false);
         } else if inside(MENU, x, y) {
-            self.page = 1;
+            self.go(1, true);
         } else if inside(EXIT, x, y) {
             return false;
         } else if self.page == 1
             && let Some(k) = TOPICS.iter().position(|(r, _)| inside(*r, x, y))
         {
             self.topic = k;
-            self.page = TOPICS[k].1;
+            self.go(TOPICS[k].1, false);
         }
         true
     }
@@ -119,7 +149,36 @@ impl Help {
         }
     }
 
-    pub fn draw(&self, c: &mut Canvas, assets: &Assets) {
+    /// The help at `now`: the page, or while one is revealed the old
+    /// screen with the new page's columns over it.
+    pub fn draw(&mut self, c: &mut Canvas, assets: &Assets, now: Instant) {
+        self.page_picture(c, assets);
+        if let Some(from_left) = self.pending.take()
+            && let Some(old) = self.shown.take()
+        {
+            self.wipe = Some((old, now, from_left));
+        }
+        if let Some((old, start, from_left)) = &self.wipe {
+            let steps = (now.saturating_duration_since(*start).as_secs_f64() / WIPE.as_secs_f64() * COLUMNS as f64) as u32;
+            if steps >= COLUMNS {
+                self.wipe = None;
+            } else {
+                // the new page's columns so far, the old screen elsewhere
+                let shown = 2 * steps as usize;
+                let (left, right) = if *from_left { (0, shown) } else { (512 - shown, 512) };
+                for y in 0..342 {
+                    let row = (TOP as usize + y) * WIDTH + LEFT as usize;
+                    for x in (0..512).filter(|&x| x < left || x >= right) {
+                        c.rgb[row + x] = old.rgb[row + x];
+                    }
+                }
+            }
+        }
+        self.shown = Some(c.clone());
+    }
+
+    /// The page as it is when revealed.
+    fn page_picture(&self, c: &mut Canvas, assets: &Assets) {
         c.fill(Rect::set(0, 0, WIDTH as i16, HEIGHT as i16), [0; 3]);
         let mut put = |id: i16, at: Rect| {
             if let Some(p) = assets.pictures.get(&id) {
@@ -169,5 +228,33 @@ mod tests {
         assert!(h.click(LEFT + 200, TOP + 280));
         assert_eq!(h.page, 1, "its topic does nothing");
         assert!(!h.key(Scancode::Escape));
+    }
+
+    /// Going on: the new page comes in from the right, column by column,
+    /// and is whole after `WIPE`.
+    #[test]
+    fn a_page_is_revealed_from_the_side() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let mut h = Help::new();
+        let mut c = Canvas::new(WIDTH, HEIGHT);
+        let t = Instant::now();
+        h.draw(&mut c, &assets, t);
+        let first = c.clone();
+        h.key(Scancode::Right);
+        let mut whole = Canvas::new(WIDTH, HEIGHT);
+        h.page_picture(&mut whole, &assets);
+        // the reveal starts with the next picture
+        h.draw(&mut c, &assets, t);
+        h.draw(&mut c, &assets, t + WIPE / 2);
+        let at = |c: &Canvas, x: usize| c.rgb[(TOP as usize + 150) * WIDTH + LEFT as usize + x];
+        // half way: the right half new, the left half old (where they differ)
+        let differ: Vec<usize> = (0..512).filter(|&x| at(&first, x) != at(&whole, x)).collect();
+        assert!(differ.iter().any(|&x| x < 200) && differ.iter().any(|&x| x > 312));
+        for &x in &differ {
+            assert_eq!(at(&c, x), if x >= 256 { at(&whole, x) } else { at(&first, x) }, "column {x}");
+        }
+        h.draw(&mut c, &assets, t + WIPE * 2);
+        assert!(c.rgb == whole.rgb);
     }
 }

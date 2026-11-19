@@ -248,6 +248,11 @@ pub struct Game {
     /// The level scripts (from the data pack; not part of a saved state)
     #[serde(skip)]
     pub scripts: Vec<Script>,
+    /// Sammy's ending: its text lines' widths in their font (from the data
+    /// pack, by the frontend; not part of a saved state). Without them a
+    /// line is 0 wide at x 320, as the differential tests' recorder has it.
+    #[serde(skip)]
+    pub ending_widths: Vec<i16>,
     pub level: Level,
     pub robot: Robot,
     pub rng: Random,
@@ -401,6 +406,7 @@ impl Game {
     pub fn new(scripts: Vec<Script>, seed: u32) -> Game {
         Game {
             scripts,
+            ending_widths: Vec::new(),
             level: Level::default(),
             robot: Robot::default(),
             rng: Random::new(seed),

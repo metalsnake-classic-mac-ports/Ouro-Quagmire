@@ -40,6 +40,8 @@ const SMALL_MASK: i16 = 131;
 pub const BAR_TOP: i16 = 396;
 pub const BAR_BOTTOM: i16 = 448;
 const BAR_PICTURE: i16 = 129;
+/// The column of picture 129 drawn twice (see `status_bar`).
+const BAR_DOUBLED: usize = 444;
 /// The ports' rules put the level's name, number and time at the bar's
 /// left: the energy and fuel boxes (picture 129's x 73..219 with their
 /// arrows), the robot card and the deaths move right by this much, into
@@ -322,8 +324,9 @@ impl Screen {
     fn stamp(&mut self, st: &Stamp, game: &Game, assets: &Assets) {
         match *st {
             Stamp::Level => self.enter(game, assets),
-            // the ending's text lines: their strings are not in the pack yet
-            Stamp::EndingText { .. } => {}
+            // the ending's text lines: into the window only (the wipe copies
+            // the offscreen over them)
+            Stamp::EndingText { line } => assets.draw_ending_line(&mut self.window, line as usize),
             Stamp::Erase { to, rect } => {
                 let Some(p) = assets.patterns.get(&self.pattern) else { return };
                 let Some(c) = self.surface(to, game, assets) else { return };
@@ -502,8 +505,18 @@ impl Screen {
 /// rows of five (0x5946, 0x5a0a: rows at y 414, 424, 404, 434).
 fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
     if let Some(bar) = assets.canvas(BAR_PICTURE) {
-        let r = Rect::set(0, 0, bar.width as i16, bar.height as i16);
-        put(out, Rect::set(0, BAR_TOP, bar.width as i16, BAR_TOP + bar.height as i16), &grab(bar, r), None);
+        // CODE 2 0x53e0: CopyBits of the 639 px picture into (0, 396)-(640,
+        // 448), so QuickDraw stretches it by a column: one is doubled (MAME:
+        // one of 431-458, all black there; the right part 1 px further
+        // right, x 639 black)
+        let mut wide = Canvas::new(WIDTH, bar.height);
+        for y in 0..bar.height {
+            for x in 0..WIDTH {
+                let from = if x <= BAR_DOUBLED { x } else { x - 1 };
+                wide.rgb[y * WIDTH + x] = bar.rgb[y * bar.width + from.min(bar.width - 1)];
+            }
+        }
+        put(out, Rect::set(0, BAR_TOP, WIDTH as i16, BAR_TOP + bar.height as i16), &grab(&wide, Rect::set(0, 0, WIDTH as i16, bar.height as i16)), None);
         // the energy and fuel boxes with their arrows moved right, inside
         // the bar's frame (room for the level's name at the left)
         let boxes = Rect::set(BOXES_LEFT, 5, BOXES_RIGHT, 47);
@@ -665,6 +678,104 @@ mod tests {
         entered.update(&fresh, &assets);
         let differing = screen.offscreen.rgb.iter().zip(&entered.offscreen.rgb).filter(|(a, b)| a != b).count();
         assert_eq!(differing, 0, "the offscreen after the teleport is not level 2's");
+    }
+
+    /// The status bar against MAME's screenshot of level 1 (the original
+    /// running, `re/work/sammy/mame/level1.png`; skipped without it): the
+    /// part the port leaves as it is - the frame, the projectiles' dots,
+    /// "SCORE:", the stretched picture - pixel for pixel, through MAME's
+    /// colours. Not compared: the left part the port
+    /// changed (the name in place of "PASSWORD:", the boxes moved right,
+    /// the deaths' card), the score's digits (text over the picture),
+    /// and the energy and fuel (their state at that moment).
+    #[test]
+    fn the_status_bar_as_in_mame() {
+        let shot = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/work/sammy/mame/level1.png");
+        let Ok(png) = std::fs::read(&shot) else { return };
+        let mame = quagmire_data::pack::decode_png(&png).unwrap();
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let mut game = Game::sammy(scripts, 1);
+        game.start_level(1, &Input::default());
+        let mut screen = Screen::new();
+        screen.update(&game, &assets);
+        if let Ok(out) = std::env::var("OURO_BAR_PNG") {
+            std::fs::write(out, crate::timeline::png(&screen.window)).unwrap();
+        }
+        // MAME shows the screen's colours through its own curve (each
+        // channel: 0x33 75, 0x66 123, 0x99 163, 0xcc 199, 0xff 232)
+        let curve = |v: u8| match v {
+            0 => 0,
+            0x33 => 75,
+            0x66 => 123,
+            0x99 => 163,
+            0xcc => 199,
+            0xff => 232,
+            other => other,
+        };
+        let (mut same, mut differ) = (0, Vec::new());
+        for y in BAR_TOP as usize..BAR_BOTTOM as usize {
+            for x in (0..WIDTH).filter(|&x| x < 9 || (320..540).contains(&x) || x >= 600) {
+                let m = &mame.rgba[(y * mame.width + x) * 4..][..3];
+                if screen.window.rgb[y * WIDTH + x].map(curve) == [m[0], m[1], m[2]] {
+                    same += 1;
+                } else {
+                    differ.push((x, y));
+                }
+            }
+        }
+        assert!(differ.is_empty(), "{same} pixels the same, {} differ, first {:?}", differ.len(), &differ[..differ.len().min(10)]);
+    }
+
+    /// The ending's first line: drawn into the window in white, centred
+    /// (CODE 7 0x384c), and wiped completely when its time is down to 20
+    /// (the core's rect from the line's width: without the widths it would
+    /// stay). `OURO_ENDING_PNG=file` saves the window with the line.
+    #[test]
+    fn the_ending_lines_are_drawn_and_wiped() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        assert_eq!(assets.ending_lines.len(), quagmire_core::sammy_ending::ENDING_LINES - 1);
+        let mut game = Game::sammy(scripts, 1);
+        game.ending_widths = assets.ending_widths();
+        game.start_level(100, &Input::default());
+        let mut screen = Screen::new();
+        screen.update(&game, &assets);
+        game.frame(&Input { ticks: 1000, ..Input::default() });
+        screen.update(&game, &assets);
+        // straight to the first line
+        game.sequence = 55;
+        let before = screen.window.clone();
+        game.frame(&Input { ticks: 1002, ..Input::default() });
+        screen.update(&game, &assets);
+        // the rows around the line (elsewhere the level moves on)
+        let white: Vec<(usize, usize)> = (190..240)
+            .flat_map(|y| (0..WIDTH).map(move |x| (x, y)))
+            .filter(|&(x, y)| screen.window.rgb[y * WIDTH + x] == [255, 255, 255] && before.rgb[y * WIDTH + x] != [255, 255, 255])
+            .collect();
+        if let Ok(out) = std::env::var("OURO_ENDING_PNG") {
+            std::fs::write(out, crate::timeline::png(&screen.window)).unwrap();
+        }
+        let left = white.iter().map(|p| p.0).min().unwrap() as i32;
+        let right = white.iter().map(|p| p.0).max().unwrap() as i32 + 1;
+        let (top, bottom) = (white.iter().map(|p| p.1).min().unwrap(), white.iter().map(|p| p.1).max().unwrap());
+        assert!((left + right - 640).abs() <= 3, "centred: {left}..{right}");
+        assert!(top > 190 && bottom < 230 && top >= 200, "in the wiped rows: {top}..{bottom}");
+        // the core's x is the pen's: 'S' starts 2 px after it (its offset)
+        assert_eq!(game.ending.count_b + 2, left as i16, "the core's x is the line's");
+        assert_eq!(game.ending.text_width, assets.ending_widths()[0]);
+        // 50 frames on (its time 70 down to 20): wiped
+        for k in 0..60 {
+            game.frame(&Input { ticks: 1004 + 2 * k, ..Input::default() });
+            screen.update(&game, &assets);
+            if game.ending.text_time < 20 {
+                break;
+            }
+        }
+        let left_over = white.iter().filter(|&&(x, y)| screen.window.rgb[y * WIDTH + x] == [255, 255, 255]).count();
+        assert_eq!(left_over, 0, "the line is wiped");
     }
 
     /// Continue and rewind: a game stopped in the middle of a level, kept

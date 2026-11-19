@@ -1,6 +1,7 @@
 //! Quagmire's game data as the port reads it: ordinary text and picture
 //! files, written by `ouro-quagmire-extract` from the original.
 
+pub mod font;
 pub mod frames;
 pub mod levels;
 pub mod movies;

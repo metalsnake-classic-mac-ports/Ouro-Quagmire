@@ -358,7 +358,11 @@ the stamps and the sprite pass. What the original does there:
   over the band's top is shown above it and below it (Quagmire: above
   only).
 - **The status bar** (CODE 2 0x53b2, into the window): picture 129 at
-  (0, 396) (CODE 2 0x53e0, at each level, offscreen and window); the
+  (0, 396) (CODE 2 0x53e0, at each level, offscreen and window: a
+  CopyBits of the 639 x 52 picture into (0, 396)-(640, 448), so it is
+  stretched by a column - in MAME's level 1 one of the black columns
+  before 459 is doubled, everything right of it 1 px further right and x
+  639 black; the port doubles column 444, which one cannot be told); the
   energy box (75, 409)-(140, 424) black, red up to energy / 2, yellow
   while invincible (0x569a); the fuel box (153, 409)-(218, 424) black,
   green up to fuel / 10 (0x5564); a robot card (sheet 132, (4, 0, 29,
@@ -378,9 +382,14 @@ the stamps and the sprite pass. What the original does there:
   (the status bar names the level, as in Quagmire's port: NOTES.md,
   "Port improvements").
 Checked by eye against MAME's level 1 (positions, the energy box's end
-at x 139); a test (`sammy_screen::tests`) has the domes in the offscreen
-and level 2 drawn after level 1's exit as when entered anew. Not done: the
-ending's text lines (their strings are not in the pack).
+at x 139), and pixel for pixel by a test (`the_status_bar_as_in_mame`,
+with MAME's screenshot in `re/work`): the frame, the projectiles' dots and
+"SCORE:" the same, through MAME's colour curve (each channel 0x33 → 75,
+0x66 → 123, 0x99 → 163, 0xcc → 199, 0xff → 232: its display, not the
+game); a doubled column at 500 is caught. Not compared: what the port
+changed on the left, the score's digits, energy and fuel; a test (`sammy_screen::tests`) has the domes in the offscreen
+and level 2 drawn after level 1's exit as when entered anew. The ending's
+text lines: see "The ending's text lines".
 
 **The background's colours** (decided by the user 2026-11-17): Sammy's
 background patterns are 16-bit direct colour (patType 3). On the 8-bit
@@ -392,6 +401,53 @@ same piece): compared side by side (stored, nearest colour,
 Floyd-Steinberg onto the system palette, MAME), the stored colours look
 best. QuickDraw's exact dither was not read; a faithful 8-bit view
 would need it. Listed in NOTES.md, "Port improvements".
+
+## The ending's end (2026-11-19)
+
+At `-0x16a` 200 the input routine sends Cmd-W (Abort Game) and the game
+goes back to the title. The port takes that as the game won, as
+Quagmire's end: the saved game and the timeline are removed (nothing to
+continue), and level 100 counts as done - from the moment the ending
+begins (`-0x16a` above 16: the last wizard gone; its time up to then),
+since it has no exit teleporter to report a run (`Game::run`). Not
+tested in a run to the end (the frontend's part; the core's ending is
+compared, above).
+
+## The ending's text lines (2026-11-19)
+
+CODE 7 0x384c (line, time): `GetFNum("Star Trek")`; in the port
+`-0x1878` (an offscreen) `TextFont`, `TextSize` 18, `MoveTo(0, 0)`,
+`DrawString` - to measure: the pen's h after it is the width, `-0x140`;
+if the line is "Password: " the password `-0x2754` (7 characters, CODE 1
+0xeec) is drawn after it and kept in `-0x8be`. Then x `-0x13c` = (|640 -
+width| + 1) / 2 (0x38c8), and in the window (`-0x181c`) the same font,
+`MoveTo(x, 220)`, `ForeColor(whiteColor)` (30), `DrawString` (srcOr: only
+the glyphs' pixels), the password again for that line, the time
+`-0x13e`, `ForeColor(blackColor)` (33), `-0x16a` + 1. The wipe (0x396c)
+copies the offscreen over (x, 200, x + width, 230) into the window.
+
+The lines are Pascal strings in CODE 7 after the routines, at 0x4602 down
+to 0x42fc (the first line last), each passed by `pea string(pc)`,
+`move.w #time, -(a7)`, `jsr 0x384c(pc)` (0x3b8a ff.); the eighteenth is
+"Password: " (0x42f0). The font is in the application: `FONT` 4608
+("Star Trek": family 36, the name resource), 4620 (12 point) and 4626
+(18 point: ascent 17, descent 5, leading 1, characters 0-127; an NFNT
+with offset/width table, e.g. 'S' 2 px after the pen, 16 on).
+
+The port: the extract tool finds the lines by that call pattern
+(`sammy_texts::ending_lines`, checked: 17 and "Password: " last) and
+writes them to `texts/ending.txt`, the font as `fonts/star-trek-18.png`
+(the glyphs side by side, white) and `.txt` (its metrics, per glyph its
+column, width, left and advance: `quagmire_data::font`). The frontend
+gives the core the lines' widths (`Game::ending_widths`, not saved;
+without them a line is 0 wide at x 320, as the differential tests'
+recorder stubs it), so x and the wipe are the original's, and draws a line
+into the window at the stamp (`Assets::draw_ending_line`). The password
+line is not shown (the Ouro ports have no passwords): it is 0 wide.
+Tested (`the_ending_lines_are_drawn_and_wiped`): the first line white,
+centred, in the rows the wipe covers, at the core's x, and gone after the
+wipe; planted bugs (no widths, a wrong width) caught. Not compared with
+the original's screen (no screenshot of the ending yet).
 
 ## The help (2026-11-19)
 
@@ -425,13 +481,34 @@ bar's field):
 | 9 | 309 | 310 | Hints and Tips |
 | 10 | 840 | 841 | Why Register? |
 
-The new page slides in from the side it comes from (flag `$e(a6)`: back
-or on; CODE 2 0xe6a ff., 32 px steps with CopyBits); the screen fades out
-before the help and in after it (CODE 2 0x3a08, 0x3a54). The port
-(`sammy_help.rs`) draws the same pictures at the same places and takes
-the same clicks, without the slide and the fades, and adds keys: ← → the
-pages, ↑ ↓ and Return the topics on page 1 (framed in the frame's
-green), Home the topic page, Esc leaves.
+CODE 2 0xba8 (help, reveal, from the left, page): the page's two
+pictures into offscreens; then
+- the first page (reveal 0, CODE 2 0x122c): a 32 x 2 strip of the frame
+  (480, 61) copied across the window in 30 px steps (CODE 1 0x6134
+  moves the rect), the same for (480, 301) 32 x 4, then the page and the
+  caption copied in. This happens while the screen is faded out: it
+  cannot be seen.
+- any other page (reveal 1): the window copied to the offscreen
+  `-0x1884`, the page and caption into it there (and the topic frames,
+  CODE 2 0x984), then revealed in 256 CopyBits of a 2 px column,
+  (2(k - 1), 0)-(2k, 342) of the frame: k from 1 up (from the left: back,
+  0x1290, and Goto Menu, 0x12fe) or from 256 down (from the right: on,
+  0x12c8, and the topics, 0x1352 ff.). No delay: as fast as the Mac
+  copies.
+
+The fades (CODE 2 0x3a08 out, 0x3a54 in: the screen's colour table to
+black and back to `clut` 128, a step a `SetEntries`, the steps as
+argument): opening the help out in 30, the help drawn, in with 60;
+leaving out in 30, the screen drawn again (CODE 2 0x2620), in with 45.
+
+The port (`sammy_help.rs`) draws the same pictures at the same places,
+takes the same clicks, reveals a page from the same side in 256 columns
+(in 0.4 s: an estimate, the original's speed not measured) and fades
+as the original (`fade::Fade`, a step a 60th of a second as Quagmire's;
+the strip on the black screen left out). It adds keys: ← → the pages,
+↑ ↓ and Return the topics on page 1 (framed in the frame's green), Home
+the topic page, Esc leaves. Tested: the reveal half way and done
+(`a_page_is_revealed_from_the_side`); the fades by eye.
 
 Page 10, "Why Register?", is left out (decided 2026-11-19: the port plays
 as registered): its line on page 1 is covered black, its topic does

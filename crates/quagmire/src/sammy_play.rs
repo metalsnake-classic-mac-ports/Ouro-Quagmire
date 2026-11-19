@@ -73,6 +73,7 @@ pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: O
             return still(&scripts, n, &assets, out);
         };
         let mut game = Game::sammy(scripts, 1);
+        game.ending_widths = assets.ending_widths();
         start(&mut game, number);
         let mut screen = Screen::new();
         screen.update(&game, &assets);
@@ -309,6 +310,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
     let mut previews: BTreeMap<i16, Canvas> = BTreeMap::new();
     let mut pad = pad::Pad::new(&sys.sdl);
     let sender = sys.sdl.event()?;
+    let ending_widths = assets.ending_widths();
 
     let clock = Instant::now();
     // `TickCount`: 60ths of a second; any start will do
@@ -333,6 +335,10 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
     };
     let mut screen = Screen::new();
     let mut menu_canvas = Canvas::new(WIDTH, HEIGHT);
+    // the help's fades: the menus' last picture, whether the help is shown
+    let mut last_menu: Option<(Canvas, Vec<text::Line>)> = None;
+    let mut in_help = false;
+    let mut help_fade: Option<fade::Fade> = None;
     // the game behind the menu
     let mut behind = (Canvas::new(WIDTH, HEIGHT), Vec::new());
     let speed = speed::Speed::default();
@@ -512,9 +518,31 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
 
         if in_menu {
             let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
-            let lines = draw_menus(&menus, &theme, &mut c, assets, &behind, audio.on, &settings, &records, &levels, &names, |n| {
+            let now = Instant::now();
+            let mut lines = draw_menus(&mut menus, &theme, &mut c, assets, &behind, audio.on, &settings, &records, &levels, &names, now, |n| {
                 previews.entry(n).or_insert_with(|| start_view(&scripts, n, assets, &fonts)).clone()
             });
+            // the help's fades (CODE 2 0x112c): out in 30 steps from what
+            // was shown, in with 60 to the help, with 45 back from it
+            let help = matches!(menus.page, Page::Help(_));
+            if help != in_help {
+                in_help = help;
+                if let Some((picture, texts)) = last_menu.take() {
+                    help_fade = Some(fade::Fade::steps_out_in(picture, texts, HELP_OUT, if help { HELP_IN } else { HELP_BACK }, now));
+                }
+            }
+            last_menu = Some((c.clone(), lines.clone()));
+            match help_fade.as_ref().and_then(|f| f.show(now)) {
+                Some(fade::Show::Old(picture, texts, b)) => {
+                    c = fade::dim(picture, b);
+                    lines = fade::dim_lines(texts, b);
+                }
+                Some(fade::Show::New(b)) => {
+                    c = fade::dim(&c, b);
+                    lines = fade::dim_lines(&lines, b);
+                }
+                None => help_fade = None,
+            }
             menu_canvas = c;
             present(&mut sys.canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
             sys.canvas.present();
@@ -540,11 +568,22 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             // fixed always (BUGS.md): only fan levels show the difference;
             // a setting, not saved with the game
             game.fix_witch_dodge = true;
+            // the ending's lines' widths (not saved with the game either)
+            if game.ending_widths.is_empty() {
+                game.ending_widths = ending_widths.clone();
+            }
+            let sequence_before = game.sequence;
             game.frame(&input);
             if let Some(run) = game.run
                 && !game.cheated
             {
                 records.add(&run);
+            }
+            // level 100 has no exit: it is done when the ending begins (the
+            // last wizard gone), its time up to then
+            if sequence_before <= ENDING_FROM && game.sequence > ENDING_FROM && !game.cheated {
+                let l = game.level.number;
+                records.add(&quagmire_core::game::Run { level: l, to: l + 1, frames: game.level_frames, deaths: game.level_deaths });
             }
             screen.update(&game, assets);
             timeline.tick(&game, &screen);
@@ -556,6 +595,16 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                     Some(MenuCommand::Quit) => return quit(&game, &screen, &mut timeline),
                     Some(MenuCommand::Pause) => game.paused = true,
                     Some(MenuCommand::Sound) => audio.on = !audio.on,
+                    // the ending over (`sequence` 200: the original aborts
+                    // the game): won, nothing to continue
+                    Some(MenuCommand::Abort) if sequence_before == ENDING_OVER => {
+                        save::remove(save::SAMMY);
+                        timeline.clear();
+                        game.playing = false;
+                        in_menu = true;
+                        menus.saved = false;
+                        menus.open(false);
+                    }
                     Some(MenuCommand::Abort) => {
                         // leaving the game keeps it for Continue
                         keep(&game, &screen, &mut timeline);
@@ -708,10 +757,20 @@ fn menu_mouse(menus: &mut Menus, h: i16, v: i16, click: bool, levels: &[i16], la
     }
 }
 
-/// The menus' picture into `c` and their texts.
+/// `Game::sequence`: above this the ending runs (CODE 5 0x6b5e), at
+/// [`ENDING_OVER`] the input routine aborts the game (CODE 5 0x67ce).
+const ENDING_FROM: i16 = 16;
+const ENDING_OVER: i16 = 200;
+
+/// The help's fades' steps (CODE 2 0x113a, 0x122a, 0x1438).
+const HELP_OUT: u32 = 30;
+const HELP_IN: u32 = 60;
+const HELP_BACK: u32 = 45;
+
+/// The menus' picture into `c` and their texts at `now`.
 #[allow(clippy::too_many_arguments)]
 fn draw_menus(
-    menus: &Menus,
+    menus: &mut Menus,
     theme: &Styled,
     c: &mut Canvas,
     assets: &Assets,
@@ -721,15 +780,16 @@ fn draw_menus(
     records: &records::Records,
     levels: &[i16],
     names: &BTreeMap<i16, String>,
+    now: Instant,
     mut preview: impl FnMut(i16) -> Canvas,
 ) -> Vec<text::Line> {
     use ouro_ui::Theme;
     if c.width != WIDTH || c.height != HEIGHT {
         *c = Canvas::new(WIDTH, HEIGHT);
     }
-    match &menus.page {
+    match &mut menus.page {
         Page::Help(help) => {
-            help.draw(c, assets);
+            help.draw(c, assets, now);
             vec![theme.text(16.0, (HEIGHT - 8) as f32, ouro_ui::Role::Hint, Ink::Dim, "← →: pages   ↑ ↓ Return: a topic   Home: the help's menu   Esc: back")]
         }
         Page::Keys => menus.keys.draw(theme, c, SCREEN, &bindings(settings), &KEY_NOTES),

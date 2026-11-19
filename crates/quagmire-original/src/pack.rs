@@ -152,7 +152,9 @@ pub const SAMMY_MARK: &str = "game Sammy the Cyclebot";
 /// alike, since Sammy's CopyMasks pair them by more than one rule (the
 /// lock's buttons, 191, have one small mask, 192) and the frontend applies
 /// the mask picture as the original does -, the patterns, the sounds.
-/// Not yet: frames, the help and story pictures' use.
+/// `texts/ending.txt` (the ending's lines) and `fonts/star-trek-18.png`
+/// / `.txt` (their font, see `quagmire_data::font`). Not yet: frames, the
+/// help and story pictures' use.
 pub fn build_sammy(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let mut files = BTreeMap::new();
     files.insert("pack.txt".to_string(), format!("{FORMAT}\n{SAMMY_MARK}\n").into_bytes());
@@ -174,5 +176,16 @@ pub fn build_sammy(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> 
         let s = snd::decode(res.get(b"snd ", id)?).ok_or_else(|| Error::Other(format!("snd {id}: not a sampled sound")))?;
         files.insert(format!("sounds/{id}.wav"), encode_wav(s.rate, &s.samples));
     }
+    // the ending's lines and their font, "Star Trek" 18 (CODE 7 0x384c)
+    let lines = crate::sammy_texts::ending_lines(&code(7)?[4..])?;
+    files.insert("texts/ending.txt".to_string(), (lines.join("\n") + "\n").into_bytes());
+    let font = crate::font::of_application(res, ENDING_FONT.0, ENDING_FONT.1)?;
+    files.insert(format!("fonts/{ENDING_FONT_FILE}.txt"), font.metrics().into_bytes());
+    files.insert(format!("fonts/{ENDING_FONT_FILE}.png"), encode_png(&font.image, true));
     Ok(files)
 }
+
+/// The ending's font: family 36 ("Star Trek"), 18 point; its files in the
+/// pack.
+const ENDING_FONT: (i16, i16) = (36, 18);
+pub const ENDING_FONT_FILE: &str = "star-trek-18";

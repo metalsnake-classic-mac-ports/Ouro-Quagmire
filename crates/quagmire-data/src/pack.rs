@@ -19,6 +19,9 @@
 //! - `pictures/ID.png`: screens and other opaque pictures, RGB
 //! - `patterns/ID.png`: one tile of each `ppat`, RGB
 //! - `sounds/ID.wav`: the `snd ` resources, 8-bit unsigned mono WAV
+//!
+//! Sammy's pack also has `texts/ending.txt` (the ending's lines) and
+//! `fonts/star-trek-18.png` / `.txt` (their font: [`crate::font`]).
 
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};

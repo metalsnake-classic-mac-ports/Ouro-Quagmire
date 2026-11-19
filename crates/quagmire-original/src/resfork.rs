@@ -100,6 +100,12 @@ impl Resources {
             .ok_or_else(|| Error::Missing(String::from_utf8_lossy(ty).into_owned(), id))
     }
 
+    /// A resource's name (None: it has none, or there is no such
+    /// resource).
+    pub fn name(&self, ty: &[u8; 4], id: i16) -> Option<String> {
+        self.map.get(&(*ty, id)).and_then(|r| r.name.clone())
+    }
+
     /// All ids of a type, ascending.
     pub fn ids(&self, ty: &[u8; 4]) -> Vec<i16> {
         self.map.keys().filter(|(t, _)| t == ty).map(|&(_, id)| id).collect()

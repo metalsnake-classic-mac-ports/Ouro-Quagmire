@@ -8,6 +8,7 @@ use anyhow::{Context, Result, anyhow};
 use quagmire_core::draw_sammy::{Paint, Port, still_parts};
 use quagmire_core::level::Level;
 use quagmire_core::rect::Rect;
+use quagmire_data::font::BitmapFont;
 use quagmire_data::pack::{Image, decode_png};
 
 use crate::render::{Canvas, quickdraw_color};
@@ -31,11 +32,28 @@ pub struct Assets {
     pub pictures: BTreeMap<i16, Image>,
     pub patterns: BTreeMap<i16, Image>,
     canvases: BTreeMap<i16, Canvas>,
+    /// The ending's lines (`texts/ending.txt`) and their font
+    /// (`fonts/star-trek-18`); none in a pack without them
+    pub ending_lines: Vec<String>,
+    pub ending_font: Option<BitmapFont>,
 }
+
+/// The ending's font in the pack.
+const ENDING_FONT: &str = "fonts/star-trek-18";
+
+/// The window's y of the ending's lines' baseline (CODE 7 0x38f6).
+const ENDING_BASELINE: i32 = 220;
 
 impl Assets {
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
-        let mut a = Assets { pictures: BTreeMap::new(), patterns: BTreeMap::new(), canvases: BTreeMap::new() };
+        let mut a = Assets { pictures: BTreeMap::new(), patterns: BTreeMap::new(), canvases: BTreeMap::new(), ending_lines: Vec::new(), ending_font: None };
+        if let Some(t) = files.get("texts/ending.txt") {
+            a.ending_lines = String::from_utf8_lossy(t).lines().map(str::to_string).collect();
+        }
+        if let (Some(m), Some(p)) = (files.get(&format!("{ENDING_FONT}.txt")), files.get(&format!("{ENDING_FONT}.png"))) {
+            let image = decode_png(p).with_context(|| format!("{ENDING_FONT}.png"))?;
+            a.ending_font = Some(BitmapFont::read(&String::from_utf8_lossy(m), image).with_context(|| format!("{ENDING_FONT}.txt"))?);
+        }
         for (name, data) in files {
             let Some((dir, file)) = name.split_once('/') else { continue };
             let Some(id) = file.strip_suffix(".png").and_then(|s| s.parse::<i16>().ok()) else { continue };
@@ -51,6 +69,38 @@ impl Assets {
         }
         a.robot_pictures();
         Ok(a)
+    }
+
+    /// The ending's lines' widths in their font (the pen after each), for
+    /// the core (`Game::ending_widths`): it places and wipes them by these.
+    pub fn ending_widths(&self) -> Vec<i16> {
+        let Some(f) = &self.ending_font else { return Vec::new() };
+        self.ending_lines.iter().map(|l| f.width(&quagmire_data::font::to_mac_roman(l)) as i16).collect()
+    }
+
+    /// CODE 7 0x384c: ending line `line` into the window `c`, white, its
+    /// pen from x ([`quagmire_core::sammy_ending::ending_text_x`]) on the
+    /// baseline 220 (QuickDraw's srcOr: only the glyphs' pixels).
+    pub fn draw_ending_line(&self, c: &mut Canvas, line: usize) {
+        let (Some(f), Some(text)) = (&self.ending_font, self.ending_lines.get(line)) else { return };
+        let bytes = quagmire_data::font::to_mac_roman(text);
+        let mut pen = quagmire_core::sammy_ending::ending_text_x(f.width(&bytes) as i16) as i32;
+        let top = ENDING_BASELINE - f.ascent;
+        for b in bytes {
+            let Some(g) = f.glyph(b) else { continue };
+            for gy in 0..f.image.height {
+                for gx in 0..g.width {
+                    if f.image.rgba[(gy * f.image.width + g.x + gx) * 4 + 3] == 0 {
+                        continue;
+                    }
+                    let (x, y) = (pen + g.left + gx as i32, top + gy as i32);
+                    if x >= 0 && y >= 0 && (x as usize) < c.width && (y as usize) < c.height {
+                        c.rgb[y as usize * c.width + x as usize] = [255, 255, 255];
+                    }
+                }
+            }
+            pen += g.advance;
+        }
     }
 
     /// CODE 2 0x2bb6 ff.: the robot's sheet and mask mirrored for facing
