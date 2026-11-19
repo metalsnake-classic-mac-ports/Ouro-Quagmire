@@ -1975,6 +1975,26 @@ Rust workspace (see README). What is ported and tested:
   help") without its "Why Register?" page, with keys added. Gamepad in play: the
   buttons as set, the left stick moves, the right stick aims (over
   Sammy's whole screen), Start the menu.
+- **Sammy: Continue and rewind** (rules 4, 5; 2026-11-19): as
+  Quagmire's (save.rs, timeline.rs), in `Ouro Quagmire/continue-sammy/`.
+  Sammy's screen keeps more between frames than Quagmire's, so a save
+  and a snapshot hold every picture the game draws into and reads back:
+  the offscreen, the window, the three save buffers (items, the lock's
+  wall, the trap doors), the eight backgrounds saved under enemies, the
+  sheets the game drew into (the hopper's eyes: `sheet<id>.png`), and in
+  `screen.json` the background pattern, the level's serial and the name
+  box. Not kept: the window without sprites and the sprites' places of
+  the frame before (after a restore the first picture is the window
+  itself). Menu: Continue (no game under way, one saved), Timeline (in a
+  game); the library offers Continue with the saved moment. Tested: a
+  game stopped in levels 3, 7, 12 and 21, kept through the timeline's
+  files and restored, plays on 400 frames exactly as the one that went
+  on - state, sounds, window, offscreen, texts
+  (`a_restored_game_plays_on_the_same`); every part of the screen comes
+  back from PNG and JSON (`every_part_of_the_screen_is_kept`: planted
+  omissions of buffers, saved backgrounds, sheets, the pattern caught;
+  play alone does not reach them in 400 frames). Checked in the
+  window: quit, Continue from the library, the timeline, rewinding.
 - **Sammy's status bar by the ports' rules** (rules 1-3): at its left the
   level's number and its time; one robot card and "×" with the deaths in
   place of a card per life; the name box at the top left as the original
@@ -2101,11 +2121,15 @@ Rust workspace (see README). What is ported and tested:
   times.
 - **Rewind** (`timeline.rs`): every 150 frames of play (5 seconds at
   the original's speed, `Game::frames`) a snapshot: the `Game` (without
-  the scripts) and the two pictures as PNG - the window as its XOR with
-  the offscreen, an unchanged offscreen shared; at most 720 (an hour),
+  the scripts) and the screen's pictures as PNG (`timeline::Kept`:
+  Quagmire's two, Sammy's more, see "Sammy: Continue and rewind") - the
+  window as its XOR with the offscreen, a picture unchanged since the
+  last snapshot shared; at most 720 (an hour),
   the oldest give up their data first. Each snapshot knows the one it
   follows; playing on from an earlier one makes a fork. Backspace in play
-  (or Timeline in the menu while a game waits) shows the timeline: the
+  (or Timeline in the menu while a game waits) shows the timeline
+  (ouro-framework's `ouro_ui::timeline` since 2026-11-19, in the game's
+  look): the
   chosen snapshot's picture at half size with level, play time, clock
   time and deaths; under it the tree, a lane per branch (a snapshot's
   first follower goes on in its lane), 8 px per snapshot, the chosen one
@@ -2113,8 +2137,10 @@ Rust workspace (see README). What is ported and tested:
   to the branch above / below at about the same time, Return plays on
   from there, Escape / Backspace back. The tree is saved with
   Continue's state (`continue/timeline/`: per snapshot `n<k>.json`
-  with its parent, time, offscreen number and game, `w<k>.png`, an
-  `o<id>.png` per offscreen, then `index.json`; snapshots never change,
+  with its parent, time, game, the screen's rest and its pictures'
+  numbers, a `p<id>.png` per picture, then `index.json`; a timeline in
+  the format before 2026-11-19 (`w<k>.png`, `o<id>.png`) is not read:
+  Continue starts with an empty one; snapshots never change,
   so each save writes only the new ones) and loaded with it; New Game
   and a level from the selection start a new tree (the next save
   replaces the old one). Tested: forks, lanes, the keys, an exact restore, saving and loading

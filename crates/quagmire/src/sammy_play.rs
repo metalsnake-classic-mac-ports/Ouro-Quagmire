@@ -14,9 +14,11 @@
 //! In play: its 640 x 480 screen (`crate::sammy_screen`), the mouse (or a
 //! pad's right stick) aims and throws, sound; the game's frames by its own
 //! clock, the picture at the display's rate (sprites drawn in between).
-//! Esc (a pad's Start) opens the menu, Command-P pauses (and goes on),
-//! focus lost pauses. By the ports' rules deaths are counted instead of
-//! lives.
+//! Esc (a pad's Start) opens the menu, Backspace (a pad's Back) the
+//! timeline, Command-P pauses (and goes on), focus lost pauses. By the
+//! ports' rules deaths are counted instead of lives, leaving the game or
+//! the program keeps it for Continue (`continue-sammy/`, save.rs), and a
+//! snapshot every 5 seconds makes the timeline to rewind (timeline.rs).
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -40,7 +42,7 @@ use crate::sammy::{self, Assets, HEIGHT, WIDTH};
 use crate::sammy_help::Help;
 use crate::sammy_screen::Screen;
 use crate::settings::{KEYS, PAD, Settings};
-use crate::{Exit, Sys, audio, fade, keys, overlay, pad, play_mouse, present, records, settings, speed, text, with_text, write_bmp};
+use crate::{Exit, Sys, audio, fade, keys, save, timeline, overlay, pad, play_mouse, present, records, settings, speed, text, with_text, write_bmp};
 
 /// A new game into level `level` (New Game: 1), by the ports' rules.
 fn start(game: &mut Game, level: Option<i16>) {
@@ -95,6 +97,7 @@ pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: O
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Open {
     Menu,
+    Continue,
     NewGame,
     Level(i16),
 }
@@ -144,6 +147,8 @@ const ACTIONS: [(usize, &str, &str); PAD] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Item {
     Resume,
+    Continue,
+    Timeline,
     NewGame,
     Levels,
     Keys,
@@ -166,6 +171,8 @@ struct Menus {
     game: bool,
     /// Started from the game library: Esc on the main page goes back
     from_library: bool,
+    /// A game is saved (Continue is offered when none is under way)
+    saved: bool,
     main: ouro_ui::menu::Menu,
     levels: ouro_ui::levels::Levels,
     keys: ouro_ui::keys::Keys,
@@ -174,6 +181,10 @@ struct Menus {
 /// What the menus ask the game to do.
 enum Action {
     Resume,
+    Continue,
+    Timeline,
+    /// Play on from this snapshot of the timeline
+    Rewind(usize),
     NewGame,
     Level(i16),
     Sound,
@@ -186,6 +197,9 @@ impl Menus {
         let mut v = Vec::new();
         if self.game {
             v.push(Item::Resume);
+            v.push(Item::Timeline);
+        } else if self.saved {
+            v.push(Item::Continue);
         }
         v.extend([Item::NewGame, Item::Levels, Item::Keys, Item::Help, Item::Sound, Item::Quit]);
         v
@@ -197,6 +211,8 @@ impl Menus {
             .map(|i| {
                 ouro_ui::menu::Entry::new(match i {
                     Item::Resume => "Resume".to_string(),
+                    Item::Continue => "Continue".into(),
+                    Item::Timeline => "Timeline".into(),
                     Item::NewGame => "New Game".into(),
                     Item::Levels => "Levels".into(),
                     Item::Keys => "Set Controls".into(),
@@ -224,6 +240,8 @@ impl Menus {
     fn take(&mut self, item: Item, levels: &[i16], last: i16) -> Option<Action> {
         match item {
             Item::Resume => Some(Action::Resume),
+            Item::Continue => Some(Action::Continue),
+            Item::Timeline => Some(Action::Timeline),
             Item::NewGame => Some(Action::NewGame),
             Item::Levels => {
                 self.page = Page::Levels;
@@ -312,6 +330,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         page: Page::Main,
         game: false,
         from_library,
+        saved: save::exists(save::SAMMY),
         main: ouro_ui::menu::Menu::default(),
         levels: ouro_ui::levels::Levels::default(),
         keys: ouro_ui::keys::Keys::default(),
@@ -319,6 +338,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
     let mut in_menu = true;
     let mut pending = match open {
         Open::Menu => None,
+        Open::Continue => Some(Action::Continue),
         Open::NewGame => Some(Action::NewGame),
         Open::Level(n) => Some(Action::Level(n)),
     };
@@ -332,10 +352,14 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
     let mut focus_lost = false;
     let mut menu_before = None;
     let mut next = Instant::now();
+    // rewind: the snapshots, and the timeline's screen while it is shown
+    let mut timeline = timeline::Timeline::default();
+    let mut timeline_view = ouro_ui::timeline::Timeline::default();
+    let mut in_timeline = false;
     loop {
         if sys.step()? {
             eprintln!("{} game frames", game.frames);
-            return Ok(Exit::Quit);
+            return quit(&game, &screen, &mut timeline);
         }
         let mut action = pending.take();
         for e in sys.events.poll_iter() {
@@ -356,7 +380,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                     }
                     continue;
                 }
-            } else if let Some(sc) = if in_menu { pad.menu_key(&e) } else { pad::Pad::play_key(&e) } {
+            } else if let Some(sc) = if in_menu || in_timeline { pad.menu_key(&e) } else { pad::Pad::play_key(&e) } {
                 let _ = sender.push_event(Event::KeyDown {
                     timestamp: 0,
                     window_id: sys.canvas.window().id(),
@@ -369,7 +393,25 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 });
             }
             match e {
-                Event::Quit { .. } => return Ok(Exit::Quit),
+                Event::Quit { .. } => return quit(&game, &screen, &mut timeline),
+                Event::KeyDown { scancode: Some(sc), .. } if in_timeline => match timeline::screen::key(&mut timeline_view, &timeline, sc) {
+                    Some(ouro_ui::timeline::Choice::Play(k)) => action = Some(Action::Rewind(k)),
+                    Some(ouro_ui::timeline::Choice::Back) => {
+                        in_timeline = false;
+                        next = Instant::now();
+                    }
+                    None => {}
+                },
+                Event::MouseButtonDown { x, y, .. } if in_timeline => {
+                    if let Some(ouro_ui::timeline::Choice::Play(k)) = timeline::screen::mouse(&mut timeline_view, &timeline, play_mouse(&sys.canvas, x, y), true, SCREEN) {
+                        action = Some(Action::Rewind(k));
+                    }
+                }
+                // Backspace (the Mac's Delete; a pad's Back) in play: the timeline
+                Event::KeyDown { scancode: Some(Scancode::Backspace), repeat: false, .. } if !in_menu => {
+                    timeline_view.open(&timeline.tree(), timeline.current());
+                    in_timeline = true;
+                }
                 Event::KeyDown { scancode: Some(sc), repeat, .. } if in_menu => {
                     // held arrows repeat in the lists
                     if !repeat || matches!(sc, Scancode::Up | Scancode::Down | Scancode::PageUp | Scancode::PageDown | Scancode::Left | Scancode::Right) {
@@ -412,7 +454,36 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         }
         match action {
             Some(Action::Resume) => in_menu = false,
+            Some(Action::Timeline) => {
+                timeline_view.open(&timeline.tree(), timeline.current());
+                in_timeline = true;
+                in_menu = false;
+            }
+            Some(Action::Rewind(k)) => match timeline.restore(k, &scripts) {
+                Ok((g, s)) => {
+                    game = g;
+                    screen = s;
+                    in_timeline = false;
+                    next = Instant::now();
+                }
+                Err(e) => eprintln!("rewind: {e:#}"),
+            },
+            Some(Action::Continue) => match save::load(save::SAMMY, &scripts) {
+                Ok((g, s, t)) => {
+                    game = g;
+                    screen = s;
+                    timeline = t;
+                    in_menu = false;
+                    next = Instant::now();
+                }
+                Err(e) => {
+                    eprintln!("continue: {e:#}");
+                    menus.saved = false;
+                    menus.open(false);
+                }
+            },
             Some(Action::NewGame) => {
+                timeline.clear();
                 start(&mut game, None);
                 screen = Screen::new();
                 screen.update(&game, assets, &fonts);
@@ -420,6 +491,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 next = Instant::now();
             }
             Some(Action::Level(n)) => {
+                timeline.clear();
                 start(&mut game, Some(n));
                 screen = Screen::new();
                 screen.update(&game, assets, &fonts);
@@ -427,9 +499,26 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 next = Instant::now();
             }
             Some(Action::Sound) => audio.on = !audio.on,
-            Some(Action::Quit) => return Ok(Exit::Quit),
-            Some(Action::Library) => return Ok(Exit::Library),
+            Some(Action::Quit) => return quit(&game, &screen, &mut timeline),
+            Some(Action::Library) => {
+                keep(&game, &screen, &mut timeline);
+                return Ok(Exit::Library);
+            }
             None => {}
+        }
+
+        if in_timeline {
+            let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
+            if c.width != WIDTH || c.height != HEIGHT {
+                c = Canvas::new(WIDTH, HEIGHT);
+            }
+            let lines = timeline::screen::draw(&timeline_view, &mut timeline, &theme, &mut c, SCREEN);
+            menu_canvas = c;
+            present(&mut sys.canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
+            sys.canvas.present();
+            std::thread::sleep(Duration::from_millis(8));
+            next = Instant::now();
+            continue;
         }
 
         if in_menu {
@@ -459,6 +548,9 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 sound_channels: audio.status(),
                 ticks: ticks(),
             };
+            // fixed always (BUGS.md): only fan levels show the difference;
+            // a setting, not saved with the game
+            game.fix_witch_dodge = true;
             game.frame(&input);
             if let Some(run) = game.run
                 && !game.cheated
@@ -466,17 +558,21 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 records.add(&run);
             }
             screen.update(&game, assets, &fonts);
+            timeline.tick(&game, &screen);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);
             }
             if game.menu != menu_before {
                 match game.menu {
-                    Some(MenuCommand::Quit) => return Ok(Exit::Quit),
+                    Some(MenuCommand::Quit) => return quit(&game, &screen, &mut timeline),
                     Some(MenuCommand::Pause) => game.paused = true,
                     Some(MenuCommand::Sound) => audio.on = !audio.on,
                     Some(MenuCommand::Abort) => {
+                        // leaving the game keeps it for Continue
+                        keep(&game, &screen, &mut timeline);
                         game.playing = false;
                         in_menu = true;
+                        menus.saved = save::exists(save::SAMMY);
                         menus.open(false);
                     }
                     None => {}
@@ -487,8 +583,12 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 eprintln!("not ported yet: {what}");
             }
             if game.finished {
+                // won: nothing to continue
+                save::remove(save::SAMMY);
+                timeline.clear();
                 game.finished = false;
                 in_menu = true;
+                menus.saved = false;
                 menus.open(false);
                 break;
             }
@@ -512,6 +612,22 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             std::thread::sleep(Duration::from_millis(if focus_lost { 10 } else { 2 }));
         }
     }
+}
+
+/// Keep a game under way for Continue.
+fn keep(game: &Game, screen: &Screen, timeline: &mut timeline::Timeline) {
+    if game.playing
+        && !game.finished
+        && let Err(e) = save::save(save::SAMMY, game, screen, timeline)
+    {
+        eprintln!("saving the game: {e:#}");
+    }
+}
+
+/// Leave the program, keeping a game under way.
+fn quit(game: &Game, screen: &Screen, timeline: &mut timeline::Timeline) -> Result<Exit> {
+    keep(game, screen, timeline);
+    Ok(Exit::Quit)
 }
 
 /// A key in the menus.

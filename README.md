@@ -77,8 +77,8 @@ line the game plays it directly:
 
 The keys are Quagmire's (one setting for both games); the mouse or a
 gamepad's right stick aims, its button fires. As in all Ouro ports the
-deaths are counted instead of lives. Continue and rewind are still to come
-for Sammy.
+deaths are counted instead of lives; leaving the game keeps it for
+Continue, and Backspace (a pad's Back) opens the timeline to rewind.
 
 ## Working on it
 

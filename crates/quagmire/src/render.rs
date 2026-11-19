@@ -759,6 +759,27 @@ fn draw_sprite(out: &mut Canvas, s: &Sprite, set: i16, assets: &Assets) {
     out.blit_rows(sheet, &b, BAR_BOTTOM..out.height);
 }
 
+/// Continue and rewind keep the offscreen and the window (the saved
+/// backgrounds are not kept: they are made again).
+impl crate::timeline::Kept for Screen {
+    fn pictures(&self) -> Vec<(String, &Canvas)> {
+        vec![("offscreen".into(), &self.offscreen), ("window".into(), &self.window)]
+    }
+
+    fn restored(mut pictures: std::collections::BTreeMap<String, Canvas>, _rest: serde_json::Value, game: &Game) -> Result<Screen> {
+        let mut take = |name: &str| {
+            let c = pictures.remove(name).ok_or_else(|| anyhow::anyhow!("no {name} picture"))?;
+            if (c.width, c.height) != (WIDTH, HEIGHT) {
+                return Err(anyhow::anyhow!("{name}: picture of {} x {}", c.width, c.height));
+            }
+            Ok(c)
+        };
+        let offscreen = take("offscreen")?;
+        let window = take("window")?;
+        Ok(Screen::restored(offscreen, window, game.picture_serial))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

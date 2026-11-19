@@ -57,8 +57,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       drop position events)
 - [ ] Saves across versions: a version in the save, or a conversion, so an update keeps
       Continue (a save of 2026-11-13 no longer loads)
-- [ ] Sammy's Continue (and the saved moment as the library's preview); its
-      records are done (2026-11-19)
 - [ ] Quagmire's menu onto ouro-ui's shared screens (`menu`, `levels`, `keys`), as
       Sammy's, so both look and work the same (Quagmire's `menu.rs` is the older
       version: its level list, keys page and boxes in its own code)
@@ -93,9 +91,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       ridden, the Command key held;
       the notes' fourteen pages into the pack (CODE 7 0x497c ff.), the frontend
       (playable since 2026-11-18, `sammy_play.rs`; the menus, level selection,
-      keys page, help and gamepad since 2026-11-19: next Continue and rewind
-      (Sammy's `Screen` keeps more than Quagmire's: saved backgrounds, buffers,
-      changed sheets), the help's slide and fades, the ending's text lines and font - the strings into the pack -, what Abort Game after the
+      keys page, help, gamepad, Continue and rewind since 2026-11-19: next the
+      help's slide and fades, the ending's text lines and font - the strings into the pack -, what Abort Game after the
       ending does with Continue, the name box and status bar against MAME's
       screenshot pixel by pixel); the game marks items taken, walls and enemies
       gone, levels solved

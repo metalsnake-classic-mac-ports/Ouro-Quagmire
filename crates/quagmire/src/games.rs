@@ -32,7 +32,7 @@ pub const HEIGHT: usize = 480;
 const SCREEN: Rect = Rect::new(0, 0, WIDTH as i32, HEIGHT as i32);
 
 /// Sammy's pack, built into the program as Quagmire's is.
-const SAMMY_PACK: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ouro-sammy-data.zip"));
+pub(crate) const SAMMY_PACK: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ouro-sammy-data.zip"));
 
 const FOLDER: &str = "Ouro Quagmire";
 
@@ -49,6 +49,14 @@ impl GameId {
         match self {
             GameId::Quagmire => "quagmire",
             GameId::Sammy => "sammy",
+        }
+    }
+
+    /// Its folder for Continue (save.rs).
+    pub fn save_folder(self) -> &'static str {
+        match self {
+            GameId::Quagmire => crate::save::QUAGMIRE,
+            GameId::Sammy => crate::save::SAMMY,
         }
     }
 
@@ -353,6 +361,10 @@ impl Theme for Styled<'_> {
         c.fill(qd(r), self.look.colours(Ink::Dim));
     }
 
+    fn fill(&self, c: &mut Canvas, r: Rect, ink: Ink) {
+        c.fill(qd(r), self.look.colours(ink));
+    }
+
     fn mark(&self, c: &mut Canvas, x: i32, y: i32, mark: Mark, ink: Ink) {
         let colour = self.look.colours(ink);
         let (x, y) = (x as i16, y as i16);
@@ -405,25 +417,31 @@ pub(crate) fn scaled_into(c: &mut Canvas, r: Rect, src: &Canvas) {
     }
 }
 
-/// Quagmire's saved game for the library: its window and a line about it.
-fn quagmire_saved() -> Option<(Canvas, String)> {
-    let (game, screen) = crate::save::peek()?;
-    let deaths = if game.deaths == 1 { "1 death".to_string() } else { format!("{} deaths", game.deaths) };
-    Some((screen, format!("Saved: level {} {}, {deaths}", game.level.number, game.level.name)))
+/// The games' saved games for the library (in `GameId::ALL`'s order):
+/// the window as left and a line about it.
+type Saved = [Option<(Canvas, String)>; 2];
+
+fn saved_games() -> Saved {
+    GameId::ALL.map(|g| {
+        let (game, screen) = crate::save::peek(g.save_folder())?;
+        let deaths = if game.deaths == 1 { "1 death".to_string() } else { format!("{} deaths", game.deaths) };
+        Some((screen, format!("Saved: level {} {}, {deaths}", game.level.number, game.level.name)))
+    })
 }
 
 /// The library's games as they are now.
-fn games(packs: &Packs, kept: &Kept, saved: Option<&str>) -> Vec<ouro_ui::library::Game> {
+fn games(packs: &Packs, kept: &Kept, saved: &Saved) -> Vec<ouro_ui::library::Game> {
     let sets = installed();
     GameId::ALL
         .into_iter()
-        .map(|g| {
+        .enumerate()
+        .map(|(k, g)| {
             let mut about = Vec::new();
+            if let Some((_, line)) = &saved[k] {
+                about.push(line.clone());
+            }
             match g {
                 GameId::Quagmire => {
-                    if let Some(s) = saved {
-                        about.push(s.to_string());
-                    }
                     let levels = quagmire_data::levels::read(&String::from_utf8_lossy(&packs.quagmire["levels.txt"])).map(|s| s.len()).unwrap_or(0);
                     let done = crate::records::Records::load().levels.len();
                     about.push(format!("{levels} levels, {done} done"));
@@ -437,7 +455,7 @@ fn games(packs: &Packs, kept: &Kept, saved: Option<&str>) -> Vec<ouro_ui::librar
                 id: g.id().into(),
                 name: g.name().into(),
                 about,
-                saved: g == GameId::Quagmire && saved.is_some(),
+                saved: saved[k].is_some(),
                 menu: true,
                 datasets: sets
                     .iter()
@@ -500,8 +518,8 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
     };
     let mut mouse_moved = false;
     let mut kept = Kept::load();
-    let saved = quagmire_saved();
-    let mut library = ouro_ui::library::Library::new(games(packs, &kept, saved.as_ref().map(|s| s.1.as_str())), kept.last.as_deref());
+    let saved = saved_games();
+    let mut library = ouro_ui::library::Library::new(games(packs, &kept, &saved), kept.last.as_deref());
     let mut browser: Option<ouro_ui::browser::Browser> = None;
     let what = |p: &Path| note(p);
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
@@ -525,7 +543,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
                 Event::DropFile { filename, .. } => {
                     library.message = Some(add(Path::new(&filename), &mut kept));
                     browser = None;
-                    library = rebuilt(library, packs, &kept, saved.as_ref());
+                    library = rebuilt(library, packs, &kept, &saved);
                     looks = looks_now();
                 }
                 Event::MouseMotion { x, y, .. } if !mouse_moved && (x, y) == mouse_at_start => {}
@@ -559,7 +577,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
             Some(ouro_ui::browser::Action::Pick(path)) => {
                 browser = None;
                 let message = add(&path, &mut kept);
-                library = rebuilt(library, packs, &kept, saved.as_ref());
+                library = rebuilt(library, packs, &kept, &saved);
                 library.message = Some(message);
                 looks = looks_now();
             }
@@ -575,7 +593,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
                 kept.save();
                 let start = match (game, &action) {
                     (_, Some(Action::Menu(_))) => Start::Menu,
-                    (GameId::Quagmire, _) if saved.is_some() => Start::Continue,
+                    (g, _) if saved[g as usize].is_some() => Start::Continue,
                     _ => Start::New,
                 };
                 return Ok(Choice::Play(game, start));
@@ -601,10 +619,8 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
         let texts = match &mut browser {
             Some(b) => b.draw(&theme, &mut c, SCREEN),
             None => library.draw(&theme, &mut c, SCREEN, true, |c, r, g| {
-                let picture = match g {
-                    0 => saved.as_ref().map(|s| &s.0).or(looks[0].title.as_ref()),
-                    _ => looks[1].title.as_ref(),
-                };
+                let g = g.min(1);
+                let picture = saved[g].as_ref().map(|s| &s.0).or(looks[g].title.as_ref());
                 match picture {
                     Some(p) => scaled_into(c, r, p),
                     None => c.fill(qd(r), BLACK),
@@ -618,9 +634,9 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
 }
 
 /// The library again with the packs as they are now, on the same game.
-fn rebuilt(old: ouro_ui::library::Library, packs: &Packs, kept: &Kept, saved: Option<&(Canvas, String)>) -> ouro_ui::library::Library {
+fn rebuilt(old: ouro_ui::library::Library, packs: &Packs, kept: &Kept, saved: &Saved) -> ouro_ui::library::Library {
     let id = old.games[old.game()].id.clone();
-    let mut l = ouro_ui::library::Library::new(games(packs, kept, saved.map(|s| s.1.as_str())), Some(&id));
+    let mut l = ouro_ui::library::Library::new(games(packs, kept, saved), Some(&id));
     l.message = old.message;
     l
 }

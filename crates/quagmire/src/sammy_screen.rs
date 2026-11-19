@@ -539,6 +539,72 @@ fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
     }
 }
 
+/// What Continue and rewind keep of Sammy's screen besides its pictures.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Rest {
+    pattern: i16,
+    serial: Option<u32>,
+    name_box: Option<String>,
+}
+
+/// Continue and rewind keep every picture the game draws into and reads
+/// back: the offscreen, the window, the three save buffers, the
+/// backgrounds saved under enemies (`saved0`..), the sheets the game drew
+/// into (`sheet<id>`); and the background pattern, the level's serial and
+/// the name box. The bare window and the sprites' places of the frame
+/// before are not kept: after a restore the first picture is the window
+/// itself (no sprites drawn in between until the next game frame).
+impl crate::timeline::Kept for Screen {
+    fn pictures(&self) -> Vec<(String, &Canvas)> {
+        let mut v = vec![("offscreen".to_string(), &self.offscreen), ("window".to_string(), &self.window)];
+        for (k, b) in self.buffers.iter().enumerate() {
+            v.push((format!("buffer{k}"), b));
+        }
+        for (k, s) in self.saved.iter().enumerate() {
+            v.push((format!("saved{k}"), s));
+        }
+        for (id, c) in &self.changed {
+            v.push((format!("sheet{id}"), c));
+        }
+        v
+    }
+
+    fn rest(&self) -> serde_json::Value {
+        serde_json::to_value(Rest { pattern: self.pattern, serial: self.serial, name_box: self.name_box.clone() }).unwrap_or_default()
+    }
+
+    fn restored(mut pictures: BTreeMap<String, Canvas>, rest: serde_json::Value, _game: &Game) -> anyhow::Result<Screen> {
+        let rest: Rest = serde_json::from_value(rest)?;
+        let mut s = Screen::new();
+        let mut take = |name: &str, into: &mut Canvas| -> anyhow::Result<()> {
+            let c = pictures.remove(name).ok_or_else(|| anyhow::anyhow!("no {name} picture"))?;
+            if (c.width, c.height) != (into.width, into.height) {
+                return Err(anyhow::anyhow!("{name}: picture of {} x {}", c.width, c.height));
+            }
+            *into = c;
+            Ok(())
+        };
+        take("offscreen", &mut s.offscreen)?;
+        take("window", &mut s.window)?;
+        for k in 0..s.buffers.len() {
+            take(&format!("buffer{k}"), &mut s.buffers[k])?;
+        }
+        for k in 0..s.saved.len() {
+            take(&format!("saved{k}"), &mut s.saved[k])?;
+        }
+        for (name, c) in pictures {
+            if let Some(id) = name.strip_prefix("sheet").and_then(|n| n.parse::<i16>().ok()) {
+                s.changed.insert(id, c);
+            }
+        }
+        s.bare = s.window.clone();
+        s.pattern = rest.pattern;
+        s.serial = rest.serial;
+        s.name_box = rest.name_box;
+        Ok(s)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -602,5 +668,116 @@ mod tests {
         entered.update(&fresh, &assets, &fonts);
         let differing = screen.offscreen.rgb.iter().zip(&entered.offscreen.rgb).filter(|(a, b)| a != b).count();
         assert_eq!(differing, 0, "the offscreen after the teleport is not level 2's");
+    }
+
+    /// Continue and rewind: a game stopped in the middle of a level, kept
+    /// as the timeline keeps it (PNG pictures, JSON state, through its
+    /// files on disk) and restored, plays on exactly as the one that went
+    /// on - the core's state, the sounds and every picture shown - in
+    /// levels with items, enemies, trap doors and hoppers.
+    #[test]
+    fn a_restored_game_plays_on_the_same() {
+        use crate::timeline::Timeline;
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let fonts = Fonts::load();
+        // roll right and left, jump now and then, fire at the mouse
+        let input = |k: i32| {
+            let mut keymap = [0u8; 16];
+            if (k / 90) % 2 == 0 {
+                keymap[0] |= 1 << 2; // d: right
+            } else {
+                keymap[0] |= 1; // a: left
+            }
+            if k % 40 < 4 {
+                keymap[6] |= 1 << 1; // space: jump
+            }
+            Input { ticks: 1000 + 2 * k, keymap, button: k % 25 < 2, mouse: (300, 200 + (k % 7) as i16 * 20), ..Input::default() }
+        };
+        let mut sheets = 0;
+        for level in [3, 7, 12, 21] {
+            let mut a = Game::sammy(scripts.clone(), 5);
+            a.count_deaths = true;
+            a.fix_witch_dodge = true;
+            a.start_level(level, &Input::default());
+            let mut sa = Screen::new();
+            sa.update(&a, &assets, &fonts);
+            let mut t = Timeline::default();
+            for k in 0..300 {
+                a.frame(&input(k));
+                sa.update(&a, &assets, &fonts);
+            }
+            t.snapshot(&a, &sa);
+            sheets += sa.changed.len();
+            let dir = std::env::temp_dir().join(format!("ouro-sammy-restore-{}-{level}", std::process::id()));
+            t.save(&dir).unwrap();
+            let mut u = Timeline::load(&dir).unwrap();
+            std::fs::remove_dir_all(&dir).unwrap();
+            let (mut b, mut sb): (Game, Screen) = u.restore(0, &scripts).unwrap();
+            b.fix_witch_dodge = true;
+            assert!(sb.window.rgb == sa.window.rgb, "level {level}: the window as kept");
+            for k in 300..700 {
+                a.frame(&input(k));
+                b.frame(&input(k));
+                sa.update(&a, &assets, &fonts);
+                sb.update(&b, &assets, &fonts);
+                assert_eq!(format!("{:?}{:?}{:?}", a.robot, a.level, a.rng), format!("{:?}{:?}{:?}", b.robot, b.level, b.rng), "level {level}, frame {k}");
+                assert_eq!(a.sounds, b.sounds, "level {level}, frame {k}");
+                assert!(sa.window.rgb == sb.window.rgb, "level {level}, frame {k}: the window");
+                assert!(sa.offscreen.rgb == sb.offscreen.rgb, "level {level}, frame {k}: the offscreen");
+                assert_eq!(sa.lines(&a), sb.lines(&b), "level {level}, frame {k}: the texts");
+            }
+        }
+        eprintln!("sheets the game drew into at the snapshots: {sheets}");
+    }
+
+    /// Everything the screen keeps between frames comes back from its
+    /// pictures and rest (through PNG and JSON, as saved): the buffers,
+    /// the saved backgrounds and drawn-into sheets made different here,
+    /// as play reaches them only now and then.
+    #[test]
+    fn every_part_of_the_screen_is_kept() {
+        use crate::timeline::{Kept, png, unpng};
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let fonts = Fonts::load();
+        let mut game = Game::sammy(scripts, 5);
+        game.start_level(7, &Input::default());
+        let mut s = Screen::new();
+        s.update(&game, &assets, &fonts);
+        game.frame(&Input { ticks: 1000, ..Input::default() });
+        s.update(&game, &assets, &fonts);
+        let mark = |c: &mut Canvas, k: usize| {
+            for (i, p) in c.rgb.iter_mut().enumerate() {
+                if (i + k).is_multiple_of(7) {
+                    *p = [(k * 30) as u8, i as u8, 99];
+                }
+            }
+        };
+        for (k, b) in s.buffers.iter_mut().enumerate() {
+            mark(b, k + 1);
+        }
+        for (k, b) in s.saved.iter_mut().enumerate() {
+            mark(b, k + 4);
+        }
+        let mut sheet = assets.canvas(201).unwrap().clone();
+        mark(&mut sheet, 3);
+        s.changed.insert(201, sheet);
+        let pictures = s.pictures().into_iter().map(|(n, c)| (n, unpng(&png(c)).unwrap())).collect();
+        let rest = serde_json::from_slice(&serde_json::to_vec(&s.rest()).unwrap()).unwrap();
+        let r = Screen::restored(pictures, rest, &game).unwrap();
+        assert!(r.offscreen.rgb == s.offscreen.rgb && r.window.rgb == s.window.rgb);
+        for k in 0..3 {
+            assert!(r.buffers[k].rgb == s.buffers[k].rgb, "buffer {k}");
+        }
+        for k in 0..s.saved.len() {
+            assert!(r.saved[k].rgb == s.saved[k].rgb, "saved {k}");
+        }
+        assert_eq!(r.changed.keys().collect::<Vec<_>>(), vec![&201]);
+        assert!(r.changed[&201].rgb == s.changed[&201].rgb);
+        assert_eq!((r.pattern, r.serial, &r.name_box), (s.pattern, s.serial, &s.name_box));
+        assert!(s.pattern != 0 && s.name_box.is_some());
     }
 }

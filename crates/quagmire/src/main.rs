@@ -49,6 +49,9 @@ use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
 use render::{Assets, Canvas, HEIGHT, WIDTH};
 
 /// The data pack built into the program.
+/// Quagmire's screen for ouro-ui's screens.
+const QUAGMIRE_SCREEN: ouro_ui::Rect = ouro_ui::Rect::new(0, 0, WIDTH as i32, HEIGHT as i32);
+
 pub(crate) const BUNDLED: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ouro-quagmire-data.zip"));
 const PACK: &str = "ouro-quagmire-data.zip";
 
@@ -274,8 +277,8 @@ fn library(quagmire: &[u8], debug: bool) -> Result<()> {
             games::Choice::Play(games::GameId::Sammy, start) => {
                 let open = match start {
                     games::Start::Menu => sammy_play::Open::Menu,
-                    // no Continue for Sammy yet
-                    games::Start::Continue | games::Start::New => sammy_play::Open::NewGame,
+                    games::Start::Continue => sammy_play::Open::Continue,
+                    games::Start::New => sammy_play::Open::NewGame,
                 };
                 sammy_play::play_from_library(&mut sys, &packs.files(games::GameId::Sammy), open)?
             }
@@ -455,7 +458,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     menu.debug = debug;
     assets.set_edge(settings.edge);
     let mut pad = pad::Pad::new(&sys.sdl);
-    menu.saved = save::exists();
+    menu.saved = save::exists(save::QUAGMIRE);
     let mut in_menu = number.is_none();
     menu.from_library = mode.from_library;
     if let Some(n) = number {
@@ -465,6 +468,9 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     let mut timeline = timeline::Timeline::default();
     let sender = sys.sdl.event()?;
     let mut in_timeline = false;
+    // the timeline's screen (ouro-ui) in Quagmire's look
+    let mut timeline_view = ouro_ui::timeline::Timeline::default();
+    let look = games::Look::new(games::GameId::Quagmire, files);
 
     let mut speed = speed::Speed::default();
     let mut title_serial = None;
@@ -533,8 +539,8 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
             }
             match e {
                 Event::Quit { .. } => return quit(&game, &screen, &mut timeline),
-                Event::KeyDown { scancode: Some(sc), .. } if in_timeline => match timeline.key(sc) {
-                    Some(timeline::Choice::Play(k)) => match timeline.restore(k, &all_scripts) {
+                Event::KeyDown { scancode: Some(sc), .. } if in_timeline => match timeline::screen::key(&mut timeline_view, &timeline, sc) {
+                    Some(ouro_ui::timeline::Choice::Play(k)) => match timeline.restore(k, &all_scripts) {
                         Ok((g, s)) => {
                             game = g;
                             screen = s;
@@ -542,12 +548,24 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                         }
                         Err(e) => eprintln!("rewind: {e:#}"),
                     },
-                    Some(timeline::Choice::Back) => in_timeline = false,
+                    Some(ouro_ui::timeline::Choice::Back) => in_timeline = false,
                     None => {}
                 },
+                Event::MouseButtonDown { x, y, .. } if in_timeline => {
+                    if let Some(ouro_ui::timeline::Choice::Play(k)) = timeline::screen::mouse(&mut timeline_view, &timeline, play_mouse(&sys.canvas, x, y), true, QUAGMIRE_SCREEN) {
+                        match timeline.restore(k, &all_scripts) {
+                            Ok((g, s)) => {
+                                game = g;
+                                screen = s;
+                                in_timeline = false;
+                            }
+                            Err(e) => eprintln!("rewind: {e:#}"),
+                        }
+                    }
+                }
                 // Backspace (the Mac's Delete) in play: the timeline
                 Event::KeyDown { scancode: Some(Scancode::Backspace), repeat: false, .. } if !in_menu => {
-                    timeline.open();
+                    timeline_view.open(&timeline.tree(), timeline.current());
                     in_timeline = true;
                 }
                 Event::KeyDown { scancode: Some(sc), repeat: false, .. } if in_menu => action = action.or(menu.key(sc)),
@@ -590,7 +608,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
         match action {
             Some(menu::Action::Resume) => in_menu = false,
             Some(menu::Action::Timeline) => {
-                timeline.open();
+                timeline_view.open(&timeline.tree(), timeline.current());
                 in_timeline = true;
                 in_menu = false;
             }
@@ -643,7 +661,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
             }
             Some(menu::Action::Quit) => return quit(&game, &screen, &mut timeline),
             Some(menu::Action::Games) => return Ok(Exit::Library),
-            Some(menu::Action::Continue) => match save::load(&all_scripts) {
+            Some(menu::Action::Continue) => match save::load(save::QUAGMIRE, &all_scripts) {
                 Ok((g, s, t)) => {
                     game = g;
                     screen = s;
@@ -688,7 +706,11 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
         }
         if in_timeline {
             let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
-            let lines = timeline.draw(&mut c, &fonts);
+            if c.width != WIDTH || c.height != HEIGHT {
+                c = Canvas::new(WIDTH, HEIGHT);
+            }
+            let theme = games::Styled { look: &look, fonts: &fonts };
+            let lines = timeline::screen::draw(&timeline_view, &mut timeline, &theme, &mut c, QUAGMIRE_SCREEN);
             menu_canvas = c;
             present(&mut sys.canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
             sys.canvas.present();
@@ -788,7 +810,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                         keep(&game, &screen, &mut timeline);
                         game.playing = false;
                         in_menu = true;
-                        menu.open(false, save::exists());
+                        menu.open(false, save::exists(save::QUAGMIRE));
                     }
                     None => {}
                 }
@@ -798,11 +820,11 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                 eprintln!("not ported yet: {what}");
             }
             if game.finished || (game.game_over && audio.status() == [-1, -1]) {
-                save::remove();
+                save::remove(save::QUAGMIRE);
                 game.finished = false;
                 game.game_over = false;
                 in_menu = true;
-                menu.open(false, save::exists());
+                menu.open(false, save::exists(save::QUAGMIRE));
             }
             next += speed.period(game.ticks_per_frame);
         }
@@ -873,7 +895,7 @@ fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets)
 /// Keep a game under way for Continue.
 fn keep(game: &Game, screen: &render::Screen, timeline: &mut timeline::Timeline) {
     if game.playing && !game.game_over && !game.finished {
-        if let Err(e) = save::save(game, screen, timeline) {
+        if let Err(e) = save::save(save::QUAGMIRE, game, screen, timeline) {
             eprintln!("saving the game: {e:#}");
         }
     }
