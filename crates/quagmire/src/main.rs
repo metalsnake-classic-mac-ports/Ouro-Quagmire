@@ -23,6 +23,7 @@ mod pad;
 mod records;
 mod render;
 mod sammy;
+mod sammy_help;
 mod sammy_play;
 mod sammy_screen;
 mod save;
@@ -270,7 +271,14 @@ fn library(quagmire: &[u8], debug: bool) -> Result<()> {
                 };
                 play_quagmire(&mut sys, &files, assets, movies, open, Mode { debug, from_library: true })?
             }
-            games::Choice::Play(games::GameId::Sammy, _) => sammy_play::play_from_library(&mut sys, &packs.files(games::GameId::Sammy))?,
+            games::Choice::Play(games::GameId::Sammy, start) => {
+                let open = match start {
+                    games::Start::Menu => sammy_play::Open::Menu,
+                    // no Continue for Sammy yet
+                    games::Start::Continue | games::Start::New => sammy_play::Open::NewGame,
+                };
+                sammy_play::play_from_library(&mut sys, &packs.files(games::GameId::Sammy), open)?
+            }
         };
         if exit == Exit::Quit {
             return Ok(());
@@ -617,7 +625,6 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
             Some(menu::Action::Edge) => {
                 settings.edge = settings.edge.next();
                 menu.edge = settings.edge;
-    menu.debug = debug;
                 settings.save();
                 assets.set_edge(settings.edge);
                 screen.refresh_edge(&game, &assets)?;

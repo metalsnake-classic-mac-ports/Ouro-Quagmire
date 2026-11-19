@@ -1,10 +1,22 @@
 //! Playing Sammy the Cyclebot: from the game library (or with its pack on
-//! the command line) straight into a new game (or `--level N`), no menus
-//! yet; Esc goes back to the library. Its 640 x 480 screen (`crate::sammy_screen`), the keys as
-//! set for Quagmire, the mouse aims and throws, sound; the game's frames
-//! by its own clock, the picture at the display's rate (sprites drawn in
-//! between). Esc quits, Command-P pauses (and goes on), focus lost pauses.
-//! By the ports' rules deaths are counted instead of lives.
+//! the command line) into its menu over the title, or straight into a new
+//! game (or `--level N`). The menus are the ports' shared screens of
+//! ouro-ui in Sammy's look (`crate::games::Styled`): the main menu in the
+//! title's box (where the original lists its high scores), the level
+//! selection with the level records (`records-sammy.json`), the keys page
+//! (the keys and pad buttons are Quagmire's: one setting for both games),
+//! and the original's own help screen (`crate::sammy_help`). The original's
+//! menu bar (File: New Game, Abort Game, Password Continue, Print
+//! Registration Form, Quit; Game: Pause, Sound, Set Controls, Erase High
+//! Scores, Help, How to contact the author) is replaced by them as in
+//! Quagmire.
+//!
+//! In play: its 640 x 480 screen (`crate::sammy_screen`), the mouse (or a
+//! pad's right stick) aims and throws, sound; the game's frames by its own
+//! clock, the picture at the display's rate (sprites drawn in between).
+//! Esc (a pad's Start) opens the menu, Command-P pauses (and goes on),
+//! focus lost pauses. By the ports' rules deaths are counted instead of
+//! lives.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -19,10 +31,16 @@ use sdl3::pixels::PixelFormat;
 use sdl3::render::ScaleMode;
 use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
 
+use ouro_ui::{Ink, Rect};
+use sdl3::keyboard::Scancode;
+
+use crate::games::{GameId, Look, Styled, scaled_into, ui_key};
 use crate::render::Canvas;
 use crate::sammy::{self, Assets, HEIGHT, WIDTH};
+use crate::sammy_help::Help;
 use crate::sammy_screen::Screen;
-use crate::{Exit, Sys, audio, keys, overlay, play_mouse, present, settings, speed, text, with_text, write_bmp};
+use crate::settings::{KEYS, PAD, Settings};
+use crate::{Exit, Sys, audio, fade, keys, overlay, pad, play_mouse, present, records, settings, speed, text, with_text, write_bmp};
 
 /// A new game into level `level` (New Game: 1), by the ports' rules.
 fn start(game: &mut Game, level: Option<i16>) {
@@ -66,14 +84,27 @@ pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: O
         return write_bmp(out, &with_text(&screen.window, &fonts, &screen.lines(&game)));
     }
     let mut sys = crate::Sys::open()?;
-    play(&mut sys, files, scripts, &assets, number).map(|_| ())
+    let open = match number {
+        Some(n) => Open::Level(n),
+        None => Open::Menu,
+    };
+    play(&mut sys, files, scripts, &assets, open, false).map(|_| ())
 }
 
-/// A new game from the game library; back to it with Esc.
-pub fn play_from_library(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>) -> Result<Exit> {
+/// How the game is entered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Open {
+    Menu,
+    NewGame,
+    Level(i16),
+}
+
+/// From the game library: the menu, or a new game; Esc on the menu goes
+/// back to it.
+pub fn play_from_library(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, open: Open) -> Result<Exit> {
     let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
     let assets = Assets::load(files)?;
-    play(sys, files, scripts, &assets, None)
+    play(sys, files, scripts, &assets, open, true)
 }
 
 /// Level `n` as the level's drawing leaves it (built as New Game does).
@@ -87,7 +118,173 @@ fn still(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets, out:
     write_bmp(out, &sammy::level_picture(&mut level, assets)?)
 }
 
-fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Script>, assets: &Assets, number: Option<i16>) -> Result<Exit> {
+
+/// The title's box (picture 128: navy, 192..458 x 191..443), where the
+/// original lists its high scores: the main menu goes there.
+const BOX: Rect = Rect::new(192, 191, 458, 443);
+const SCREEN: Rect = Rect::new(0, 0, WIDTH as i32, HEIGHT as i32);
+/// The title picture.
+const TITLE: i16 = 128;
+/// The levels in the selection: 101-110 are no levels of the game
+/// (NOTES-Sammy.md: empty, or 100 again; no teleporter leads there).
+const LEVELS: i16 = 100;
+
+/// The keys page's rows in the original's order (Set Controls: up above
+/// down), as indexes into the bindings, with what each does.
+const ACTIONS: [(usize, &str, &str); PAD] = [
+    (0, "Left", "Roll left"),
+    (1, "Right", "Roll right"),
+    (3, "Up", "Climb up"),
+    (2, "Down / Duck", "Duck, climb down"),
+    (4, "Jump", "Jump; with Special while jumping: hook onto a wire"),
+    (5, "Special", "Fly (with fuel), pick up, read notes, teleporters, locks"),
+    (6, "Fire", "Fire a projectile (aim with the mouse)"),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Item {
+    Resume,
+    NewGame,
+    Levels,
+    Keys,
+    Help,
+    Sound,
+    Quit,
+}
+
+enum Page {
+    Main,
+    Levels,
+    Keys,
+    Help(Help),
+}
+
+/// Sammy's menus: which page is shown and the shared screens' states.
+struct Menus {
+    page: Page,
+    /// A game is under way behind the menu (Resume first, Esc resumes)
+    game: bool,
+    /// Started from the game library: Esc on the main page goes back
+    from_library: bool,
+    main: ouro_ui::menu::Menu,
+    levels: ouro_ui::levels::Levels,
+    keys: ouro_ui::keys::Keys,
+}
+
+/// What the menus ask the game to do.
+enum Action {
+    Resume,
+    NewGame,
+    Level(i16),
+    Sound,
+    Quit,
+    Library,
+}
+
+impl Menus {
+    fn items(&self) -> Vec<Item> {
+        let mut v = Vec::new();
+        if self.game {
+            v.push(Item::Resume);
+        }
+        v.extend([Item::NewGame, Item::Levels, Item::Keys, Item::Help, Item::Sound, Item::Quit]);
+        v
+    }
+
+    fn entries(&self, sound: bool) -> Vec<ouro_ui::menu::Entry> {
+        self.items()
+            .into_iter()
+            .map(|i| {
+                ouro_ui::menu::Entry::new(match i {
+                    Item::Resume => "Resume".to_string(),
+                    Item::NewGame => "New Game".into(),
+                    Item::Levels => "Levels".into(),
+                    Item::Keys => "Set Controls".into(),
+                    Item::Help => "Help".into(),
+                    Item::Sound => format!("Sound: {}", if sound { "On" } else { "Off" }),
+                    Item::Quit => "Quit".into(),
+                })
+            })
+            .collect()
+    }
+
+    /// The main page, the selection on the first entry.
+    fn open(&mut self, game: bool) {
+        self.page = Page::Main;
+        self.game = game;
+        self.main.select(0);
+    }
+
+    /// Back to the main page on `item`.
+    fn back(&mut self, item: Item) {
+        self.page = Page::Main;
+        self.main.select(self.items().iter().position(|&i| i == item).unwrap_or(0));
+    }
+
+    fn take(&mut self, item: Item, levels: &[i16], last: i16) -> Option<Action> {
+        match item {
+            Item::Resume => Some(Action::Resume),
+            Item::NewGame => Some(Action::NewGame),
+            Item::Levels => {
+                self.page = Page::Levels;
+                let k = levels.iter().position(|&n| n == last).unwrap_or(0);
+                self.levels.select(k, SCREEN);
+                None
+            }
+            Item::Keys => {
+                self.page = Page::Keys;
+                self.keys = ouro_ui::keys::Keys::default();
+                None
+            }
+            Item::Help => {
+                self.page = Page::Help(Help::new());
+                None
+            }
+            Item::Sound => Some(Action::Sound),
+            Item::Quit => Some(Action::Quit),
+        }
+    }
+}
+
+/// The keys page's rows from the settings.
+fn bindings(s: &Settings) -> Vec<ouro_ui::keys::Binding> {
+    ACTIONS
+        .iter()
+        .map(|&(a, name, about)| ouro_ui::keys::Binding {
+            action: name.into(),
+            key: if a < KEYS { keys::name(s.keys[a]) } else { "Mouse button".into() },
+            pad: s.pad[a].label(),
+            about: about.into(),
+        })
+        .collect()
+}
+
+const KEY_NOTES: [&str; 2] = ["Aim: the mouse or the right stick, up and down; the left stick moves", "The same keys as Quagmire's (one setting for both games)"];
+
+/// The level selection's lines under the preview.
+fn record_lines(records: &records::Records, n: i16) -> Vec<(String, Ink)> {
+    match records.levels.get(&n) {
+        Some(r) => {
+            let t = |t: records::Time| format!("{}  ({} {})", records::clock(t.frames), t.deaths, if t.deaths == 1 { "death" } else { "deaths" });
+            vec![(format!("Best:    {}", t(r.best)), Ink::Accent), (format!("First:   {}", t(r.first)), Ink::Normal), (format!("Latest:  {}", t(r.latest)), Ink::Normal)]
+        }
+        None => vec![("Not done yet".into(), Ink::Dim)],
+    }
+}
+
+/// A level's start view for the level selection: the window after the
+/// level's first frame (seed 1), its texts (the name box) drawn in.
+fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets, fonts: &text::Fonts) -> Canvas {
+    let mut game = Game::sammy(scripts.to_vec(), 1);
+    start(&mut game, Some(n));
+    let mut screen = Screen::new();
+    screen.update(&game, assets, fonts);
+    game.frame(&Input { ticks: 1000, ..Input::default() });
+    screen.update(&game, assets, fonts);
+    with_text(&screen.window, fonts, &screen.lines(&game))
+}
+
+fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Script>, assets: &Assets, open: Open, from_library: bool) -> Result<Exit> {
     let mut audio = audio::Audio::open(&sys.sdl, audio::load(files));
     sys.canvas.window_mut().set_title("Sammy the Cyclebot")?;
     let _ = sys.canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
@@ -96,16 +293,39 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
     let fonts = text::Fonts::load();
-    let settings = settings::Settings::load();
+    let mut settings = settings::Settings::load();
+    let look = Look::new(GameId::Sammy, files);
+    let theme = Styled { look: &look, fonts: &fonts };
+    let mut records = records::Records::load_file(records::SAMMY);
+    let levels: Vec<i16> = scripts.iter().map(|s| s.number).filter(|&n| (1..=LEVELS).contains(&n)).collect();
+    let names: BTreeMap<i16, String> = scripts.iter().map(|s| (s.number, s.name.clone())).collect();
+    let mut previews: BTreeMap<i16, Canvas> = BTreeMap::new();
+    let mut pad = pad::Pad::new(&sys.sdl);
+    let sender = sys.sdl.event()?;
 
     let clock = Instant::now();
     // `TickCount`: 60ths of a second; any start will do
     let ticks = || 1000 + (clock.elapsed().as_micros() * 60 / 1_000_000) as i32;
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs() as u32) | 1;
-    let mut game = Game::sammy(scripts, seed);
-    start(&mut game, number);
+    let mut game = Game::sammy(scripts.clone(), seed);
+    let mut menus = Menus {
+        page: Page::Main,
+        game: false,
+        from_library,
+        main: ouro_ui::menu::Menu::default(),
+        levels: ouro_ui::levels::Levels::default(),
+        keys: ouro_ui::keys::Keys::default(),
+    };
+    let mut in_menu = true;
+    let mut pending = match open {
+        Open::Menu => None,
+        Open::NewGame => Some(Action::NewGame),
+        Open::Level(n) => Some(Action::Level(n)),
+    };
     let mut screen = Screen::new();
-    screen.update(&game, assets, &fonts);
+    let mut menu_canvas = Canvas::new(WIDTH, HEIGHT);
+    // the game behind the menu
+    let mut behind = (Canvas::new(WIDTH, HEIGHT), Vec::new());
     let speed = speed::Speed::default();
     let mut text_texture = None;
     let mut text_shown = None;
@@ -117,11 +337,60 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             eprintln!("{} game frames", game.frames);
             return Ok(Exit::Quit);
         }
+        let mut action = pending.take();
         for e in sys.events.poll_iter() {
+            // the gamepad: plugged in or out; a button on the keys page; in
+            // the menus the D-pad, A and B, in play Start as Escape
+            pad.device(&e);
+            let pressed = pad.pressed(&e);
+            if in_menu && matches!(menus.page, Page::Keys) && menus.keys.waiting {
+                if let Some(p) = pressed {
+                    if pad::reserved(p) {
+                        if p == pad::PadInput::Button(sdl3::gamepad::Button::Start) {
+                            menus.keys.done();
+                        }
+                    } else {
+                        settings.set_pad(ACTIONS[menus.keys.selected].0, p);
+                        settings.save();
+                        menus.keys.done();
+                    }
+                    continue;
+                }
+            } else if let Some(sc) = if in_menu { pad.menu_key(&e) } else { pad::Pad::play_key(&e) } {
+                let _ = sender.push_event(Event::KeyDown {
+                    timestamp: 0,
+                    window_id: sys.canvas.window().id(),
+                    keycode: Keycode::from_scancode(sc, sdl3::sys::keycode::SDL_KMOD_NONE, false),
+                    scancode: Some(sc),
+                    keymod: sdl3::keyboard::Mod::NOMOD,
+                    repeat: false,
+                    which: 0,
+                    raw: 0,
+                });
+            }
             match e {
                 Event::Quit { .. } => return Ok(Exit::Quit),
-                // no menus yet: Escape ends the game (back to the library)
-                Event::KeyDown { keycode: Some(Keycode::Escape), repeat: false, .. } => return Ok(Exit::Library),
+                Event::KeyDown { scancode: Some(sc), repeat, .. } if in_menu => {
+                    // held arrows repeat in the lists
+                    if !repeat || matches!(sc, Scancode::Up | Scancode::Down | Scancode::PageUp | Scancode::PageDown | Scancode::Left | Scancode::Right) {
+                        action = action.or(menu_key(&mut menus, sc, &mut settings, &levels, game.level.number));
+                    }
+                }
+                Event::MouseMotion { x, y, .. } if in_menu => {
+                    let (h, v) = play_mouse(&sys.canvas, x, y);
+                    action = action.or(menu_mouse(&mut menus, h, v, false, &levels, game.level.number, audio.on));
+                }
+                Event::MouseButtonDown { x, y, .. } if in_menu => {
+                    let (h, v) = play_mouse(&sys.canvas, x, y);
+                    action = action.or(menu_mouse(&mut menus, h, v, true, &levels, game.level.number, audio.on));
+                }
+                Event::MouseWheel { y, .. } if in_menu && matches!(menus.page, Page::Levels) => menus.levels.wheel(y.round() as i32, levels.len(), SCREEN),
+                // Escape opens the menu (the game waits behind it, darkened)
+                Event::KeyDown { keycode: Some(Keycode::Escape), repeat: false, .. } => {
+                    in_menu = true;
+                    menus.open(true);
+                    behind = (fade::dim(&screen.window, 0.4), fade::dim_lines(&screen.lines(&game), 0.4));
+                }
                 // Command-P again ends the pause (the core reads no keys
                 // while paused)
                 Event::KeyDown { keycode: Some(Keycode::P), keymod, repeat: false, .. }
@@ -141,19 +410,61 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 _ => {}
             }
         }
+        match action {
+            Some(Action::Resume) => in_menu = false,
+            Some(Action::NewGame) => {
+                start(&mut game, None);
+                screen = Screen::new();
+                screen.update(&game, assets, &fonts);
+                in_menu = false;
+                next = Instant::now();
+            }
+            Some(Action::Level(n)) => {
+                start(&mut game, Some(n));
+                screen = Screen::new();
+                screen.update(&game, assets, &fonts);
+                in_menu = false;
+                next = Instant::now();
+            }
+            Some(Action::Sound) => audio.on = !audio.on,
+            Some(Action::Quit) => return Ok(Exit::Quit),
+            Some(Action::Library) => return Ok(Exit::Library),
+            None => {}
+        }
+
+        if in_menu {
+            let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
+            let lines = draw_menus(&menus, &theme, &mut c, assets, &behind, audio.on, &settings, &records, &levels, &names, |n| {
+                previews.entry(n).or_insert_with(|| start_view(&scripts, n, assets, &fonts)).clone()
+            });
+            menu_canvas = c;
+            present(&mut sys.canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
+            sys.canvas.present();
+            std::thread::sleep(Duration::from_millis(8));
+            next = Instant::now();
+            continue;
+        }
+
         let mut steps = 0;
         while !focus_lost && Instant::now() >= next && steps < 8 {
             steps += 1;
             let mouse = sys.events.mouse_state();
+            let (pad_held, pad_fire) = pad.actions(&settings.pad);
+            let (h, v) = play_mouse(&sys.canvas, mouse.x(), mouse.y());
             let input = Input {
-                keymap: keys::play_keymap(&sys.events.keyboard_state(), &settings.keys, &game.keys, &[false; 6]),
-                button: mouse.left(),
+                keymap: keys::play_keymap(&sys.events.keyboard_state(), &settings.keys, &game.keys, &pad_held),
+                button: mouse.left() || pad_fire,
                 // the window is the whole screen of the original
-                mouse: play_mouse(&sys.canvas, mouse.x(), mouse.y()),
+                mouse: (h, pad.aim_in((mouse.x(), mouse.y()), v, Instant::now(), pad::SAMMY_AIM)),
                 sound_channels: audio.status(),
                 ticks: ticks(),
             };
             game.frame(&input);
+            if let Some(run) = game.run
+                && !game.cheated
+            {
+                records.add(&run);
+            }
             screen.update(&game, assets, &fonts);
             for s in &game.sounds {
                 audio.play(s.id, s.priority);
@@ -163,7 +474,11 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                     Some(MenuCommand::Quit) => return Ok(Exit::Quit),
                     Some(MenuCommand::Pause) => game.paused = true,
                     Some(MenuCommand::Sound) => audio.on = !audio.on,
-                    Some(MenuCommand::Abort) => return Ok(Exit::Library),
+                    Some(MenuCommand::Abort) => {
+                        game.playing = false;
+                        in_menu = true;
+                        menus.open(false);
+                    }
                     None => {}
                 }
             }
@@ -172,9 +487,15 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 eprintln!("not ported yet: {what}");
             }
             if game.finished {
-                return Ok(Exit::Library);
+                game.finished = false;
+                in_menu = true;
+                menus.open(false);
+                break;
             }
             next += speed.period(game.frame_ticks());
+        }
+        if in_menu {
+            continue;
         }
         if steps == 8 || focus_lost || game.paused {
             next = next.max(Instant::now());
@@ -189,6 +510,157 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         sys.canvas.present();
         if !vsync || focus_lost {
             std::thread::sleep(Duration::from_millis(if focus_lost { 10 } else { 2 }));
+        }
+    }
+}
+
+/// A key in the menus.
+fn menu_key(menus: &mut Menus, sc: Scancode, settings: &mut Settings, levels: &[i16], last: i16) -> Option<Action> {
+    match &mut menus.page {
+        Page::Help(help) => {
+            if !help.key(sc) {
+                menus.back(Item::Help);
+            }
+            None
+        }
+        Page::Keys if menus.keys.waiting => {
+            // Escape keeps the old key; the menus' and shortcuts' keys
+            // cannot be taken, nor a key for firing (the mouse button's)
+            let action = ACTIONS[menus.keys.selected].0;
+            if sc == Scancode::Escape {
+                menus.keys.done();
+            } else if !settings::reserved(sc) && action < KEYS {
+                settings.set_key(action, sc);
+                settings.save();
+                menus.keys.done();
+            }
+            None
+        }
+        Page::Keys => {
+            match menus.keys.key(ui_key(sc)?, PAD)? {
+                ouro_ui::keys::Choice::Change(_) => {}
+                ouro_ui::keys::Choice::Defaults => {
+                    let d = Settings::default();
+                    settings.keys = d.keys;
+                    settings.pad = d.pad;
+                    settings.save();
+                }
+                ouro_ui::keys::Choice::Back => menus.back(Item::Keys),
+            }
+            None
+        }
+        Page::Levels => match menus.levels.key(ui_key(sc)?, levels.len(), SCREEN)? {
+            ouro_ui::levels::Choice::Take(k) => Some(Action::Level(levels[k])),
+            ouro_ui::levels::Choice::Back => {
+                menus.back(Item::Levels);
+                None
+            }
+        },
+        Page::Main => {
+            let items = menus.items();
+            // the entries' labels do not matter for the keys
+            let entries: Vec<_> = items.iter().map(|_| ouro_ui::menu::Entry::new("")).collect();
+            match menus.main.key(ui_key(sc)?, &entries)? {
+                ouro_ui::menu::Choice::Take(k) => menus.take(items[k], levels, last),
+                ouro_ui::menu::Choice::Back if menus.game => Some(Action::Resume),
+                ouro_ui::menu::Choice::Back if menus.from_library => Some(Action::Library),
+                ouro_ui::menu::Choice::Back => None,
+            }
+        }
+    }
+}
+
+/// The mouse in the menus at (h, v) of the picture.
+fn menu_mouse(menus: &mut Menus, h: i16, v: i16, click: bool, levels: &[i16], last: i16, sound: bool) -> Option<Action> {
+    let (x, y) = (i32::from(h), i32::from(v));
+    match &mut menus.page {
+        Page::Help(help) => {
+            if click && !help.click(h, v) {
+                menus.back(Item::Help);
+            } else if !click {
+                help.hover(h, v);
+            }
+            None
+        }
+        Page::Keys => {
+            menus.keys.mouse(x, y, click, PAD, KEY_NOTES.len(), SCREEN);
+            if click && menus.keys.selected == PAD + 1 {
+                menus.back(Item::Keys);
+            }
+            None
+        }
+        Page::Levels => match menus.levels.mouse(x, y, click, levels.len(), SCREEN)? {
+            ouro_ui::levels::Choice::Take(k) => Some(Action::Level(levels[k])),
+            ouro_ui::levels::Choice::Back => None,
+        },
+        Page::Main => {
+            let entries = menus.entries(sound);
+            match menus.main.mouse(x, y, click, &entries, BOX, false)? {
+                ouro_ui::menu::Choice::Take(k) => menus.take(menus.items()[k], levels, last),
+                ouro_ui::menu::Choice::Back => None,
+            }
+        }
+    }
+}
+
+/// The menus' picture into `c` and their texts.
+#[allow(clippy::too_many_arguments)]
+fn draw_menus(
+    menus: &Menus,
+    theme: &Styled,
+    c: &mut Canvas,
+    assets: &Assets,
+    behind: &(Canvas, Vec<text::Line>),
+    sound: bool,
+    settings: &Settings,
+    records: &records::Records,
+    levels: &[i16],
+    names: &BTreeMap<i16, String>,
+    mut preview: impl FnMut(i16) -> Canvas,
+) -> Vec<text::Line> {
+    use ouro_ui::Theme;
+    if c.width != WIDTH || c.height != HEIGHT {
+        *c = Canvas::new(WIDTH, HEIGHT);
+    }
+    match &menus.page {
+        Page::Help(help) => {
+            help.draw(c, assets);
+            vec![theme.text(16.0, (HEIGHT - 8) as f32, ouro_ui::Role::Hint, Ink::Dim, "← →: pages   ↑ ↓ Return: a topic   Home: the help's menu   Esc: back")]
+        }
+        Page::Keys => menus.keys.draw(theme, c, SCREEN, &bindings(settings), &KEY_NOTES),
+        Page::Levels => {
+            let rows: Vec<_> = levels
+                .iter()
+                .map(|&n| ouro_ui::levels::Row { number: Some(i32::from(n)), name: names.get(&n).cloned().unwrap_or_default(), done: records.done(n), locked: false })
+                .collect();
+            let n = levels.get(menus.levels.selected).copied().unwrap_or(1);
+            let picture = preview(n);
+            menus.levels.draw(theme, c, SCREEN, "Levels", &rows, &record_lines(records, n), |c, r| scaled_into(c, r, &picture))
+        }
+        Page::Main => {
+            // over the title, or over the game waiting behind
+            let mut lines = Vec::new();
+            match (menus.game, assets.canvas(TITLE)) {
+                (true, _) => {
+                    c.rgb.copy_from_slice(&behind.0.rgb);
+                    // texts are drawn over the picture: none from under the box
+                    lines.extend(behind.1.iter().filter(|l| !BOX.contains(l.x as i32, l.baseline as i32)).cloned());
+                }
+                (false, Some(t)) if t.width == WIDTH && t.height == HEIGHT => c.rgb.copy_from_slice(&t.rgb),
+                _ => c.fill(crate::games::qd(SCREEN), [0; 3]),
+            }
+            lines.extend(menus.main.draw(theme, c, BOX, None, &menus.entries(sound)));
+            let back = if menus.game {
+                "Esc: back to the game"
+            } else if menus.from_library {
+                "Esc: back to the games"
+            } else {
+                ""
+            };
+            // in the box: the ground under it is too light for the text
+            let w = theme.width(ouro_ui::Role::Hint, back);
+            lines.push(theme.text((BOX.left + BOX.right) as f32 / 2.0 - w / 2.0, (BOX.bottom - 10) as f32, ouro_ui::Role::Hint, Ink::Dim, back));
+            lines
         }
     }
 }

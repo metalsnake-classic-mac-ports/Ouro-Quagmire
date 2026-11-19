@@ -378,7 +378,7 @@ the stamps and the sprite pass. What the original does there:
 Checked by eye against MAME's level 1 (positions, the energy box's end
 at x 139); a test (`sammy_screen::tests`) has the domes in the offscreen
 and level 2 drawn after level 1's exit as when entered anew. Not done: the
-ending's text lines (their strings are not in the pack), the menus.
+ending's text lines (their strings are not in the pack).
 
 **The background's colours** (decided by the user 2026-11-17): Sammy's
 background patterns are 16-bit direct colour (patType 3). On the 8-bit
@@ -390,6 +390,49 @@ same piece): compared side by side (stored, nearest colour,
 Floyd-Steinberg onto the system palette, MAME), the stored colours look
 best. QuickDraw's exact dither was not read; a faithful 8-bit view
 would need it. Listed in NOTES.md, "Port improvements".
+
+## The help (2026-11-19)
+
+Game menu, Help... (CODE 2 0x112c): the screen filled black (`-0x46`),
+the frame picture `tPIC` 163 (512 x 342: "Sammy the Cyclebot Help", a
+title bar with a white caption field, the arrows, "Goto Menu", "Exit
+Help") drawn centred: at ((width - 512) / 2, (height - 342) / 2) of the
+screen's bounds, (64, 69) on 640 x 480 (`-0x26f8`, `-0x26fa`). Then page
+1, and a `WaitNextEvent` loop on clicks (CODE 2 0x125a ff.; the rects
+CODE 2 0x912 tests are the frame's, moved by the same offset):
+
+| Rect (in the frame) | What |
+|---|---|
+| (12, 312, 40, 333) | back a page, from page 2 on |
+| (470, 312, 499, 333) | on a page, up to page 10 |
+| (128, 312, 225, 333) | Goto Menu: page 1 |
+| (300, 312, 383, 333) | Exit Help |
+| on page 1: (110, 103, 400, 128), (110, 143, 400, 169), (110, 187, 400, 213), (110, 229, 400, 254), (110, 269, 400, 294) | the topics: pages 2, 3, 6, 9, 10 |
+
+A page (CODE 2 0xba8, page in 1..10 by the table at 0xd88) loads two
+pictures by CODE 1 0x55e8 into offscreens: the page (512 x 237, drawn at
+(0, 64) of the frame) and its caption (267 x 12, at (124, 48), the title
+bar's field):
+
+| Page | Picture | Caption | |
+|---|---|---|---|
+| 1 | 180 | 162 "Help Menu" | the topics |
+| 2 | 304 | 303 | Overview ("The World is in CHAOS!") |
+| 3-5 | 301, 302, 216 | 300 "Functions and Abilities" | three pages |
+| 6-8 | 306, 307, 308 | 305 "Enemies" | three pages |
+| 9 | 309 | 310 | Hints and Tips |
+| 10 | 840 | 841 | Why Register? |
+
+The new page slides in from the side it comes from (flag `$e(a6)`: back
+or on; CODE 2 0xe6a ff., 32 px steps with CopyBits); the screen fades out
+before the help and in after it (CODE 2 0x3a08, 0x3a54). The port
+(`sammy_help.rs`) draws the same pictures at the same places and takes
+the same clicks, without the slide and the fades, and adds keys: ← → the
+pages, ↑ ↓ and Return the topics on page 1 (framed in the frame's
+green), Home the topic page, Esc leaves.
+
+The registration page (10) is kept: it is the original's text, though
+the port plays as registered.
 
 ## The main loop and New Game (2026-11-17)
 

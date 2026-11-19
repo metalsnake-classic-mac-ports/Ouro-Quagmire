@@ -234,15 +234,15 @@ impl Packs {
 }
 
 /// The look of one game: its colours, and its title picture.
-struct Look {
+pub(crate) struct Look {
     game: GameId,
-    title: Option<Canvas>,
+    pub title: Option<Canvas>,
 }
 
 const BLACK: [u8; 3] = [0, 0, 0];
 
 impl Look {
-    fn new(game: GameId, files: &BTreeMap<String, Vec<u8>>) -> Look {
+    pub(crate) fn new(game: GameId, files: &BTreeMap<String, Vec<u8>>) -> Look {
         let title = files.get("pictures/128.png").and_then(|b| decode_png(b).ok()).map(|img| {
             let mut c = Canvas::new(img.width, img.height);
             for (k, p) in img.rgba.chunks_exact(4).enumerate() {
@@ -289,13 +289,14 @@ impl Look {
     }
 }
 
-/// A look with the fonts: the theme the library draws with.
-struct Styled<'a> {
-    look: &'a Look,
-    fonts: &'a Fonts,
+/// A look with the fonts: the theme the library (and Sammy's menus)
+/// draw with.
+pub(crate) struct Styled<'a> {
+    pub look: &'a Look,
+    pub fonts: &'a Fonts,
 }
 
-fn qd(r: Rect) -> QdRect {
+pub(crate) fn qd(r: Rect) -> QdRect {
     QdRect::set(r.left as i16, r.top as i16, r.right as i16, r.bottom as i16)
 }
 
@@ -384,7 +385,7 @@ impl Theme for Styled<'_> {
 
 /// `src` into `r`, as large as fits without changing its shape, centred;
 /// the rest black.
-fn scaled_into(c: &mut Canvas, r: Rect, src: &Canvas) {
+pub(crate) fn scaled_into(c: &mut Canvas, r: Rect, src: &Canvas) {
     c.fill(qd(r), BLACK);
     if src.width == 0 || src.height == 0 {
         return;
@@ -428,8 +429,8 @@ fn games(packs: &Packs, kept: &Kept, saved: Option<&str>) -> Vec<ouro_ui::librar
                     about.push(format!("{levels} levels, {done} done"));
                 }
                 GameId::Sammy => {
-                    about.push("100 levels".into());
-                    about.push("No menus yet: Esc ends the game".into());
+                    let done = crate::records::Records::load_file(crate::records::SAMMY).levels.keys().filter(|&&n| n <= 100).count();
+                    about.push(format!("100 levels, {done} done"));
                 }
             }
             ouro_ui::library::Game {
@@ -437,7 +438,7 @@ fn games(packs: &Packs, kept: &Kept, saved: Option<&str>) -> Vec<ouro_ui::librar
                 name: g.name().into(),
                 about,
                 saved: g == GameId::Quagmire && saved.is_some(),
-                menu: g == GameId::Quagmire,
+                menu: true,
                 datasets: sets
                     .iter()
                     .filter(|s| s.info.game == g)
@@ -448,7 +449,7 @@ fn games(packs: &Packs, kept: &Kept, saved: Option<&str>) -> Vec<ouro_ui::librar
         .collect()
 }
 
-fn ui_key(sc: Scancode) -> Option<Key> {
+pub(crate) fn ui_key(sc: Scancode) -> Option<Key> {
     Some(match sc {
         Scancode::Up => Key::Up,
         Scancode::Down => Key::Down,

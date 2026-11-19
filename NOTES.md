@@ -1956,6 +1956,22 @@ Rust workspace (see README). What is ported and tested:
   2026-11-13 fails on an array that grew from 11 to 21); the menu and
   the library then offer New Game / Play instead of a Continue that
   fails.
+- **Sammy's menus** (rules 3, 9, 10; 2026-11-19): the original's menu bar
+  (File: New Game, Abort Game, Password Continue, Print Registration
+  Form, Quit; Game: Pause, Sound, Set Controls, Erase High Scores, Help,
+  How to contact the author) is replaced, as Quagmire's, by a menu in the
+  title's navy box (where the original lists its high scores): Resume (in
+  a game), New Game, Levels, Set Controls, Help, Sound, Quit. They are
+  ouro-framework's shared screens (`ouro_ui::menu`, `levels`, `keys`) in
+  Sammy's look: the level selection lists levels 1-100 with their start
+  view and the records (`records-sammy.json`, Quagmire's rules); the keys
+  page sets the keys and pad buttons both games share. No Password
+  Continue (the level selection), no registration form, no high scores
+  yet (with deaths in place of lives there is no game over to enter one
+  at: to decide). The Help is the original's own screen
+  (NOTES-Sammy.md, "The help"), with keys added. Gamepad in play: the
+  buttons as set, the left stick moves, the right stick aims (over
+  Sammy's whole screen), Start the menu.
 - **Sammy's status bar by the ports' rules** (rules 1-3): at its left the
   level's number and its time; one robot card and "×" with the deaths in
   place of a card per life; the name box at the top left as the original

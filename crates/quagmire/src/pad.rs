@@ -28,9 +28,11 @@ const DEAD: f32 = 0.25;
 /// Aim speed at full tilt: the 480 lines the aim bands span in 0.8 s.
 const AIM_RATE: f32 = 600.0;
 /// The aim's range: the original's screen lines in window coordinates
-/// (`main.rs`, `aim_mouse`).
+/// (`main.rs`, `aim_mouse`); Sammy's window is its whole screen.
 const AIM_TOP: f32 = -68.0;
 const AIM_BOTTOM: f32 = 411.0;
+pub const QUAGMIRE_AIM: (f32, f32) = (AIM_TOP, AIM_BOTTOM);
+pub const SAMMY_AIM: (f32, f32) = (0.0, 479.0);
 
 impl PadInput {
     /// The name in the settings file (SDL's mapping names).
@@ -90,14 +92,14 @@ pub fn stick_directions(x: i16, y: i16) -> [bool; 4] {
 }
 
 /// The aim moved by the right stick's tilt `y` (-1..1, down positive) for
-/// `dt` seconds.
-pub fn aim_step(aim: f32, y: f32, dt: f32) -> f32 {
+/// `dt` seconds, within `range` (top, bottom).
+pub fn aim_step_in(aim: f32, y: f32, dt: f32, range: (f32, f32)) -> f32 {
     if y.abs() < DEAD {
         return aim;
     }
     // past the dead zone from 0 to full speed
     let t = (y.abs() - DEAD) / (1.0 - DEAD) * y.signum();
-    (aim + t * AIM_RATE * dt).clamp(AIM_TOP, AIM_BOTTOM)
+    (aim + t * AIM_RATE * dt).clamp(range.0, range.1)
 }
 
 pub struct Pad {
@@ -164,6 +166,11 @@ impl Pad {
     /// window position `mouse`) until the right stick is tilted, then the
     /// stick's until the mouse moves again.
     pub fn aim(&mut self, mouse: (f32, f32), mouse_v: i16, now: Instant) -> i16 {
+        self.aim_in(mouse, mouse_v, now, QUAGMIRE_AIM)
+    }
+
+    /// [`Pad::aim`] within `range` (top, bottom).
+    pub fn aim_in(&mut self, mouse: (f32, f32), mouse_v: i16, now: Instant, range: (f32, f32)) -> i16 {
         let dt = self.last_aim.map_or(0.0, |t| now.duration_since(t).as_secs_f32()).min(0.1);
         self.last_aim = Some(now);
         if self.last_mouse.is_some_and(|m| m != mouse) {
@@ -173,7 +180,7 @@ impl Pad {
         let y = f32::from(self.axis(Axis::RightY)) / 32767.0;
         if y.abs() >= DEAD {
             let from = self.aim.unwrap_or(f32::from(mouse_v));
-            self.aim = Some(aim_step(from, y, dt));
+            self.aim = Some(aim_step_in(from, y, dt, range));
         }
         self.aim.map_or(mouse_v, |a| a.round() as i16)
     }
@@ -244,13 +251,13 @@ mod tests {
     /// dead zone it stays; it stops at the ends.
     #[test]
     fn the_stick_aims() {
-        assert_eq!(aim_step(100.0, 0.2, 1.0), 100.0);
-        assert!((aim_step(100.0, 1.0, 0.1) - 160.0).abs() < 1e-3);
-        assert!((aim_step(100.0, -1.0, 0.1) - 40.0).abs() < 1e-3);
-        assert_eq!(aim_step(400.0, 1.0, 1.0), AIM_BOTTOM);
-        assert_eq!(aim_step(0.0, -1.0, 1.0), AIM_TOP);
+        assert_eq!(aim_step_in(100.0, 0.2, 1.0, QUAGMIRE_AIM), 100.0);
+        assert!((aim_step_in(100.0, 1.0, 0.1, QUAGMIRE_AIM) - 160.0).abs() < 1e-3);
+        assert!((aim_step_in(100.0, -1.0, 0.1, QUAGMIRE_AIM) - 40.0).abs() < 1e-3);
+        assert_eq!(aim_step_in(400.0, 1.0, 1.0, QUAGMIRE_AIM), AIM_BOTTOM);
+        assert_eq!(aim_step_in(0.0, -1.0, 1.0, QUAGMIRE_AIM), AIM_TOP);
         // the half-way tilt goes slower than the full one
-        assert!(aim_step(0.0, 0.6, 0.1) < aim_step(0.0, 1.0, 0.1));
+        assert!(aim_step_in(0.0, 0.6, 0.1, QUAGMIRE_AIM) < aim_step_in(0.0, 1.0, 0.1, QUAGMIRE_AIM));
     }
 
     #[test]

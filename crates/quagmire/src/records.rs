@@ -4,7 +4,8 @@
 //! the level to that, deaths do not reset it; going back and coming in
 //! again starts a new run. Per level the first, the best and the latest
 //! done run, each with its deaths. Runs with a cheat (Option keys) are not
-//! recorded. Kept in SDL's pref folder (`Ouro Quagmire/records.json`).
+//! recorded. Kept in SDL's pref folder (`Ouro Quagmire/records.json`;
+//! Sammy the Cyclebot's, by the same rules, in `records-sammy.json`).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -31,19 +32,35 @@ pub struct Record {
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Records {
     pub levels: BTreeMap<i16, Record>,
+    /// The file in the pref folder (empty: Quagmire's)
+    #[serde(skip)]
+    file: String,
 }
 
-fn path() -> Option<PathBuf> {
-    sdl3::filesystem::get_pref_path("", FOLDER).ok().map(|d| d.join("records.json"))
+/// Quagmire's records and Sammy's.
+pub const QUAGMIRE: &str = "records.json";
+pub const SAMMY: &str = "records-sammy.json";
+
+fn path(file: &str) -> Option<PathBuf> {
+    let file = if file.is_empty() { QUAGMIRE } else { file };
+    sdl3::filesystem::get_pref_path("", FOLDER).ok().map(|d| d.join(file))
 }
 
 impl Records {
+    /// Quagmire's records.
     pub fn load() -> Records {
-        path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        Records::load_file(QUAGMIRE)
+    }
+
+    /// The records in `file` ([`QUAGMIRE`], [`SAMMY`]).
+    pub fn load_file(file: &str) -> Records {
+        let mut r: Records = path(file).and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        r.file = file.to_string();
+        r
     }
 
     fn save(&self) {
-        let Some(p) = path() else { return };
+        let Some(p) = path(&self.file) else { return };
         match serde_json::to_vec_pretty(self) {
             Ok(b) => {
                 if let Err(e) = std::fs::write(&p, b) {

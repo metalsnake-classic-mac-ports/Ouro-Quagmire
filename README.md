@@ -38,7 +38,7 @@ checked out next to this repository (`../ouro-framework`):
 
 The program starts in the game library: Quagmire and Sammy the Cyclebot,
 the one played last chosen (Return continues it), each drawn in its
-game's style. Esc on Quagmire's title, or in Sammy, goes back to it.
+game's style. Esc on either game's title goes back to it.
 
 **Packs and fan datasets.** Both games' data,
 `data/ouro-quagmire-data.zip` and `data/ouro-sammy-data.zip` (PNG, WAV,
@@ -66,16 +66,19 @@ The tests against the original are skipped when `re/work` is missing.
 ## Sammy the Cyclebot
 
 Quagmire's sequel (Tony Small, 1995) is ported in the same workspace and
-chosen in the game library (no menus yet: a new game starts at once, Esc
-goes back to the library). Its pack is made from Sammy's application
+chosen in the game library: Play starts a new game, "Title and menu" its
+menu over the title - New Game, Levels (any of the 100, with your times),
+Set Controls, the original's Help, Sound. In play Esc opens the menu. Its pack is made from Sammy's application
 (MacBinary or resource fork) by the same tool; with a pack on the command
 line the game plays it directly:
 
       cargo run --release --bin ouro-quagmire-extract -- re/work/sammy/files/Sammy.bin ouro-sammy-data.zip
       cargo run --release --bin ouro-quagmire -- ouro-sammy-data.zip [--level N]
 
-The keys are Quagmire's; the mouse aims, its button throws. As in all
-Ouro ports the deaths are counted instead of lives.
+The keys are Quagmire's (one setting for both games); the mouse or a
+gamepad's right stick aims, its button fires. As in all Ouro ports the
+deaths are counted instead of lives. Continue and rewind are still to come
+for Sammy.
 
 ## Working on it
 

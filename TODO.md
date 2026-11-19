@@ -57,7 +57,11 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       drop position events)
 - [ ] Saves across versions: a version in the save, or a conversion, so an update keeps
       Continue (a save of 2026-11-13 no longer loads)
-- [ ] Sammy's records and Continue, then its "about" lines in the library as Quagmire's
+- [ ] Sammy's Continue (and the saved moment as the library's preview); its
+      records are done (2026-11-19)
+- [ ] Quagmire's menu onto ouro-ui's shared screens (`menu`, `levels`, `keys`), as
+      Sammy's, so both look and work the same (Quagmire's `menu.rs` is the older
+      version: its level list, keys page and boxes in its own code)
 - [ ] The pack library (server) behind "Get packs online..."
 
 ## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)
@@ -88,9 +92,12 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       flying: a horizontal mover met from above with up held, a vertical mover
       ridden, the Command key held;
       the notes' fourteen pages into the pack (CODE 7 0x497c ff.), the frontend
-      (playable since 2026-11-18, `sammy_play.rs`: next the menus as Quagmire's -
-      level selection, Continue, rewind, keys page, gamepad -, the ending's text
-      lines and font - the strings into the pack -, what Abort Game after the
+      (playable since 2026-11-18, `sammy_play.rs`; the menus, level selection,
+      keys page, help and gamepad since 2026-11-19: next Continue and rewind
+      (Sammy's `Screen` keeps more than Quagmire's: saved backgrounds, buffers,
+      changed sheets), the help's slide and fades, the high scores (shown
+      where? entered when, with deaths in place of lives? - ask), "How to
+      contact the author", the ending's text lines and font - the strings into the pack -, what Abort Game after the
       ending does with Continue, the name box and status bar against MAME's
       screenshot pixel by pixel); the game marks items taken, walls and enemies
       gone, levels solved
