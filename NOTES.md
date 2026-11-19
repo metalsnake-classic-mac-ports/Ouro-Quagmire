@@ -2157,6 +2157,17 @@ Rust workspace (see README). What is ported and tested:
   replaces the old one). Tested: forks, lanes, the keys, an exact restore, saving and loading
   (`forks_and_restores`); checked in the running window (OURO_KEYS /
   OURO_SHOT, a test aid in `main.rs`).
+- **The test aid's shot** (`main.rs`, `Sys::step`; 2026-11-19): runs
+  with OURO_KEYS sometimes seemed to lose keys - the same keys gave the
+  menu in one run, the help in the next. Checked one guess at a time:
+  the keys are lost (no: a trace of every KeyDown showed each one in its
+  pass, the page changed, no mouse events in between); the shot is not
+  what was drawn (yes: the help was drawn from pass 33 on, the shot at
+  pass 200 showed the title's first frame - SDL's `read_pixels` after a
+  present gave an old frame). The shot is now the port's own last
+  picture with its texts (`present` keeps it while a shot is asked for),
+  written at twice its size; three runs of the same keys give the same
+  file. Not in the shot: the PAUSED overlay (drawn by the renderer).
 - **Continue** (`save.rs`): quitting the program (window closed, Quit,
   Command-Q) or leaving the game (Abort Game) saves the exact state in
   SDL's pref folder (`Ouro Quagmire/continue/`): the core's `Game` as

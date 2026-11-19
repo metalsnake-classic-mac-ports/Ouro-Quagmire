@@ -301,8 +301,11 @@ pub(crate) struct Sys {
     pub vsync: bool,
     /// Test aids across all screens: OURO_KEYS="120:Down 130:Return"
     /// presses keys at those passes of the screens' loops (counted
-    /// together); OURO_SHOT=file.bmp OURO_SHOT_AT=n saves the window as
-    /// shown after pass n and quits
+    /// together); OURO_SHOT=file.bmp OURO_SHOT_AT=n saves the picture last
+    /// shown after pass n (with its texts, at twice its size) and quits.
+    /// The shot is the port's own picture, not read back from the
+    /// renderer: SDL's `read_pixels` after a present can give an older
+    /// frame (it gave the title's first one 170 passes on)
     script: Vec<(u64, Scancode)>,
     shot: Option<(String, u64)>,
     pub pass: u64,
@@ -320,6 +323,7 @@ impl Sys {
         let events = sdl.event_pump()?;
         let shot_at = std::env::var("OURO_SHOT_AT").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
         let shot = std::env::var("OURO_SHOT").ok().map(|f| (f, shot_at));
+        KEEP_SHOWN.store(shot.is_some(), std::sync::atomic::Ordering::Relaxed);
         Ok(Sys { sdl, _video: video, canvas, events, vsync, script: key_script(), shot, pass: 0 })
     }
 
@@ -331,7 +335,11 @@ impl Sys {
         if let Some((path, at)) = &self.shot
             && self.pass == *at
         {
-            self.canvas.read_pixels(None)?.save_bmp(path)?;
+            match SHOWN.with(|s| s.borrow_mut().take()) {
+                Some((picture, lines)) => write_bmp(path, &with_text(&picture, &text::Fonts::load(), &lines))?,
+                // nothing shown through `present` yet
+                None => self.canvas.read_pixels(None)?.save_bmp(path)?,
+            }
             eprintln!("shot after {} passes", self.pass);
             return Ok(true);
         }
@@ -936,6 +944,14 @@ pub(crate) fn with_text(w: &Canvas, fonts: &text::Fonts, lines: &[text::Line]) -
 /// resolution: k window pixels per picture pixel; their texture is made
 /// again only when they change.
 #[allow(clippy::too_many_arguments)]
+/// A test shot is asked for: [`present`] keeps what it shows.
+static KEEP_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+thread_local! {
+    /// The picture and texts [`present`] showed last (only for a test shot).
+    static SHOWN: std::cell::RefCell<Option<(Canvas, Vec<text::Line>)>> = const { std::cell::RefCell::new(None) };
+}
+
 pub(crate) fn present<'a>(
     canvas: &mut sdl3::render::WindowCanvas,
     texture: &mut sdl3::render::Texture,
@@ -946,6 +962,9 @@ pub(crate) fn present<'a>(
     text_texture: &mut Option<(sdl3::render::Texture<'a>, usize)>,
     text_shown: &mut Option<(Vec<text::Line>, usize)>,
 ) -> Result<()> {
+    if KEEP_SHOWN.load(std::sync::atomic::Ordering::Relaxed) {
+        SHOWN.with(|s| *s.borrow_mut() = Some((picture.clone(), lines.clone())));
+    }
     // the picture's size: Quagmire's 512 x 364, Sammy's 640 x 480
     let (width, height) = (picture.width, picture.height);
     texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
