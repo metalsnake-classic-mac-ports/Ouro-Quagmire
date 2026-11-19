@@ -1965,11 +1965,14 @@ Rust workspace (see README). What is ported and tested:
   ouro-framework's shared screens (`ouro_ui::menu`, `levels`, `keys`) in
   Sammy's look: the level selection lists levels 1-100 with their start
   view and the records (`records-sammy.json`, Quagmire's rules); the keys
-  page sets the keys and pad buttons both games share. No Password
-  Continue (the level selection), no registration form, no high scores
-  yet (with deaths in place of lives there is no game over to enter one
-  at: to decide). The Help is the original's own screen
-  (NOTES-Sammy.md, "The help"), with keys added. Gamepad in play: the
+  page sets the keys and pad buttons both games share (decided
+  2026-11-19). No Password Continue (the level selection), no
+  registration form; no high scores and no Erase High Scores (decided
+  2026-11-19: with deaths in place of lives there is no game over to
+  enter one at; the level records take their place); no "How to contact
+  the author" (its addresses are out of date and there are no newer
+  ones). The Help is the original's own screen (NOTES-Sammy.md, "The
+  help") without its "Why Register?" page, with keys added. Gamepad in play: the
   buttons as set, the left stick moves, the right stick aims (over
   Sammy's whole screen), Start the menu.
 - **Sammy's status bar by the ports' rules** (rules 1-3): at its left the

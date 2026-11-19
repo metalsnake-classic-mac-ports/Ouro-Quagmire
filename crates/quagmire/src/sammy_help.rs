@@ -6,6 +6,10 @@
 //! page; at the bottom the arrows go back and on, "Goto Menu" to page 1,
 //! "Exit Help" leaves.
 //!
+//! The port leaves out page 10, "Why Register?" (decided 2026-11-19: it
+//! plays as registered): its topic line is covered black on page 1, the
+//! last page is 9.
+//!
 //! The port adds keys (← → the pages, ↑ ↓ and Return the topics on page 1,
 //! Home the menu, Esc leaves) and a frame around the topic chosen by the
 //! keys. Not ported: the original slides each page in (CODE 2 0xe6a ff.)
@@ -18,8 +22,12 @@ use crate::sammy::{Assets, HEIGHT, WIDTH};
 
 /// The frame picture.
 const FRAME: i16 = 163;
-/// The pages: (picture, caption) by page 1..10 (CODE 2 0xd76's table).
-const PAGES: [(i16, i16); 10] = [(180, 162), (304, 303), (301, 300), (302, 300), (216, 300), (306, 305), (307, 305), (308, 305), (309, 310), (840, 841)];
+/// The pages: (picture, caption) by page 1..9 (CODE 2 0xd76's table; its
+/// tenth, (840, 841) "Why Register?", left out).
+const PAGES: [(i16, i16); 9] = [(180, 162), (304, 303), (301, 300), (302, 300), (216, 300), (306, 305), (307, 305), (308, 305), (309, 310)];
+const LAST: u8 = PAGES.len() as u8;
+/// Page 1's line "Why Register?" (its topic rect: page 10)
+const REGISTER: Rect = Rect::set(110, 269, 400, 294);
 /// The frame's place: centred on the 640 x 480 screen (CODE 2 0x115a).
 const LEFT: i16 = (WIDTH as i16 - 512) / 2;
 const TOP: i16 = (HEIGHT as i16 - 342) / 2;
@@ -33,19 +41,18 @@ const MENU: Rect = Rect::set(128, 312, 225, 333);
 const EXIT: Rect = Rect::set(300, 312, 383, 333);
 /// The topics on page 1 (in the frame) and the page each opens
 /// (CODE 2 0x132a ff.).
-const TOPICS: [(Rect, u8); 5] = [
+const TOPICS: [(Rect, u8); 4] = [
     (Rect::set(110, 103, 400, 128), 2),
     (Rect::set(110, 143, 400, 169), 3),
     (Rect::set(110, 187, 400, 213), 6),
     (Rect::set(110, 229, 400, 254), 9),
-    (Rect::set(110, 269, 400, 294), 10),
 ];
 
 /// The topics' frame (the port's): the help frame's green.
 const MARK: [u8; 3] = [0, 255, 0];
 
 pub struct Help {
-    /// 1..10
+    /// 1..=LAST
     page: u8,
     /// The topic the keys chose on page 1
     topic: usize,
@@ -71,12 +78,12 @@ impl Help {
         match sc {
             S::Escape => return false,
             S::Left if self.page > 1 => self.page -= 1,
-            S::Right if self.page < 10 => self.page += 1,
+            S::Right if self.page < LAST => self.page += 1,
             S::Home | S::M => self.page = 1,
             S::Up if self.page == 1 => self.topic = (self.topic + TOPICS.len() - 1) % TOPICS.len(),
             S::Down if self.page == 1 => self.topic = (self.topic + 1) % TOPICS.len(),
             S::Return | S::KpEnter | S::Space if self.page == 1 => self.page = TOPICS[self.topic].1,
-            S::Return | S::KpEnter | S::Space if self.page < 10 => self.page += 1,
+            S::Return | S::KpEnter | S::Space if self.page < LAST => self.page += 1,
             S::Return | S::KpEnter | S::Space => self.page = 1,
             _ => {}
         }
@@ -88,7 +95,7 @@ impl Help {
     pub fn click(&mut self, x: i16, y: i16) -> bool {
         if inside(BACK, x, y) && self.page > 1 {
             self.page -= 1;
-        } else if inside(ON, x, y) && self.page < 10 {
+        } else if inside(ON, x, y) && self.page < LAST {
             self.page += 1;
         } else if inside(MENU, x, y) {
             self.page = 1;
@@ -124,6 +131,7 @@ impl Help {
         put(page, PAGE);
         put(caption, CAPTION);
         if self.page == 1 {
+            c.fill(moved(REGISTER), [0; 3]);
             let r = moved(TOPICS[self.topic].0);
             for (a, b) in [((r.left, r.top), (r.right, r.top + 1)), ((r.left, r.bottom - 1), (r.right, r.bottom)), ((r.left, r.top), (r.left + 1, r.bottom)), ((r.right - 1, r.top), (r.right, r.bottom))] {
                 c.fill(Rect::set(a.0, a.1, b.0, b.1), MARK);
@@ -156,8 +164,10 @@ mod tests {
         h.key(Scancode::Return);
         assert_eq!(h.page, 9);
         h.key(Scancode::Right);
-        h.key(Scancode::Right);
-        assert_eq!(h.page, 10, "no page after the tenth");
+        assert_eq!(h.page, 9, "no page after the ninth (Why Register? left out)");
+        h.key(Scancode::Home);
+        assert!(h.click(LEFT + 200, TOP + 280));
+        assert_eq!(h.page, 1, "its topic does nothing");
         assert!(!h.key(Scancode::Escape));
     }
 }

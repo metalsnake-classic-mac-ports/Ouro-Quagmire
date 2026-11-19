@@ -95,9 +95,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       (playable since 2026-11-18, `sammy_play.rs`; the menus, level selection,
       keys page, help and gamepad since 2026-11-19: next Continue and rewind
       (Sammy's `Screen` keeps more than Quagmire's: saved backgrounds, buffers,
-      changed sheets), the help's slide and fades, the high scores (shown
-      where? entered when, with deaths in place of lives? - ask), "How to
-      contact the author", the ending's text lines and font - the strings into the pack -, what Abort Game after the
+      changed sheets), the help's slide and fades, the ending's text lines and font - the strings into the pack -, what Abort Game after the
       ending does with Continue, the name box and status bar against MAME's
       screenshot pixel by pixel); the game marks items taken, walls and enemies
       gone, levels solved

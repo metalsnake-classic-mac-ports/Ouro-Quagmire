@@ -431,8 +431,9 @@ the same clicks, without the slide and the fades, and adds keys: ← → the
 pages, ↑ ↓ and Return the topics on page 1 (framed in the frame's
 green), Home the topic page, Esc leaves.
 
-The registration page (10) is kept: it is the original's text, though
-the port plays as registered.
+Page 10, "Why Register?", is left out (decided 2026-11-19: the port plays
+as registered): its line on page 1 is covered black, its topic does
+nothing, the last page is 9.
 
 ## The main loop and New Game (2026-11-17)
 
