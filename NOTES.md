@@ -1986,7 +1986,10 @@ Rust workspace (see README). What is ported and tested:
   box. Not kept: the window without sprites and the sprites' places of
   the frame before (after a restore the first picture is the window
   itself). Menu: Continue (no game under way, one saved), Timeline (in a
-  game); the library offers Continue with the saved moment. Tested: a
+  game); the library offers Continue with the saved moment. The
+  previews of a saved or kept window (the library's, the timeline's)
+  draw the status bar's texts in, made from the saved game
+  (`timeline::Kept::texts`), for both games. Tested: a
   game stopped in levels 3, 7, 12 and 21, kept through the timeline's
   files and restored, plays on 400 frames exactly as the one that went
   on - state, sounds, window, offscreen, texts

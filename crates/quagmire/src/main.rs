@@ -710,7 +710,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                 c = Canvas::new(WIDTH, HEIGHT);
             }
             let theme = games::Styled { look: &look, fonts: &fonts };
-            let lines = timeline::screen::draw(&timeline_view, &mut timeline, &theme, &mut c, QUAGMIRE_SCREEN);
+            let lines = timeline::screen::draw::<render::Screen>(&timeline_view, &mut timeline, &theme, &mut c, QUAGMIRE_SCREEN);
             menu_canvas = c;
             present(&mut sys.canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
             sys.canvas.present();

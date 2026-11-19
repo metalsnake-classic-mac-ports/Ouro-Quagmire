@@ -45,6 +45,9 @@ pub trait Kept: Sized {
     fn rest(&self) -> serde_json::Value {
         serde_json::Value::Null
     }
+    /// The texts drawn over the window for `game` (the status bar's),
+    /// for the previews of a saved or kept window.
+    fn texts(game: &Game, fonts: &crate::text::Fonts) -> Vec<crate::text::Line>;
     /// The screen from its pictures and rest, for `game` (its level's
     /// pictures).
     fn restored(pictures: BTreeMap<String, Canvas>, rest: serde_json::Value, game: &Game) -> Result<Self>;
@@ -220,12 +223,13 @@ impl Timeline {
         format!("Level {} {}  ·  played {}:{:02}:{:02}  ·  {}  ·  {deaths}", n.game.level.number, n.game.level.name, s / 3600, s / 60 % 60, s % 60, local_hms(clock))
     }
 
-    /// The window of snapshot `k` (kept until another is asked for).
-    pub fn window(&mut self, k: usize) -> Option<&Canvas> {
+    /// The window of snapshot `k` with its texts drawn in (kept until
+    /// another is asked for; at twice the size, as `with_text` draws).
+    pub fn window<S: Kept>(&mut self, k: usize, fonts: &crate::text::Fonts) -> Option<&Canvas> {
         if self.preview.as_ref().is_none_or(|p| p.0 != k) {
             let n = self.nodes.get(k).filter(|n| !n.gone)?;
             let w = pictures(n).ok()?.remove(WINDOW)?;
-            self.preview = Some((k, w));
+            self.preview = Some((k, crate::with_text(&w, fonts, &S::texts(&n.game, fonts))));
         }
         self.preview.as_ref().map(|p| &p.1)
     }
@@ -376,7 +380,7 @@ mod tests {
         assert_eq!(t.nodes.len(), 6);
         assert_eq!(t.nodes[4].parent, Some(1));
         assert_eq!(ouro_ui::timeline::lanes(&t.tree()), vec![0, 0, 0, 0, 1, 1]);
-        assert!(t.window(3).is_some());
+        assert!(t.window::<Screen>(3, &crate::text::Fonts::load()).is_some());
 
         // saved and loaded: the same tree, states and pictures; a later
         // save writes only what is new
@@ -440,7 +444,7 @@ pub mod screen {
     use ouro_ui::{Key, Rect};
     use sdl3::keyboard::Scancode;
 
-    use super::Timeline;
+    use super::{Kept, Timeline};
     use crate::games::{Styled, scaled_into};
     use crate::render::Canvas;
     use crate::text::Line;
@@ -455,11 +459,12 @@ pub mod screen {
         view.mouse(i32::from(h), i32::from(v), click, &timeline.tree(), screen)
     }
 
-    pub fn draw(view: &ouro_ui::timeline::Timeline, timeline: &mut Timeline, theme: &Styled, c: &mut Canvas, screen: Rect) -> Vec<Line> {
+    /// The screen; `S` is the game's screen (its texts in the preview).
+    pub fn draw<S: Kept>(view: &ouro_ui::timeline::Timeline, timeline: &mut Timeline, theme: &Styled, c: &mut Canvas, screen: Rect) -> Vec<Line> {
         let tree = timeline.tree();
         let info = view.chosen.map(|k| timeline.info(k)).unwrap_or_default();
         let current = timeline.current();
-        let window = view.chosen.and_then(|k| timeline.window(k).cloned());
+        let window = view.chosen.and_then(|k| timeline.window::<S>(k, theme.fonts).cloned());
         view.draw(theme, c, screen, &tree, current, &info, |c, r| {
             if let Some(w) = &window {
                 scaled_into(c, r, w);

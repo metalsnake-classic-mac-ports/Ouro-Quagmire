@@ -466,6 +466,12 @@ impl Screen {
     /// drawn) and its time; the deaths after one robot card; the score
     /// (New York 18, CODE 2 0x5806).
     pub fn lines(&self, game: &Game, fonts: &Fonts) -> Vec<Line> {
+        Screen::texts(game, fonts)
+    }
+
+    /// [`Screen::lines`]: they come from the game alone (for a saved
+    /// picture's preview too).
+    pub fn texts(game: &Game, fonts: &Fonts) -> Vec<Line> {
         let mut out = Vec::new();
         let s = game.level_frames / 30;
         let (name, size) = crate::render::fit_name(fonts, &game.level.name, NAME_WIDTH);
@@ -555,6 +561,10 @@ impl crate::timeline::Kept for Screen {
             v.push((format!("sheet{id}"), c));
         }
         v
+    }
+
+    fn texts(game: &Game, fonts: &Fonts) -> Vec<Line> {
+        Screen::texts(game, fonts)
     }
 
     fn rest(&self) -> serde_json::Value {

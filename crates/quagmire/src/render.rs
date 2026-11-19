@@ -365,6 +365,12 @@ impl Screen {
     /// box the original draws at the top left (seg2:0x428) is left out: the
     /// status bar names the level.
     pub fn lines(&self, game: &Game, fonts: &Fonts) -> Vec<Line> {
+        Screen::texts(game, fonts)
+    }
+
+    /// [`Screen::lines`]: they come from the game alone (for a saved
+    /// picture's preview too).
+    pub fn texts(game: &Game, fonts: &Fonts) -> Vec<Line> {
         let mut out = Vec::new();
         let s = game.level_frames / 30;
         let (name, size) = fit_name(fonts, &game.level.name, NAME_WIDTH);
@@ -765,6 +771,10 @@ fn draw_sprite(out: &mut Canvas, s: &Sprite, set: i16, assets: &Assets) {
 impl crate::timeline::Kept for Screen {
     fn pictures(&self) -> Vec<(String, &Canvas)> {
         vec![("offscreen".into(), &self.offscreen), ("window".into(), &self.window)]
+    }
+
+    fn texts(game: &Game, fonts: &Fonts) -> Vec<Line> {
+        Screen::texts(game, fonts)
     }
 
     fn restored(mut pictures: std::collections::BTreeMap<String, Canvas>, _rest: serde_json::Value, game: &Game) -> Result<Screen> {

@@ -512,7 +512,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             if c.width != WIDTH || c.height != HEIGHT {
                 c = Canvas::new(WIDTH, HEIGHT);
             }
-            let lines = timeline::screen::draw(&timeline_view, &mut timeline, &theme, &mut c, SCREEN);
+            let lines = timeline::screen::draw::<Screen>(&timeline_view, &mut timeline, &theme, &mut c, SCREEN);
             menu_canvas = c;
             present(&mut sys.canvas, &mut texture, &creator, &menu_canvas, &fonts, lines, &mut text_texture, &mut text_shown)?;
             sys.canvas.present();

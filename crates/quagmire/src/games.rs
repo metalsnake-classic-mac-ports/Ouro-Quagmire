@@ -421,9 +421,15 @@ pub(crate) fn scaled_into(c: &mut Canvas, r: Rect, src: &Canvas) {
 /// the window as left and a line about it.
 type Saved = [Option<(Canvas, String)>; 2];
 
-fn saved_games() -> Saved {
+/// The window as left with its texts (the status bar's) drawn in.
+fn saved_games(fonts: &Fonts) -> Saved {
     GameId::ALL.map(|g| {
-        let (game, screen) = crate::save::peek(g.save_folder())?;
+        let (game, window) = crate::save::peek(g.save_folder())?;
+        let texts = match g {
+            GameId::Quagmire => crate::render::Screen::texts(&game, fonts),
+            GameId::Sammy => crate::sammy_screen::Screen::texts(&game, fonts),
+        };
+        let screen = crate::with_text(&window, fonts, &texts);
         let deaths = if game.deaths == 1 { "1 death".to_string() } else { format!("{} deaths", game.deaths) };
         Some((screen, format!("Saved: level {} {}, {deaths}", game.level.number, game.level.name)))
     })
@@ -518,7 +524,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
     };
     let mut mouse_moved = false;
     let mut kept = Kept::load();
-    let saved = saved_games();
+    let saved = saved_games(fonts);
     let mut library = ouro_ui::library::Library::new(games(packs, &kept, &saved), kept.last.as_deref());
     let mut browser: Option<ouro_ui::browser::Browser> = None;
     let what = |p: &Path| note(p);
