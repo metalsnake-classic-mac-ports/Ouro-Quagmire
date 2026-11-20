@@ -68,7 +68,7 @@ The tests against the original are skipped when `re/work` is missing.
 Quagmire's sequel (Tony Small, 1995) is ported in the same workspace and
 chosen in the game library: Play starts a new game, "Title and menu" its
 menu over the title - New Game, Levels (any of the 100, with your times),
-Set Controls, the original's Help, Sound. In play Esc opens the menu. Its pack is made from Sammy's application
+Options (sound, scaling, full screen, the keys), the original's Help. In play Esc opens the menu. Its pack is made from Sammy's application
 (MacBinary or resource fork) by the same tool; with a pack on the command
 line the game plays it directly:
 

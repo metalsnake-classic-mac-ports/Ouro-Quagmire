@@ -1,6 +1,7 @@
 //! The settings kept between runs, in SDL's pref folder
 //! (`Ouro Quagmire/settings.txt`, `name = value` lines as in S.C.Out): for
-//! now the game keys. The original kept its keys in "Quagmire Prefs"
+//! the game keys and pad buttons, the sound, the picture's scaling and full
+//! screen (both games share them). The original kept its keys in "Quagmire Prefs"
 //! (seg1:0x510e) and set them in its own dialog (Set Controls, NOTES.md);
 //! the port sets them in a modern menu page instead (the Ouro ports' rule:
 //! any key, a key in use is swapped), with a gamepad's buttons beside them
@@ -45,6 +46,12 @@ pub struct Settings {
     /// The crawler's middle frame shown (BUGS.md; Debug submenu; saved as
     /// `debug_crawler = original` only when not the default, fixed)
     pub fix_crawler: bool,
+    /// The sound on (the original's Game → Sound, not kept by it)
+    pub sound: bool,
+    /// The picture scaled by whole multiples (sharp), else as large as the
+    /// window allows (the port's; `scaling = whole | fill`)
+    pub integer_scaling: bool,
+    pub fullscreen: bool,
 }
 
 /// How sheet 133 is drawn: as the original (its region leaves out some
@@ -62,11 +69,6 @@ pub enum Edge {
 
 impl Edge {
     pub const ALL: [Edge; 3] = [Edge::Original, Edge::Fixed, Edge::Full];
-
-    /// The next one in the menu (round).
-    pub fn next(self) -> Edge {
-        Edge::ALL[(Edge::ALL.iter().position(|&e| e == self).unwrap() + 1) % Edge::ALL.len()]
-    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -93,7 +95,7 @@ pub const DEFAULT_KEYS: [Scancode; KEYS] = [Scancode::A, Scancode::D, Scancode::
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full, fix_crawler: true }
+        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full, fix_crawler: true, sound: true, integer_scaling: true, fullscreen: false }
     }
 }
 
@@ -115,8 +117,12 @@ impl Settings {
     /// The saved settings, or the defaults (for each line not there or not
     /// understood).
     pub fn load() -> Settings {
+        path().and_then(|p| std::fs::read_to_string(p).ok()).map_or_else(Settings::default, |t| Settings::parse(&t))
+    }
+
+    /// Settings from the file's text.
+    fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
-        let Some(text) = path().and_then(|p| std::fs::read_to_string(p).ok()) else { return s };
         for line in text.lines() {
             let Some((name, value)) = line.split_once('=') else { continue };
             if let Some(i) = KEY_NAMES.iter().position(|k| k.eq_ignore_ascii_case(name.trim()))
@@ -137,23 +143,36 @@ impl Settings {
             if name.trim() == "debug_crawler" {
                 s.fix_crawler = value.trim() != "original";
             }
+            match (name.trim(), value.trim()) {
+                ("sound", v) => s.sound = v != "off",
+                ("scaling", v) => s.integer_scaling = v != "fill",
+                ("fullscreen", v) => s.fullscreen = v == "on",
+                _ => {}
+            }
         }
         s
     }
 
     pub fn save(&self) {
         let Some(p) = path() else { return };
+        if let Err(e) = std::fs::write(&p, self.text()) {
+            eprintln!("cannot save the settings to {}: {e}", p.display());
+        }
+    }
+
+    /// The settings file's text.
+    fn text(&self) -> String {
         let mut text: String = KEY_NAMES.iter().zip(self.keys).map(|(n, k)| format!("{n} = {}\n", k.name())).collect();
         text.extend(PAD_NAMES.iter().zip(self.pad).map(|(n, p)| format!("{n} = {}\n", p.id())));
+        let on = |b: bool| if b { "on" } else { "off" };
+        text.push_str(&format!("sound = {}\nscaling = {}\nfullscreen = {}\n", on(self.sound), if self.integer_scaling { "whole" } else { "fill" }, on(self.fullscreen)));
         if self.edge != Edge::default() {
             text.push_str(&format!("debug_platform_edge = {}\n", self.edge.id()));
         }
         if !self.fix_crawler {
             text.push_str("debug_crawler = original\n");
         }
-        if let Err(e) = std::fs::write(&p, text) {
-            eprintln!("cannot save the settings to {}: {e}", p.display());
-        }
+        text
     }
 
     /// Give `action` the key `code`; an action that had it gets the old key
@@ -177,6 +196,14 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn round_trip_through_the_file() {
+        let mut s = Settings { sound: false, integer_scaling: false, fullscreen: true, edge: Edge::Original, fix_crawler: false, ..Settings::default() };
+        s.set_key(0, Scancode::J);
+        assert_eq!(Settings::parse(&s.text()), s);
+        assert_eq!(Settings::parse(""), Settings::default());
+    }
 
     #[test]
     fn a_key_in_use_is_swapped() {

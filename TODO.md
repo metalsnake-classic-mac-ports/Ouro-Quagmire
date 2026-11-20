@@ -103,7 +103,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       does not hit); seed it with values from a recorded run
 
 ## Later (postponed 2026-11-13: too little gain for the effort for now)
-- [ ] **Input recordings for the differential tests.** An option in the Debug submenu
+- [ ] **Input recordings for the differential tests.** An option on the options page (with `--debug`)
       records the core's input per frame (`Input`: the original's key codes, mouse,
       button, `ticks`; with the seed, start level or snapshot and the core switches; a
       rewind cuts the recording and goes on as a branch) into a small text file. Gain:

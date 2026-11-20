@@ -1,0 +1,97 @@
+//! The options page of both games' menus (ouro-ui's `options`, the Ouro
+//! ports' rule 9): the sound (the original's Game → Sound), the picture's
+//! scaling and full screen (the port's), the keys page, and with `--debug`
+//! the options for comparing with the original (the platform edges, the
+//! crawler's frames; BUGS.md). One setting for both games.
+
+use ouro_ui::options::{Row, on_off};
+
+use crate::settings::Settings;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Item {
+    Sound,
+    Scaling,
+    Fullscreen,
+    /// The keys page
+    Keys,
+    Edge,
+    Crawler,
+    /// Everything but the keys back to the defaults
+    Defaults,
+}
+
+/// The rows; the debug options only with `--debug`.
+pub fn items(debug: bool) -> Vec<Item> {
+    let mut v = vec![Item::Sound, Item::Scaling, Item::Fullscreen, Item::Keys];
+    if debug {
+        v.extend([Item::Edge, Item::Crawler]);
+    }
+    v.push(Item::Defaults);
+    v
+}
+
+pub fn rows(items: &[Item], s: &Settings) -> Vec<Row> {
+    items
+        .iter()
+        .map(|i| match i {
+            Item::Sound => Row::setting("Sound", on_off(s.sound), "The game's sounds"),
+            Item::Scaling => Row::setting(
+                "Scaling",
+                if s.integer_scaling { "Whole multiples (sharp)" } else { "Fill the window" },
+                "The picture scaled by whole multiples, or as large as the window allows",
+            ),
+            Item::Fullscreen => Row::setting("Full Screen", on_off(s.fullscreen), "The whole screen, or a window"),
+            Item::Keys => Row::action("Set Controls...", "The keys and gamepad buttons of both games"),
+            // BUGS.md: the original leaves the red platforms' right ends
+            // with a white top edge
+            Item::Edge => Row::setting("Platform Edges", s.edge.name(), "Debug: the red platforms' edges as the original draws them, or fixed"),
+            // BUGS.md: the original never shows the crawler's middle frame
+            Item::Crawler => Row::setting("Crawler Frames", if s.fix_crawler { "Fixed" } else { "Original" }, "Debug: the crawler's middle frame shown, or never as in the original"),
+            Item::Defaults => Row::action("Defaults", "Sound, scaling and full screen as at first (the keys stay)"),
+        })
+        .collect()
+}
+
+/// Step a setting by `step` (-1 back, 1 on); all have two or three values.
+pub fn change(s: &mut Settings, item: Item, step: i32) {
+    match item {
+        Item::Sound => s.sound = !s.sound,
+        Item::Scaling => s.integer_scaling = !s.integer_scaling,
+        Item::Fullscreen => s.fullscreen = !s.fullscreen,
+        Item::Edge => {
+            let all = crate::settings::Edge::ALL;
+            let k = all.iter().position(|&e| e == s.edge).unwrap_or(0) as i32;
+            s.edge = all[(k + step).rem_euclid(all.len() as i32) as usize];
+        }
+        Item::Crawler => s.fix_crawler = !s.fix_crawler,
+        Item::Defaults => {
+            let d = Settings::default();
+            *s = Settings { sound: d.sound, integer_scaling: d.integer_scaling, fullscreen: d.fullscreen, ..*s };
+        }
+        Item::Keys => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Edge;
+
+    #[test]
+    fn steps_and_defaults() {
+        let mut s = Settings::default();
+        change(&mut s, Item::Edge, 1);
+        assert_eq!(s.edge, Edge::Original, "round the end");
+        change(&mut s, Item::Edge, -1);
+        assert_eq!(s.edge, Edge::Full);
+        change(&mut s, Item::Scaling, -1);
+        change(&mut s, Item::Sound, 1);
+        s.keys[0] = sdl3::keyboard::Scancode::J;
+        change(&mut s, Item::Defaults, 1);
+        assert!(s.integer_scaling && s.sound);
+        assert_eq!(s.keys[0], sdl3::keyboard::Scancode::J, "the keys stay");
+        assert!(!items(false).contains(&Item::Edge));
+        assert_eq!(rows(&items(true), &s).len(), 7);
+    }
+}

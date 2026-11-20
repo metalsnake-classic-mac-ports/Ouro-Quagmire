@@ -19,6 +19,7 @@ mod games;
 mod keys;
 mod menu;
 mod movie;
+mod options;
 mod pad;
 mod records;
 mod render;
@@ -44,7 +45,7 @@ use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::{Keycode, Scancode};
 use sdl3::pixels::PixelFormat;
 use sdl3::render::ScaleMode;
-use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
+use sdl3::sys::render::{SDL_LOGICAL_PRESENTATION_INTEGER_SCALE, SDL_LOGICAL_PRESENTATION_LETTERBOX};
 
 use render::{Assets, Canvas, HEIGHT, WIDTH};
 
@@ -135,7 +136,7 @@ fn main() -> Result<()> {
                 i += 1;
             }
             "--menu" => {
-                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels|levels-intro|levels-locked|controls|debug"))?);
+                menu_page = Some(args.get(i + 1).cloned().ok_or_else(|| anyhow!("--menu main|levels|levels-intro|levels-locked|options|controls|debug"))?);
                 i += 1;
             }
             "--frames" => {
@@ -171,7 +172,7 @@ fn main() -> Result<()> {
         let fonts = text::Fonts::load();
         let mut m = menu::Menu::new(scripts.iter().map(|s| s.name.clone()).collect());
         m.debug = debug || page == "debug";
-        m.edge = edge.unwrap_or_default();
+        m.settings.edge = edge.unwrap_or_default();
         // levels: level 15; levels-intro: the intro; levels-locked: the
         // movie after level 10 (locked: no records here)
         let downs = match page.as_str() {
@@ -187,16 +188,15 @@ fn main() -> Result<()> {
                 m.key(Scancode::Down);
             }
         }
-        if page == "debug" {
-            // New Game, Levels, Set Controls, Help, Sound, Debug
-            for _ in 0..5 {
-                m.key(Scancode::Down);
-            }
+        if matches!(page.as_str(), "options" | "debug" | "controls") {
+            // New Game, Levels, Options
+            m.key(Scancode::Down);
+            m.key(Scancode::Down);
             m.key(Scancode::Return);
         }
         if page == "controls" {
-            // Set Controls, jump on the up arrow
-            for _ in 0..2 {
+            // Sound, Scaling, Full Screen, Set Controls...; jump on the up arrow
+            for _ in 0..3 {
                 m.key(Scancode::Down);
             }
             m.key(Scancode::Return);
@@ -224,7 +224,7 @@ fn main() -> Result<()> {
         credits.update(end);
         let look = games::Look::new(games::GameId::Quagmire, &files);
         let theme = games::Styled { look: &look, fonts: &fonts };
-        let lines = m.draw(&theme, &mut c, &assets, None, true, &records::Records::default(), preview.as_ref(), |c| credits.draw(c, end, &assets, &fonts));
+        let lines = m.draw(&theme, &mut c, &assets, None, &records::Records::default(), preview.as_ref(), |c| credits.draw(c, end, &assets, &fonts));
         return write_bmp(out, &with_text(&c, &fonts, &lines));
     }
     if let Some(out) = screenshot {
@@ -325,6 +325,15 @@ impl Sys {
         let shot = std::env::var("OURO_SHOT").ok().map(|f| (f, shot_at));
         KEEP_SHOWN.store(shot.is_some(), std::sync::atomic::Ordering::Relaxed);
         Ok(Sys { sdl, _video: video, canvas, events, vsync, script: key_script(), shot, pass: 0 })
+    }
+
+    /// The picture of `width` x `height` in the window as the settings say:
+    /// scaled by whole multiples or as large as the window allows, full
+    /// screen or not.
+    pub fn display(&mut self, width: usize, height: usize, s: &settings::Settings) {
+        let mode = if s.integer_scaling { SDL_LOGICAL_PRESENTATION_INTEGER_SCALE } else { SDL_LOGICAL_PRESENTATION_LETTERBOX };
+        let _ = self.canvas.set_logical_size(width as u32, height as u32, mode);
+        let _ = self.canvas.window_mut().set_fullscreen(s.fullscreen);
     }
 
     /// A pass of a screen's loop begins: the test keys due now are sent;
@@ -436,12 +445,14 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     };
     let debug = mode.debug;
     let start = start_quagmire;
-    let _ = sys.canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    let mut settings = settings::Settings::load();
+    sys.display(WIDTH, HEIGHT, &settings);
     sys.canvas.window_mut().set_title("Quagmire")?;
     let creator = sys.canvas.texture_creator();
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
     let mut audio = audio::Audio::open(&sys.sdl, audio::load(files));
+    audio.on = settings.sound;
     // the library's Continue and Play
     let mut pending = match open {
         Open::Continue => Some(menu::Action::Continue),
@@ -454,7 +465,6 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs() as u32) | 1;
     let names: Vec<String> = scripts.iter().map(|s| s.name.clone()).collect();
     let mut game = Game::new(scripts, seed);
-    let mut settings = settings::Settings::load();
     // straight into a level with --level, else the menu over the title
     let all_scripts = game.scripts.clone();
     let mut records = records::Records::load();
@@ -462,9 +472,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     let mut previews: std::collections::BTreeMap<i16, Canvas> = std::collections::BTreeMap::new();
     let mut stills: std::collections::BTreeMap<&str, Option<Canvas>> = std::collections::BTreeMap::new();
     let mut menu = menu::Menu::new(names);
-    menu.controls = settings;
-    menu.edge = settings.edge;
-    menu.fix_crawler = settings.fix_crawler;
+    menu.settings = settings;
     menu.debug = debug;
     assets.set_edge(settings.edge);
     let mut pad = pad::Pad::new(&sys.sdl);
@@ -653,24 +661,18 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                 in_menu = false;
                 fading = Some(fade::Fade::new(last_view.clone(), last_lines.clone(), fade::START_OUT, Instant::now()));
             }
-            Some(menu::Action::Sound) => audio.on = !audio.on,
-            Some(menu::Action::Edge) => {
-                settings.edge = settings.edge.next();
-                menu.edge = settings.edge;
-                settings.save();
-                assets.set_edge(settings.edge);
-                screen.refresh_edge(&game, &assets)?;
-                // the level list's start pictures, made with the old sheet
-                previews.clear();
-            }
-            Some(menu::Action::Crawler) => {
-                settings.fix_crawler = !settings.fix_crawler;
-                menu.fix_crawler = settings.fix_crawler;
-                settings.save();
-            }
-            Some(menu::Action::Controls(c)) => {
-                settings.keys = c.keys;
-                settings.pad = c.pad;
+            Some(menu::Action::Settings(new)) => {
+                if new.edge != settings.edge {
+                    assets.set_edge(new.edge);
+                    screen.refresh_edge(&game, &assets)?;
+                    // the level list's start pictures, made with the old sheet
+                    previews.clear();
+                }
+                if (new.integer_scaling, new.fullscreen) != (settings.integer_scaling, settings.fullscreen) {
+                    sys.display(WIDTH, HEIGHT, &new);
+                }
+                audio.on = new.sound;
+                settings = new;
                 settings.save();
             }
             Some(menu::Action::Quit) => return quit(&game, &screen, &mut timeline),
@@ -749,7 +751,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                 };
                 let now = Instant::now();
                 let theme = games::Styled { look: &look, fonts: &fonts };
-                let l = menu.draw(&theme, &mut c, &assets, behind, audio.on, &records, preview, |c| {
+                let l = menu.draw(&theme, &mut c, &assets, behind, &records, preview, |c| {
                     credits.update(now);
                     credits.draw(c, now, &assets, &fonts);
                 });
@@ -819,7 +821,12 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                 match game.menu {
                     Some(MenuCommand::Quit) => return quit(&game, &screen, &mut timeline),
                     Some(MenuCommand::Pause) => game.paused = true,
-                    Some(MenuCommand::Sound) => audio.on = !audio.on,
+                    Some(MenuCommand::Sound) => {
+                        settings.sound = !settings.sound;
+                        audio.on = settings.sound;
+                        menu.settings = settings;
+                        settings.save();
+                    }
                     Some(MenuCommand::Abort) => {
                         // leaving the game keeps it for Continue
                         keep(&game, &screen, &mut timeline);

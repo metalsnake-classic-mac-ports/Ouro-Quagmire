@@ -1896,7 +1896,7 @@ Rust workspace (see README). What is ported and tested:
   the sprite queue `Game::sprites` in its order but never into the
   status bar band (y 292..344), PICT 129 as the status bar (its
   contents - energy, score, lives, projectiles, password - not yet).
-  Integer scaling; `--screenshot FILE.bmp` writes level N's picture
+  Integer scaling (an option since 2026-11-20); `--screenshot FILE.bmp` writes level N's picture
   without a window, with `--frames F` the screen after F frames without
   input. Level 1 compared with the original's screenshot (gamma
   undone): both domes, the platforms and the background equal pixel for
@@ -1961,8 +1961,9 @@ Rust workspace (see README). What is ported and tested:
   Form, Quit; Game: Pause, Sound, Set Controls, Erase High Scores, Help,
   How to contact the author) is replaced, as Quagmire's, by a menu in the
   title's navy box (where the original lists its high scores): Resume (in
-  a game), New Game, Levels, Set Controls, Help, Sound, Quit. They are
-  ouro-framework's shared screens (`ouro_ui::menu`, `levels`, `keys`) in
+  a game), New Game, Levels, Options, Help, Quit. They are
+  ouro-framework's shared screens (`ouro_ui::menu`, `levels`, `options`,
+  `keys`) in
   Sammy's look: the level selection lists levels 1-100 with their start
   view and the records (`records-sammy.json`, Quagmire's rules); the keys
   page sets the keys and pad buttons both games share (decided
@@ -2016,7 +2017,7 @@ Rust workspace (see README). What is ported and tested:
   the dithered look.
 - **The crawler's middle frame** shown (BUGS.md): a core switch,
   `Game::fix_crawler`, on in the game, off in the differential tests;
-  Debug submenu "Crawler Frames: Original | Fixed".
+  with `--debug` the options page has "Crawler Frames: Original | Fixed".
 - **Sammy's ending without a password** (the Ouro ports' rule 2, no
   passwords): the ending's last line, "Password: " and a password, is not
   shown; its time stays (`Stamp::EndingText` 17, the frontend's choice).
@@ -2203,9 +2204,17 @@ Rust workspace (see README). What is ported and tested:
 - **No name box**: the original's "Level n  name" box at the top left
   (seg2:0x428, see "The name box") is left out (decided by the user
   2026-11-12) - the status bar names the level.
+- **Options** (rule 9, 2026-11-20): one page for both games (ouro-ui's
+  `options`), from the main menu: Sound (the original's Game → Sound,
+  now kept between runs), Scaling (whole multiples, sharp, the default;
+  or as large as the window allows), Full Screen, Set Controls...,
+  Defaults (all but the keys), Back; with `--debug` also the platform
+  edges and the crawler's frames. Saved at once in `settings.txt`
+  (`sound = on`, `scaling = whole | fill`, `fullscreen = off`); the game
+  library takes the same scaling and full screen.
 - **Set Controls** (decided by the user 2026-11-12, a rule for all Ouro
   ports): not the original's keys dialog (see "Set Controls") but a page
-  of the main menu like S.C.Out's keys page: the six actions (in the
+  of the options page like S.C.Out's keys page: the six actions (in the
   dialog's order, UP above DOWN/DUCK) with their keys and pad buttons,
   Defaults, Back (ouro-ui's keys page, one setting with Sammy's);
   Return on a row, then any key (not Escape, Backspace, Command / Ctrl,
@@ -2301,8 +2310,7 @@ Rust workspace (see README). What is ported and tested:
   `sheets/133-full.png` drawn wholly without the region (also row 17,
   columns 0-57, the middles' edge, and the item's pixels at rows 18-19
   and 27-28, columns 109-112). Full Fixed is the default
-  (decided 2026-11-13). The Debug submenu (shown in the main menu only
-  when started with `--debug`) has "Platform Edges: Original / Fixed /
+  (decided 2026-11-13). With `--debug` the options page has "Platform Edges: Original / Fixed /
   Full Fixed" to compare; it picks the sheet (`Assets::set_edge`; saved
   as `debug_platform_edge` only when not the default; the old
   `platform_edge` key, written as `original` while that was the

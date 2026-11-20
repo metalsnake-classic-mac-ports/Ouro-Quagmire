@@ -3,7 +3,9 @@
 //! status bar's yellow on black), as Sammy's menus are. The main menu sits
 //! over the title picture (PICT 128) under its rail; the level selection
 //! lists the story sequences at their places between the levels; the keys
-//! page is the one Sammy shares (one setting for both games). They replace
+//! page is the one Sammy shares (one setting for both games), reached from
+//! the options page (`crate::options`: sound, scaling, full screen). They
+//! replace
 //! the original's menu bar (File: New Game, Abort Game, Password Continue,
 //! Review Movies, Print Registration Form, Quit; Game: Pause, Sound, Set
 //! Controls, Help) by the Ouro ports' rules: Resume / Continue first, a
@@ -11,8 +13,8 @@
 //! in place of Review Movies), no registration form, and the keys set in a
 //! list of the actions (any key, and a gamepad's buttons) instead of the
 //! original's keys dialog. The help keeps the original's own pages. With
-//! `--debug` a Debug submenu holds options for comparing (the platform
-//! edges, the crawler's frames).
+//! `--debug` the options page also holds options for comparing (the
+//! platform edges, the crawler's frames).
 
 use ouro_ui::{Ink, Role, Theme};
 use quagmire_core::rect::Rect;
@@ -41,14 +43,9 @@ pub enum Action {
     Level(i16),
     /// A movie chosen in the level selection (played if unlocked)
     Movie(&'static str),
-    Sound,
-    /// The platform-edge option toggled
-    Edge,
-    /// The crawler option toggled
-    Crawler,
     Quit,
-    /// A key or pad binding changed (saved at once)
-    Controls(Settings),
+    /// A setting, key or pad binding changed (applied and saved at once)
+    Settings(Settings),
     /// Escape on the title: back to the game library
     Games,
 }
@@ -60,15 +57,8 @@ enum Item {
     Timeline,
     NewGame,
     Levels,
-    Controls,
+    Options,
     Help,
-    Sound,
-    Edge,
-    Crawler,
-    /// The Debug submenu (shown with `--debug`)
-    Debug,
-    /// Back from the Debug submenu
-    Back,
     Quit,
 }
 
@@ -83,9 +73,9 @@ pub enum Entry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Main,
-    /// The Debug submenu, drawn as the main page
-    Debug,
     Levels,
+    /// Sound, scaling, full screen (and the debug options)
+    Options,
     /// A help page (index into `HELP`)
     Help(usize),
     /// The game's keys and pad buttons
@@ -119,18 +109,15 @@ pub struct Menu {
     pub saved: bool,
     /// The levels' names
     names: Vec<String>,
-    /// The game's keys and pad buttons
-    pub controls: Settings,
-    /// The platform-edge option (the label shows it)
-    pub edge: crate::settings::Edge,
-    /// The crawler option (the label shows it)
-    pub fix_crawler: bool,
-    /// Started with `--debug`: the main page offers the Debug submenu
+    /// The settings the options and keys pages show and change
+    pub settings: Settings,
+    /// Started with `--debug`: the options page has the debug options
     pub debug: bool,
     /// Started from the game library: Escape on the title goes back to it
     pub from_library: bool,
     main: ouro_ui::menu::Menu,
     levels: ouro_ui::levels::Levels,
+    options: ouro_ui::options::Options,
     keys: ouro_ui::keys::Keys,
 }
 
@@ -156,13 +143,12 @@ impl Menu {
             game: false,
             saved: false,
             names,
-            controls: Settings::default(),
-            edge: Default::default(),
-            fix_crawler: true,
+            settings: Settings::default(),
             debug: false,
             from_library: false,
             main: Default::default(),
             levels: Default::default(),
+            options: Default::default(),
             keys: Default::default(),
         }
     }
@@ -197,11 +183,8 @@ impl Menu {
         }
     }
 
-    /// The rows of the main page or the Debug submenu.
+    /// The rows of the main page.
     fn items(&self) -> Vec<Item> {
-        if self.page == Page::Debug {
-            return vec![Item::Edge, Item::Crawler, Item::Back];
-        }
         let mut v = Vec::new();
         if self.game {
             v.push(Item::Resume);
@@ -209,49 +192,41 @@ impl Menu {
         } else if self.saved {
             v.push(Item::Continue);
         }
-        v.extend([Item::NewGame, Item::Levels, Item::Controls, Item::Help, Item::Sound]);
-        if self.debug {
-            v.push(Item::Debug);
-        }
-        v.push(Item::Quit);
+        v.extend([Item::NewGame, Item::Levels, Item::Options, Item::Help, Item::Quit]);
         v
     }
 
-    fn label(&self, item: Item, sound: bool) -> String {
+    fn label(&self, item: Item) -> &'static str {
         match item {
-            Item::Resume => "Resume".into(),
-            Item::Continue => "Continue".into(),
-            Item::Timeline => "Timeline".into(),
-            Item::NewGame => "New Game".into(),
-            Item::Levels => "Levels".into(),
-            Item::Controls => "Set Controls".into(),
-            Item::Help => "Help".into(),
-            Item::Sound => format!("Sound: {}", if sound { "On" } else { "Off" }),
-            // BUGS.md: the original leaves the red platforms' right ends
-            // with a white top edge
-            Item::Edge => format!("Platform Edges: {}", self.edge.name()),
-            // BUGS.md: the original never shows the crawler's middle frame
-            Item::Crawler => format!("Crawler Frames: {}", if self.fix_crawler { "Fixed" } else { "Original" }),
-            Item::Debug => "Debug".into(),
-            Item::Back => "Back".into(),
-            Item::Quit => "Quit".into(),
+            Item::Resume => "Resume",
+            Item::Continue => "Continue",
+            Item::Timeline => "Timeline",
+            Item::NewGame => "New Game",
+            Item::Levels => "Levels",
+            Item::Options => "Options",
+            Item::Help => "Help",
+            Item::Quit => "Quit",
         }
     }
 
-    fn menu_entries(&self, sound: bool) -> Vec<ouro_ui::menu::Entry> {
-        self.items().into_iter().map(|i| ouro_ui::menu::Entry::new(self.label(i, sound))).collect()
+    fn menu_entries(&self) -> Vec<ouro_ui::menu::Entry> {
+        self.items().into_iter().map(|i| ouro_ui::menu::Entry::new(self.label(i))).collect()
+    }
+
+    /// The options page's rows.
+    fn option_items(&self) -> Vec<crate::options::Item> {
+        crate::options::items(self.debug)
     }
 
     /// A key pressed in the menu.
     pub fn key(&mut self, code: Scancode) -> Option<Action> {
         match self.page {
-            Page::Main | Page::Debug => {
+            Page::Main => {
                 let items = self.items();
                 // the entries' labels do not matter for the keys
                 let entries: Vec<_> = items.iter().map(|_| ouro_ui::menu::Entry::new("")).collect();
                 match self.main.key(ui_key(code)?, &entries)? {
                     ouro_ui::menu::Choice::Take(k) => return self.choose(items[k]),
-                    ouro_ui::menu::Choice::Back if self.page == Page::Debug => self.back(Item::Debug),
                     ouro_ui::menu::Choice::Back if self.game => return Some(Action::Resume),
                     ouro_ui::menu::Choice::Back if self.from_library => return Some(Action::Games),
                     ouro_ui::menu::Choice::Back => {}
@@ -264,6 +239,12 @@ impl Menu {
                     ouro_ui::levels::Choice::Back => self.back(Item::Levels),
                 }
             }
+            Page::Options => {
+                let items = self.option_items();
+                let rows = crate::options::rows(&items, &self.settings);
+                let choice = self.options.key(ui_key(code)?, &rows)?;
+                return self.options_choice(choice);
+            }
             Page::Controls if self.keys.waiting => {
                 // Escape cancels; the menu's and the shortcuts' keys cannot
                 // be taken, nor a key for throwing (the mouse button's)
@@ -271,9 +252,9 @@ impl Menu {
                 if code == Scancode::Escape {
                     self.keys.done();
                 } else if !crate::settings::reserved(code) && action < KEYS {
-                    self.controls.set_key(action, code);
+                    self.settings.set_key(action, code);
                     self.keys.done();
-                    return Some(Action::Controls(self.controls));
+                    return Some(Action::Settings(self.settings));
                 }
             }
             Page::Controls => {
@@ -295,11 +276,35 @@ impl Menu {
             // the page waits for the key or button now
             ouro_ui::keys::Choice::Change(_) => None,
             ouro_ui::keys::Choice::Defaults => {
-                self.controls = Settings { edge: self.controls.edge, fix_crawler: self.controls.fix_crawler, ..Settings::default() };
-                Some(Action::Controls(self.controls))
+                let d = Settings::default();
+                self.settings = Settings { keys: d.keys, pad: d.pad, ..self.settings };
+                Some(Action::Settings(self.settings))
             }
             ouro_ui::keys::Choice::Back => {
-                self.back(Item::Controls);
+                self.page = Page::Options;
+                None
+            }
+        }
+    }
+
+    fn options_choice(&mut self, choice: ouro_ui::options::Choice) -> Option<Action> {
+        let items = self.option_items();
+        match choice {
+            ouro_ui::options::Choice::Change(k, step) => {
+                crate::options::change(&mut self.settings, items[k], step);
+                Some(Action::Settings(self.settings))
+            }
+            ouro_ui::options::Choice::Take(k) if items[k] == crate::options::Item::Keys => {
+                self.page = Page::Controls;
+                self.keys = Default::default();
+                None
+            }
+            ouro_ui::options::Choice::Take(k) => {
+                crate::options::change(&mut self.settings, items[k], 1);
+                Some(Action::Settings(self.settings))
+            }
+            ouro_ui::options::Choice::Back => {
+                self.back(Item::Options);
                 None
             }
         }
@@ -322,9 +327,9 @@ impl Menu {
             }
             return None;
         }
-        self.controls.set_pad(ORDER[self.keys.selected], input);
+        self.settings.set_pad(ORDER[self.keys.selected], input);
         self.keys.done();
-        Some(Action::Controls(self.controls))
+        Some(Action::Settings(self.settings))
     }
 
     /// The mouse moved to (x, y) in picture pixels: the line under it is
@@ -332,7 +337,7 @@ impl Menu {
     pub fn mouse(&mut self, x: i16, y: i16, click: bool) -> Option<Action> {
         let (x, y) = (i32::from(x), i32::from(y));
         match self.page {
-            Page::Main | Page::Debug => {
+            Page::Main => {
                 let items = self.items();
                 let entries: Vec<_> = items.iter().map(|_| ouro_ui::menu::Entry::new("")).collect();
                 match self.main.mouse(x, y, click, &entries, main_area(items.len(), !self.game), false)? {
@@ -346,6 +351,11 @@ impl Menu {
                     ouro_ui::levels::Choice::Take(k) => Some(Self::take(entries[k])),
                     ouro_ui::levels::Choice::Back => None,
                 }
+            }
+            Page::Options => {
+                let rows = crate::options::rows(&self.option_items(), &self.settings);
+                let choice = self.options.mouse(x, y, click, &rows, 0, SCREEN)?;
+                self.options_choice(choice)
             }
             Page::Controls => {
                 let choice = self.keys.mouse(x, y, click, PAD, KEY_NOTES.len(), SCREEN)?;
@@ -374,25 +384,13 @@ impl Menu {
                 self.levels.select(0, SCREEN);
                 None
             }
-            Item::Controls => {
-                self.page = Page::Controls;
-                self.keys = Default::default();
+            Item::Options => {
+                self.page = Page::Options;
+                self.options = Default::default();
                 None
             }
             Item::Help => {
                 self.page = Page::Help(0);
-                None
-            }
-            Item::Sound => Some(Action::Sound),
-            Item::Edge => Some(Action::Edge),
-            Item::Crawler => Some(Action::Crawler),
-            Item::Debug => {
-                self.page = Page::Debug;
-                self.main.select(0);
-                None
-            }
-            Item::Back => {
-                self.back(Item::Debug);
                 None
             }
             Item::Quit => Some(Action::Quit),
@@ -415,8 +413,8 @@ impl Menu {
             .iter()
             .map(|&a| ouro_ui::keys::Binding {
                 action: ACTIONS[a].0.into(),
-                key: if a < KEYS { crate::keys::name(self.controls.keys[a]) } else { "Mouse button".into() },
-                pad: self.controls.pad[a].label(),
+                key: if a < KEYS { crate::keys::name(self.settings.keys[a]) } else { "Mouse button".into() },
+                pad: self.settings.pad[a].label(),
                 about: ACTIONS[a].1.into(),
             })
             .collect()
@@ -435,7 +433,6 @@ impl Menu {
         c: &mut Canvas,
         assets: &Assets,
         game_picture: Option<(&Canvas, &[Line])>,
-        sound: bool,
         records: &Records,
         preview: Option<&Canvas>,
         on_title: impl FnOnce(&mut Canvas),
@@ -448,8 +445,8 @@ impl Menu {
                 }
                 vec![centred(HEIGHT as f32 - 6.0, Role::Hint, Ink::Normal, "Any key: next page   Esc: back")]
             }
-            Page::Main | Page::Debug => {
-                let entries = self.menu_entries(sound);
+            Page::Main => {
+                let entries = self.menu_entries();
                 let area = main_area(entries.len(), !self.game);
                 let mut lines = Vec::new();
                 match (game_picture, assets.pictures.get(&TITLE)) {
@@ -466,7 +463,7 @@ impl Menu {
                 }
                 lines.extend(self.main.draw(theme, c, area, None, &entries));
                 // at the top: the box reaches the title's bottom
-                if self.page == Page::Main && !self.game && self.from_library {
+                if !self.game && self.from_library {
                     lines.push(centred(12.0, Role::Hint, Ink::Normal, "Esc: back to the games"));
                 }
                 lines
@@ -509,6 +506,7 @@ impl Menu {
                 }
                 lines
             }
+            Page::Options => self.options.draw(theme, c, SCREEN, "Options", &crate::options::rows(&self.option_items(), &self.settings), &[]),
             Page::Controls => self.keys.draw(theme, c, SCREEN, &self.bindings(), &KEY_NOTES),
         }
     }
@@ -541,12 +539,13 @@ mod tests {
     #[test]
     fn set_controls() {
         let mut m = Menu::new(vec!["One".into()]);
-        while m.page == Page::Main {
+        m.choose(Item::Options);
+        let keys = m.option_items().iter().position(|&i| i == crate::options::Item::Keys).unwrap();
+        for _ in 0..keys {
             m.key(Scancode::Down);
-            if m.items()[m.main.selected] == Item::Controls {
-                m.key(Scancode::Return);
-            }
         }
+        m.key(Scancode::Return);
+        assert_eq!(m.page, Page::Controls);
         for _ in 0..4 {
             m.key(Scancode::Down);
         }
@@ -554,14 +553,14 @@ mod tests {
         assert_eq!(m.key(Scancode::Backspace), None, "reserved");
         let mut want = Settings::default();
         want.keys[4] = Scancode::Up;
-        assert_eq!(m.key(Scancode::Up), Some(Action::Controls(want)));
+        assert_eq!(m.key(Scancode::Up), Some(Action::Settings(want)));
         m.key(Scancode::Up);
         m.key(Scancode::Up);
         m.key(Scancode::Up);
         m.key(Scancode::Up);
         m.key(Scancode::Return);
         m.key(Scancode::D);
-        assert_eq!(&m.controls.keys[..2], &[Scancode::D, Scancode::A]);
+        assert_eq!(&m.settings.keys[..2], &[Scancode::D, Scancode::A]);
         // throwing: no key, a pad button (taken from Jump: swapped)
         for _ in 0..6 {
             m.key(Scancode::Down);
@@ -571,40 +570,37 @@ mod tests {
         assert_eq!(m.key(Scancode::T), None, "no key for throwing");
         let a = PadInput::Button(sdl3::gamepad::Button::South);
         let r = m.pad(a);
-        assert_eq!(m.controls.pad[6], a);
-        assert_eq!(m.controls.pad[4], crate::settings::DEFAULT_PAD[6]);
-        assert_eq!(r, Some(Action::Controls(m.controls)));
+        assert_eq!(m.settings.pad[6], a);
+        assert_eq!(m.settings.pad[4], crate::settings::DEFAULT_PAD[6]);
+        assert_eq!(r, Some(Action::Settings(m.settings)));
         // Start cancels
         m.key(Scancode::Return);
         assert_eq!(m.pad(PadInput::Button(sdl3::gamepad::Button::Start)), None);
         assert!(!m.waiting());
         m.key(Scancode::Down);
-        assert_eq!(m.key(Scancode::Return), Some(Action::Controls(Settings::default())));
+        assert_eq!(m.key(Scancode::Return), Some(Action::Settings(Settings::default())));
         m.key(Scancode::Escape);
-        assert_eq!(m.page, Page::Main);
+        assert_eq!(m.page, Page::Options, "back to the options");
+        m.key(Scancode::Escape);
+        assert_eq!((m.page, m.items()[m.main.selected]), (Page::Main, Item::Options));
     }
 
-    /// The Debug submenu: only with `--debug`; it holds the platform
-    /// edges and the crawler; Back and Escape return to its row.
+    /// The options page: Left / Right change a setting; the debug
+    /// options only with `--debug`.
     #[test]
-    fn debug_submenu() {
+    fn options_page() {
         let mut m = Menu::new(vec!["One".into()]);
-        assert!(!m.items().contains(&Item::Debug));
-        assert!(!m.items().contains(&Item::Edge));
+        m.choose(Item::Options);
+        assert!(!m.option_items().contains(&crate::options::Item::Edge));
+        let want = Settings { sound: false, ..Settings::default() };
+        assert_eq!(m.key(Scancode::Right), Some(Action::Settings(want)));
+        m.key(Scancode::Down);
+        assert_eq!(m.key(Scancode::Return), Some(Action::Settings(Settings { integer_scaling: false, ..want })));
         m.debug = true;
-        let at = m.items().iter().position(|&i| i == Item::Debug).unwrap();
-        m.main.select(at);
-        assert_eq!(m.key(Scancode::Return), None);
-        assert_eq!(m.page, Page::Debug);
-        assert_eq!(m.key(Scancode::Return), Some(Action::Edge));
-        m.key(Scancode::Down);
-        assert_eq!(m.key(Scancode::Return), Some(Action::Crawler));
-        m.key(Scancode::Down);
-        m.key(Scancode::Return);
-        assert_eq!((m.page, m.main.selected), (Page::Main, at));
-        m.choose(Item::Debug);
-        m.key(Scancode::Escape);
-        assert_eq!((m.page, m.main.selected), (Page::Main, at));
+        let at = m.option_items().iter().position(|&i| i == crate::options::Item::Edge).unwrap();
+        m.options.selected = at;
+        m.key(Scancode::Left);
+        assert_eq!(m.settings.edge, crate::settings::Edge::Fixed);
     }
 
     /// The main box over the title stays under the rail and on the screen,

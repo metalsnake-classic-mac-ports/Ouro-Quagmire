@@ -20,7 +20,6 @@ use quagmire_core::rect::Rect as QdRect;
 use quagmire_data::pack::{decode_png, pack_txt, read_zip};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::Scancode;
-use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
 
 use crate::render::Canvas;
 use crate::text::{Face, Fonts, Line};
@@ -512,7 +511,7 @@ fn add(path: &Path, kept: &mut Kept) -> String {
 
 /// The library until a game is chosen or the program left.
 pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
-    let _ = sys.canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    sys.display(WIDTH, HEIGHT, &crate::settings::Settings::load());
     sys.canvas.window_mut().set_title("Ouro Quagmire")?;
     let creator = sys.canvas.texture_creator();
     let mut texture = creator.create_texture_streaming(sdl3::pixels::PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;

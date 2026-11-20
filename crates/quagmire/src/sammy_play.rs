@@ -31,7 +31,6 @@ use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::Keycode;
 use sdl3::pixels::PixelFormat;
 use sdl3::render::ScaleMode;
-use sdl3::sys::render::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE;
 
 use ouro_ui::{Ink, Rect};
 use sdl3::keyboard::Scancode;
@@ -152,15 +151,16 @@ enum Item {
     Timeline,
     NewGame,
     Levels,
-    Keys,
+    Options,
     Help,
-    Sound,
     Quit,
 }
 
 enum Page {
     Main,
     Levels,
+    /// Sound, scaling, full screen (`crate::options`)
+    Options,
     Keys,
     Help(Help),
 }
@@ -176,6 +176,7 @@ struct Menus {
     saved: bool,
     main: ouro_ui::menu::Menu,
     levels: ouro_ui::levels::Levels,
+    options: ouro_ui::options::Options,
     keys: ouro_ui::keys::Keys,
 }
 
@@ -188,7 +189,8 @@ enum Action {
     Rewind(usize),
     NewGame,
     Level(i16),
-    Sound,
+    /// A setting changed (saved): apply it
+    Settings,
     Quit,
     Library,
 }
@@ -202,11 +204,11 @@ impl Menus {
         } else if self.saved {
             v.push(Item::Continue);
         }
-        v.extend([Item::NewGame, Item::Levels, Item::Keys, Item::Help, Item::Sound, Item::Quit]);
+        v.extend([Item::NewGame, Item::Levels, Item::Options, Item::Help, Item::Quit]);
         v
     }
 
-    fn entries(&self, sound: bool) -> Vec<ouro_ui::menu::Entry> {
+    fn entries(&self) -> Vec<ouro_ui::menu::Entry> {
         self.items()
             .into_iter()
             .map(|i| {
@@ -216,9 +218,8 @@ impl Menus {
                     Item::Timeline => "Timeline".into(),
                     Item::NewGame => "New Game".into(),
                     Item::Levels => "Levels".into(),
-                    Item::Keys => "Set Controls".into(),
+                    Item::Options => "Options".into(),
                     Item::Help => "Help".into(),
-                    Item::Sound => format!("Sound: {}", if sound { "On" } else { "Off" }),
                     Item::Quit => "Quit".into(),
                 })
             })
@@ -250,16 +251,15 @@ impl Menus {
                 self.levels.select(k, SCREEN);
                 None
             }
-            Item::Keys => {
-                self.page = Page::Keys;
-                self.keys = ouro_ui::keys::Keys::default();
+            Item::Options => {
+                self.page = Page::Options;
+                self.options = ouro_ui::options::Options::default();
                 None
             }
             Item::Help => {
                 self.page = Page::Help(Help::new());
                 None
             }
-            Item::Sound => Some(Action::Sound),
             Item::Quit => Some(Action::Quit),
         }
     }
@@ -293,15 +293,16 @@ fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets,
 }
 
 fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Script>, assets: &Assets, open: Open, from_library: bool) -> Result<Exit> {
+    let mut settings = settings::Settings::load();
     let mut audio = audio::Audio::open(&sys.sdl, audio::load(files));
+    audio.on = settings.sound;
     sys.canvas.window_mut().set_title("Sammy the Cyclebot")?;
-    let _ = sys.canvas.set_logical_size(WIDTH as u32, HEIGHT as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
+    sys.display(WIDTH, HEIGHT, &settings);
     let vsync = sys.vsync;
     let creator = sys.canvas.texture_creator();
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
     let fonts = text::Fonts::load();
-    let mut settings = settings::Settings::load();
     let look = Look::new(GameId::Sammy, files);
     let theme = Styled { look: &look, fonts: &fonts };
     let mut records = records::Records::load_file(records::SAMMY);
@@ -324,6 +325,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         saved: save::exists(save::SAMMY),
         main: ouro_ui::menu::Menu::default(),
         levels: ouro_ui::levels::Levels::default(),
+        options: ouro_ui::options::Options::default(),
         keys: ouro_ui::keys::Keys::default(),
     };
     let mut in_menu = true;
@@ -415,11 +417,11 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 }
                 Event::MouseMotion { x, y, .. } if in_menu => {
                     let (h, v) = play_mouse(&sys.canvas, x, y);
-                    action = action.or(menu_mouse(&mut menus, h, v, false, &levels, game.level.number, audio.on));
+                    action = action.or(menu_mouse(&mut menus, h, v, false, &mut settings, &levels, game.level.number));
                 }
                 Event::MouseButtonDown { x, y, .. } if in_menu => {
                     let (h, v) = play_mouse(&sys.canvas, x, y);
-                    action = action.or(menu_mouse(&mut menus, h, v, true, &levels, game.level.number, audio.on));
+                    action = action.or(menu_mouse(&mut menus, h, v, true, &mut settings, &levels, game.level.number));
                 }
                 Event::MouseWheel { y, .. } if in_menu && matches!(menus.page, Page::Levels) => menus.levels.wheel(y.round() as i32, levels.len(), SCREEN),
                 // Escape opens the menu (the game waits behind it, darkened)
@@ -493,7 +495,10 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 in_menu = false;
                 next = Instant::now();
             }
-            Some(Action::Sound) => audio.on = !audio.on,
+            Some(Action::Settings) => {
+                audio.on = settings.sound;
+                sys.display(WIDTH, HEIGHT, &settings);
+            }
             Some(Action::Quit) => return quit(&game, &screen, &mut timeline),
             Some(Action::Library) => {
                 keep(&game, &screen, &mut timeline);
@@ -519,7 +524,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         if in_menu {
             let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
             let now = Instant::now();
-            let mut lines = draw_menus(&mut menus, &theme, &mut c, assets, &behind, audio.on, &settings, &records, &levels, &names, now, |n| {
+            let mut lines = draw_menus(&mut menus, &theme, &mut c, assets, &behind, &settings, &records, &levels, &names, now, |n| {
                 previews.entry(n).or_insert_with(|| start_view(&scripts, n, assets, &fonts)).clone()
             });
             // the help's fades (CODE 2 0x112c): out in 30 steps from what
@@ -594,7 +599,11 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 match game.menu {
                     Some(MenuCommand::Quit) => return quit(&game, &screen, &mut timeline),
                     Some(MenuCommand::Pause) => game.paused = true,
-                    Some(MenuCommand::Sound) => audio.on = !audio.on,
+                    Some(MenuCommand::Sound) => {
+                        settings.sound = !settings.sound;
+                        audio.on = settings.sound;
+                        settings.save();
+                    }
                     // the ending over (`sequence` 200: the original aborts
                     // the game): won, nothing to continue
                     Some(MenuCommand::Abort) if sequence_before == ENDING_OVER => {
@@ -691,17 +700,13 @@ fn menu_key(menus: &mut Menus, sc: Scancode, settings: &mut Settings, levels: &[
             None
         }
         Page::Keys => {
-            match menus.keys.key(ui_key(sc)?, PAD)? {
-                ouro_ui::keys::Choice::Change(_) => {}
-                ouro_ui::keys::Choice::Defaults => {
-                    let d = Settings::default();
-                    settings.keys = d.keys;
-                    settings.pad = d.pad;
-                    settings.save();
-                }
-                ouro_ui::keys::Choice::Back => menus.back(Item::Keys),
-            }
+            let choice = menus.keys.key(ui_key(sc)?, PAD)?;
+            keys_choice(menus, choice, settings);
             None
+        }
+        Page::Options => {
+            let choice = menus.options.key(ui_key(sc)?, &crate::options::rows(&crate::options::items(false), settings))?;
+            options_choice(menus, choice, settings)
         }
         Page::Levels => match menus.levels.key(ui_key(sc)?, levels.len(), SCREEN)? {
             ouro_ui::levels::Choice::Take(k) => Some(Action::Level(levels[k])),
@@ -724,8 +729,50 @@ fn menu_key(menus: &mut Menus, sc: Scancode, settings: &mut Settings, levels: &[
     }
 }
 
+/// What was taken on the keys page.
+fn keys_choice(menus: &mut Menus, choice: ouro_ui::keys::Choice, settings: &mut Settings) {
+    match choice {
+        // the page waits for the key or button now
+        ouro_ui::keys::Choice::Change(_) => {}
+        ouro_ui::keys::Choice::Defaults => {
+            let d = Settings::default();
+            settings.keys = d.keys;
+            settings.pad = d.pad;
+            settings.save();
+        }
+        ouro_ui::keys::Choice::Back => menus.page = Page::Options,
+    }
+}
+
+/// What was taken on the options page: a setting changed is saved at once.
+fn options_choice(menus: &mut Menus, choice: ouro_ui::options::Choice, settings: &mut Settings) -> Option<Action> {
+    use crate::options::Item as O;
+    let items = crate::options::items(false);
+    match choice {
+        ouro_ui::options::Choice::Take(k) if items[k] == O::Keys => {
+            menus.page = Page::Keys;
+            menus.keys = ouro_ui::keys::Keys::default();
+            None
+        }
+        ouro_ui::options::Choice::Change(k, step) => {
+            crate::options::change(settings, items[k], step);
+            settings.save();
+            Some(Action::Settings)
+        }
+        ouro_ui::options::Choice::Take(k) => {
+            crate::options::change(settings, items[k], 1);
+            settings.save();
+            Some(Action::Settings)
+        }
+        ouro_ui::options::Choice::Back => {
+            menus.back(Item::Options);
+            None
+        }
+    }
+}
+
 /// The mouse in the menus at (h, v) of the picture.
-fn menu_mouse(menus: &mut Menus, h: i16, v: i16, click: bool, levels: &[i16], last: i16, sound: bool) -> Option<Action> {
+fn menu_mouse(menus: &mut Menus, h: i16, v: i16, click: bool, settings: &mut Settings, levels: &[i16], last: i16) -> Option<Action> {
     let (x, y) = (i32::from(h), i32::from(v));
     match &mut menus.page {
         Page::Help(help) => {
@@ -737,18 +784,20 @@ fn menu_mouse(menus: &mut Menus, h: i16, v: i16, click: bool, levels: &[i16], la
             None
         }
         Page::Keys => {
-            menus.keys.mouse(x, y, click, PAD, KEY_NOTES.len(), SCREEN);
-            if click && menus.keys.selected == PAD + 1 {
-                menus.back(Item::Keys);
-            }
+            let choice = menus.keys.mouse(x, y, click, PAD, KEY_NOTES.len(), SCREEN)?;
+            keys_choice(menus, choice, settings);
             None
+        }
+        Page::Options => {
+            let choice = menus.options.mouse(x, y, click, &crate::options::rows(&crate::options::items(false), settings), 0, SCREEN)?;
+            options_choice(menus, choice, settings)
         }
         Page::Levels => match menus.levels.mouse(x, y, click, levels.len(), SCREEN)? {
             ouro_ui::levels::Choice::Take(k) => Some(Action::Level(levels[k])),
             ouro_ui::levels::Choice::Back => None,
         },
         Page::Main => {
-            let entries = menus.entries(sound);
+            let entries = menus.entries();
             match menus.main.mouse(x, y, click, &entries, BOX, false)? {
                 ouro_ui::menu::Choice::Take(k) => menus.take(menus.items()[k], levels, last),
                 ouro_ui::menu::Choice::Back => None,
@@ -775,7 +824,6 @@ fn draw_menus(
     c: &mut Canvas,
     assets: &Assets,
     behind: &(Canvas, Vec<text::Line>),
-    sound: bool,
     settings: &Settings,
     records: &records::Records,
     levels: &[i16],
@@ -793,6 +841,7 @@ fn draw_menus(
             vec![theme.text(16.0, (HEIGHT - 8) as f32, ouro_ui::Role::Hint, Ink::Dim, "← →: pages   ↑ ↓ Return: a topic   Home: the help's menu   Esc: back")]
         }
         Page::Keys => menus.keys.draw(theme, c, SCREEN, &bindings(settings), &KEY_NOTES),
+        Page::Options => menus.options.draw(theme, c, SCREEN, "Options", &crate::options::rows(&crate::options::items(false), settings), &[]),
         Page::Levels => {
             let rows: Vec<_> = levels
                 .iter()
@@ -814,7 +863,7 @@ fn draw_menus(
                 (false, Some(t)) if t.width == WIDTH && t.height == HEIGHT => c.rgb.copy_from_slice(&t.rgb),
                 _ => c.fill(crate::games::qd(SCREEN), [0; 3]),
             }
-            lines.extend(menus.main.draw(theme, c, BOX, None, &menus.entries(sound)));
+            lines.extend(menus.main.draw(theme, c, BOX, None, &menus.entries()));
             let back = if menus.game {
                 "Esc: back to the game"
             } else if menus.from_library {
