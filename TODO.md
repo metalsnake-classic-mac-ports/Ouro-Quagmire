@@ -28,7 +28,15 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       5 movers, 3 teleporters, 50 levels...), a config file in the format shared by the
       ports; loading from the pack library later. Done: every frame a file of its own
       (`frames.txt`, `frames/GROUP/NAME.png`), drawn from on loading. Next: frames in a
-      whole multiple of their size (a renderer above 512 × 364), frames for facing left
+      whole multiple of their size (a renderer above 512 × 364); with it, datasets that
+      bring whole sheets instead of frames (both games): `files()` in games.rs cuts a
+      dataset's sheet into its frames by the frame list before laying it over the pack,
+      so the game still reads only frames (a sheet alone now does nothing: the pack's
+      frames cover it). Rules: the dataset's own frames win over its sheet; a Sammy sheet
+      without its mask in the dataset takes the pack's; the sheet's size a whole multiple
+      of the original's, the same factor for its frames; Quagmire's 133 cut from the
+      dataset's `133-full.png` as the extract tool does. The cutting moves from
+      quagmire-original's pack.rs into quagmire-data, shared by both. Frames for facing left
       (`robot/stand-left.png`, else mirrored), more animation steps between two of the
       game's (`roll-1+1.png`, `roll-1+2.png`... shown between game frames, rule 7), the
       dataset's config file (name, author, licence, version, limits), a dataset folder
