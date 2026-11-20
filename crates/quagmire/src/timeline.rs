@@ -207,7 +207,7 @@ impl Timeline {
 
     /// The tree for ouro-ui's timeline screen.
     pub fn tree(&self) -> Vec<ouro_ui::timeline::Node> {
-        self.nodes.iter().map(|n| ouro_ui::timeline::Node { parent: n.parent, gone: n.gone }).collect()
+        self.nodes.iter().map(|n| ouro_ui::timeline::Node { parent: n.parent, gone: n.gone, manual: false }).collect()
     }
 
     pub fn current(&self) -> Option<usize> {
