@@ -142,8 +142,22 @@ pub fn reserved(sc: Scancode) -> bool {
     )
 }
 
+/// The folder for everything the game keeps (settings, records, the kept
+/// game ...): `OURO_PREFS` if set (tests, a fresh start, someone's state
+/// to look at; made if missing), else SDL's preference folder.
+pub fn pref_dir() -> Option<PathBuf> {
+    match std::env::var_os("OURO_PREFS") {
+        Some(dir) => {
+            let dir = PathBuf::from(dir);
+            std::fs::create_dir_all(&dir).ok()?;
+            Some(dir)
+        }
+        None => sdl3::filesystem::get_pref_path("", FOLDER).ok(),
+    }
+}
+
 fn path() -> Option<PathBuf> {
-    sdl3::filesystem::get_pref_path("", FOLDER).ok().map(|d| d.join(FILE))
+    pref_dir().map(|d| d.join(FILE))
 }
 
 impl Settings {

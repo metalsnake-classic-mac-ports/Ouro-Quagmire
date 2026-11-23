@@ -33,8 +33,6 @@ const SCREEN: Rect = Rect::new(0, 0, WIDTH as i32, HEIGHT as i32);
 /// Sammy's pack, built into the program as Quagmire's is.
 pub(crate) const SAMMY_PACK: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/ouro-sammy-data.zip"));
 
-const FOLDER: &str = "Ouro Quagmire";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GameId {
     Quagmire,
@@ -125,7 +123,7 @@ fn note(path: &Path) -> Option<String> {
 }
 
 fn pref_dir() -> Option<PathBuf> {
-    sdl3::filesystem::get_pref_path("", FOLDER).ok()
+    crate::settings::pref_dir()
 }
 
 fn packs_dir() -> Option<PathBuf> {

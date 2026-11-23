@@ -30,7 +30,6 @@ use quagmire_core::level::Script;
 use crate::render::Canvas;
 use crate::timeline::{Kept, Timeline, png, unpng};
 
-const FOLDER: &str = "Ouro Quagmire";
 /// The games' folders in the pref folder.
 pub const QUAGMIRE: &str = "continue";
 pub const SAMMY: &str = "continue-sammy";
@@ -42,7 +41,7 @@ pub const SAMMY: &str = "continue-sammy";
 pub const FORMAT: u32 = 1;
 
 fn dir(game: &str) -> Option<PathBuf> {
-    sdl3::filesystem::get_pref_path("", FOLDER).ok().map(|d| d.join(game))
+    crate::settings::pref_dir().map(|d| d.join(game))
 }
 
 /// The game's state in the format of this version, from a save of any

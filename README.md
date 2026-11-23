@@ -50,6 +50,9 @@ a gamepad). An added pack is a dataset of the game its `pack.txt` names
 switched on (Space), its files are loaded over the game's pack. They are
 kept in the settings folder (`Ouro Quagmire/packs/`). The originals
 took no add-on files, so the library adds only Ouro packs.
+`OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in
+another folder instead of SDL's preference folder (for tests or a fresh
+start).
 
 A pack on the command line, in `QUAGMIRE_DATA` or named
 `ouro-quagmire-data.zip` next to the program starts that pack directly,

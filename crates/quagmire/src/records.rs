@@ -13,8 +13,6 @@ use std::path::PathBuf;
 use quagmire_core::game::Run;
 use serde::{Deserialize, Serialize};
 
-const FOLDER: &str = "Ouro Quagmire";
-
 /// A done run: frames (30 a second) and deaths.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -46,7 +44,7 @@ pub const SAMMY: &str = "records-sammy.json";
 
 fn path(file: &str) -> Option<PathBuf> {
     let file = if file.is_empty() { QUAGMIRE } else { file };
-    sdl3::filesystem::get_pref_path("", FOLDER).ok().map(|d| d.join(file))
+    crate::settings::pref_dir().map(|d| d.join(file))
 }
 
 impl Records {
@@ -147,7 +145,6 @@ mod tests {
         assert!(!r.record(&Run { level: 5, to: 4, frames: 10, deaths: 0 }));
         assert_eq!(clock(1830), "1:01");
     }
-
 
     /// Through level 1's exit (as the scenario teleport_l1: the robot put
     /// under teleporter 2, the special key): the core reports the run.
