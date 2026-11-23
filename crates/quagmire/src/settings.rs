@@ -48,10 +48,43 @@ pub struct Settings {
     pub fix_crawler: bool,
     /// The sound on (the original's Game → Sound, not kept by it)
     pub sound: bool,
-    /// The picture scaled by whole multiples (sharp), else as large as the
-    /// window allows (the port's; `scaling = whole | fill`)
-    pub integer_scaling: bool,
+    /// How the picture is scaled to the window (the port's; `scaling =
+    /// whole | fill | original`)
+    pub scaling: Scaling,
     pub fullscreen: bool,
+}
+
+/// How the picture is scaled to the window or the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scaling {
+    /// By the largest whole multiple that fits (sharp pixels).
+    Whole,
+    /// As large as fits, keeping the shape.
+    Fill,
+    /// Not at all: one pixel of the original is one point of the screen,
+    /// in the middle (cut off if the window is smaller).
+    Original,
+}
+
+impl Scaling {
+    pub const ALL: [Scaling; 3] = [Scaling::Whole, Scaling::Fill, Scaling::Original];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Scaling::Whole => "Whole multiples (sharp)",
+            Scaling::Fill => "Fill the window",
+            Scaling::Original => "Original size",
+        }
+    }
+
+    /// The word in the settings file.
+    fn word(self) -> &'static str {
+        match self {
+            Scaling::Whole => "whole",
+            Scaling::Fill => "fill",
+            Scaling::Original => "original",
+        }
+    }
 }
 
 /// How sheet 133 is drawn: as the original (its region leaves out some
@@ -95,7 +128,7 @@ pub const DEFAULT_KEYS: [Scancode; KEYS] = [Scancode::A, Scancode::D, Scancode::
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full, fix_crawler: true, sound: true, integer_scaling: true, fullscreen: false }
+        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full, fix_crawler: true, sound: true, scaling: Scaling::Whole, fullscreen: false }
     }
 }
 
@@ -145,7 +178,7 @@ impl Settings {
             }
             match (name.trim(), value.trim()) {
                 ("sound", v) => s.sound = v != "off",
-                ("scaling", v) => s.integer_scaling = v != "fill",
+                ("scaling", v) => s.scaling = Scaling::ALL.into_iter().find(|sc| sc.word() == v).unwrap_or(Scaling::Whole),
                 ("fullscreen", v) => s.fullscreen = v == "on",
                 _ => {}
             }
@@ -165,7 +198,7 @@ impl Settings {
         let mut text: String = KEY_NAMES.iter().zip(self.keys).map(|(n, k)| format!("{n} = {}\n", k.name())).collect();
         text.extend(PAD_NAMES.iter().zip(self.pad).map(|(n, p)| format!("{n} = {}\n", p.id())));
         let on = |b: bool| if b { "on" } else { "off" };
-        text.push_str(&format!("sound = {}\nscaling = {}\nfullscreen = {}\n", on(self.sound), if self.integer_scaling { "whole" } else { "fill" }, on(self.fullscreen)));
+        text.push_str(&format!("sound = {}\nscaling = {}\nfullscreen = {}\n", on(self.sound), self.scaling.word(), on(self.fullscreen)));
         if self.edge != Edge::default() {
             text.push_str(&format!("debug_platform_edge = {}\n", self.edge.id()));
         }
@@ -199,7 +232,7 @@ mod tests {
 
     #[test]
     fn round_trip_through_the_file() {
-        let mut s = Settings { sound: false, integer_scaling: false, fullscreen: true, edge: Edge::Original, fix_crawler: false, ..Settings::default() };
+        let mut s = Settings { sound: false, scaling: Scaling::Original, fullscreen: true, edge: Edge::Original, fix_crawler: false, ..Settings::default() };
         s.set_key(0, Scancode::J);
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse(""), Settings::default());

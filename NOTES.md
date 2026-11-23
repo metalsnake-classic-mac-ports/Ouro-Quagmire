@@ -2207,10 +2207,13 @@ Rust workspace (see README). What is ported and tested:
 - **Options** (rule 9, 2026-11-20): one page for both games (ouro-ui's
   `options`), from the main menu: Sound (the original's Game → Sound,
   now kept between runs), Scaling (whole multiples, sharp, the default;
-  or as large as the window allows), Full Screen, Set Controls...,
+  as large as the window allows; or the original size, one picture
+  pixel one point of the screen in the middle - SDL's logical size is
+  then the window's and the picture a viewport, set each pass by
+  `present`), Full Screen, Set Controls...,
   Defaults (all but the keys), Back; with `--debug` also the platform
   edges and the crawler's frames. Saved at once in `settings.txt`
-  (`sound = on`, `scaling = whole | fill`, `fullscreen = off`); the game
+  (`sound = on`, `scaling = whole | fill | original`, `fullscreen = off`); the game
   library takes the same scaling and full screen.
 - **Set Controls** (decided by the user 2026-11-12, a rule for all Ouro
   ports): not the original's keys dialog (see "Set Controls") but a page

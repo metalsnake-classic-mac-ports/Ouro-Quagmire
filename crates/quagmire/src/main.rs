@@ -328,11 +328,13 @@ impl Sys {
     }
 
     /// The picture of `width` x `height` in the window as the settings say:
-    /// scaled by whole multiples or as large as the window allows, full
-    /// screen or not.
+    /// scaled by whole multiples, as large as the window allows or not at
+    /// all (then placed by [`present`] each pass), full screen or not.
     pub fn display(&mut self, width: usize, height: usize, s: &settings::Settings) {
-        let mode = if s.integer_scaling { SDL_LOGICAL_PRESENTATION_INTEGER_SCALE } else { SDL_LOGICAL_PRESENTATION_LETTERBOX };
+        ORIGINAL_SIZE.store(s.scaling == settings::Scaling::Original, std::sync::atomic::Ordering::Relaxed);
+        let mode = if s.scaling == settings::Scaling::Whole { SDL_LOGICAL_PRESENTATION_INTEGER_SCALE } else { SDL_LOGICAL_PRESENTATION_LETTERBOX };
         let _ = self.canvas.set_logical_size(width as u32, height as u32, mode);
+        self.canvas.set_viewport(None);
         let _ = self.canvas.window_mut().set_fullscreen(s.fullscreen);
     }
 
@@ -668,7 +670,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                     // the level list's start pictures, made with the old sheet
                     previews.clear();
                 }
-                if (new.integer_scaling, new.fullscreen) != (settings.integer_scaling, settings.fullscreen) {
+                if (new.scaling, new.fullscreen) != (settings.scaling, settings.fullscreen) {
                     sys.display(WIDTH, HEIGHT, &new);
                 }
                 audio.on = new.sound;
@@ -949,6 +951,10 @@ pub(crate) fn with_text(w: &Canvas, fonts: &text::Fonts, lines: &[text::Line]) -
 /// A test shot is asked for: [`present`] keeps what it shows.
 static KEEP_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The picture at its original size (`Scaling::Original`, set by
+/// `Sys::display`): [`present`] places it in the middle of the window.
+static ORIGINAL_SIZE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 thread_local! {
     /// The picture and texts [`present`] showed last (only for a test shot).
     static SHOWN: std::cell::RefCell<Option<(Canvas, Vec<text::Line>)>> = const { std::cell::RefCell::new(None) };
@@ -981,11 +987,27 @@ pub(crate) fn present<'a>(
             }
         }
     })?;
+    // the original size: the logical size is the window's in points (one
+    // point one unit) and the picture a viewport of its size in the middle;
+    // SDL then also takes the mouse relative to it. Each pass, as the
+    // window's size can change.
+    let original = ORIGINAL_SIZE.load(std::sync::atomic::Ordering::Relaxed);
+    if original {
+        let (ww, wh) = canvas.window().size();
+        let _ = canvas.set_logical_size(ww.max(1), wh.max(1), SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        let at = |window: u32, picture: usize| (window as i32 - picture as i32) / 2;
+        canvas.set_viewport(sdl3::rect::Rect::new(at(ww, width), at(wh, height), width as u32, height as u32));
+    }
     canvas.set_draw_color(sdl3::pixels::Color::RGB(0, 0, 0));
     canvas.clear();
     canvas.copy(texture, None, None)?;
     let (ow, oh) = canvas.output_size()?;
-    let k = ((ow as usize / width).min(oh as usize / height)).max(1);
+    let k = if original {
+        // pixels per point (2 on a Retina screen)
+        (ow as usize / canvas.window().size().0.max(1) as usize).max(1)
+    } else {
+        ((ow as usize / width).min(oh as usize / height)).max(1)
+    };
     if text_shown.as_ref() != Some(&(lines.clone(), k)) {
         if text_texture.as_ref().is_none_or(|t| t.1 != k) {
             let mut t = creator.create_texture_streaming(PixelFormat::ABGR8888, (width * k) as u32, (height * k) as u32)?;

@@ -595,7 +595,7 @@ mod tests {
         let want = Settings { sound: false, ..Settings::default() };
         assert_eq!(m.key(Scancode::Right), Some(Action::Settings(want)));
         m.key(Scancode::Down);
-        assert_eq!(m.key(Scancode::Return), Some(Action::Settings(Settings { integer_scaling: false, ..want })));
+        assert_eq!(m.key(Scancode::Return), Some(Action::Settings(Settings { scaling: crate::settings::Scaling::Fill, ..want })));
         m.debug = true;
         let at = m.option_items().iter().position(|&i| i == crate::options::Item::Edge).unwrap();
         m.options.selected = at;

@@ -38,8 +38,8 @@ pub fn rows(items: &[Item], s: &Settings) -> Vec<Row> {
             Item::Sound => Row::setting("Sound", on_off(s.sound), "The game's sounds"),
             Item::Scaling => Row::setting(
                 "Scaling",
-                if s.integer_scaling { "Whole multiples (sharp)" } else { "Fill the window" },
-                "The picture scaled by whole multiples, or as large as the window allows",
+                s.scaling.name(),
+                "The picture by whole multiples, as large as the window allows, or not scaled",
             ),
             Item::Fullscreen => Row::setting("Full Screen", on_off(s.fullscreen), "The whole screen, or a window"),
             Item::Keys => Row::action("Set Controls...", "The keys and gamepad buttons of both games"),
@@ -57,7 +57,11 @@ pub fn rows(items: &[Item], s: &Settings) -> Vec<Row> {
 pub fn change(s: &mut Settings, item: Item, step: i32) {
     match item {
         Item::Sound => s.sound = !s.sound,
-        Item::Scaling => s.integer_scaling = !s.integer_scaling,
+        Item::Scaling => {
+            let all = crate::settings::Scaling::ALL;
+            let k = all.iter().position(|&sc| sc == s.scaling).unwrap_or(0) as i32;
+            s.scaling = all[(k + step).rem_euclid(all.len() as i32) as usize];
+        }
         Item::Fullscreen => s.fullscreen = !s.fullscreen,
         Item::Edge => {
             let all = crate::settings::Edge::ALL;
@@ -67,7 +71,7 @@ pub fn change(s: &mut Settings, item: Item, step: i32) {
         Item::Crawler => s.fix_crawler = !s.fix_crawler,
         Item::Defaults => {
             let d = Settings::default();
-            *s = Settings { sound: d.sound, integer_scaling: d.integer_scaling, fullscreen: d.fullscreen, ..*s };
+            *s = Settings { sound: d.sound, scaling: d.scaling, fullscreen: d.fullscreen, ..*s };
         }
         Item::Keys => {}
     }
@@ -86,10 +90,13 @@ mod tests {
         change(&mut s, Item::Edge, -1);
         assert_eq!(s.edge, Edge::Full);
         change(&mut s, Item::Scaling, -1);
+        assert_eq!(s.scaling, crate::settings::Scaling::Original, "round the start");
+        change(&mut s, Item::Scaling, -1);
+        assert_eq!(s.scaling, crate::settings::Scaling::Fill);
         change(&mut s, Item::Sound, 1);
         s.keys[0] = sdl3::keyboard::Scancode::J;
         change(&mut s, Item::Defaults, 1);
-        assert!(s.integer_scaling && s.sound);
+        assert!(s.scaling == crate::settings::Scaling::Whole && s.sound);
         assert_eq!(s.keys[0], sdl3::keyboard::Scancode::J, "the keys stay");
         assert!(!items(false).contains(&Item::Edge));
         assert_eq!(rows(&items(true), &s).len(), 7);
