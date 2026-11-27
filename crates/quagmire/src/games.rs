@@ -247,6 +247,9 @@ pub(crate) struct Look {
     pub title: Option<Canvas>,
     steel: Option<Canvas>,
     corners: Option<sammy_style::Corners>,
+    /// How much narrower Sammy's tabs are drawn on each side (the main
+    /// menu's, beside its small Sammys)
+    tab_inset: std::cell::Cell<i32>,
 }
 
 const BLACK: [u8; 3] = [0, 0, 0];
@@ -266,16 +269,19 @@ impl Look {
             GameId::Quagmire => (picture("patterns/202.png"), None),
             GameId::Sammy => (None, picture("pictures/163.png").and_then(|frame| sammy_style::Corners::cut(&frame))),
         };
-        Look { game, title: picture("pictures/128.png"), steel, corners }
+        Look { game, title: picture("pictures/128.png"), steel, corners, tab_inset: std::cell::Cell::new(0) }
     }
 
-    /// Sammy's small Sammys into the upper corners of box `r`: only where
-    /// the rows leave room above them (the main menu's box; the lists
-    /// start right under their frame).
-    pub(crate) fn corners(&self, c: &mut Canvas, r: Rect) {
+    /// Draw with `draw` Sammy's main menu in box `r`: its tabs narrower,
+    /// then the help's small Sammys left and right of the entries.
+    pub(crate) fn beside<T>(&self, c: &mut Canvas, r: Rect, draw: impl FnOnce(&mut Canvas) -> T) -> T {
+        self.tab_inset.set(sammy_style::TAB_INSET);
+        let out = draw(c);
+        self.tab_inset.set(0);
         if let Some(corners) = &self.corners {
             corners.draw(c, r);
         }
+        out
     }
 
     /// Quagmire: light steel on the blue plate, the chosen row's text the
@@ -360,7 +366,10 @@ impl Theme for Styled<'_> {
     fn highlight(&self, c: &mut Canvas, r: Rect) {
         match self.look.game {
             GameId::Quagmire => style::steel(c, r, self.look.steel.as_ref()),
-            GameId::Sammy => sammy_style::tab(c, r),
+            GameId::Sammy => {
+                let inset = self.look.tab_inset.get();
+                sammy_style::tab(c, Rect::new(r.left + inset, r.top, r.right - inset, r.bottom));
+            }
         }
     }
 

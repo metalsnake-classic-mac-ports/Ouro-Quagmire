@@ -6,9 +6,9 @@
 //! the arrows are cyan. With the navy of the title's box and the high
 //! score list's yellow Star Trek (`crate::games`) that makes Sammy's look:
 //!
-//! - a box: navy inside the double line; the main menu's box with a
-//!   small Sammy in each upper corner (`Look::corners`: the lists' rows
-//!   start right under their frame, where the Sammys would stand);
+//! - a box: navy inside the double line; in the main menu's box a small
+//!   Sammy left and right of the entries (`Look::beside`), the chosen
+//!   entry's tab narrower to leave them room;
 //! - the chosen row and button: a tab of the double line with pointed
 //!   ends around a yellow field;
 //! - a rule: the double line.
@@ -33,7 +33,10 @@ const CORNER_LEFT: (usize, usize) = (7, 9);
 const CORNER_RIGHT: (usize, usize) = (492, 9);
 const CORNER_SIZE: (usize, usize) = (11, 43);
 /// How far in from the box's edge they stand.
-const CORNER_IN: i32 = 5;
+const BESIDE_IN: i32 = 6;
+/// How much narrower the main menu's tabs are on each side, so that they
+/// end before the Sammys (the rows start 10 in from the box's edge).
+pub const TAB_INSET: i32 = 10;
 
 impl Corners {
     /// Cut from the help's frame picture; none when it is missing or
@@ -54,23 +57,17 @@ impl Corners {
         Some(Corners { left: cut(CORNER_LEFT)?, right: cut(CORNER_RIGHT)? })
     }
 
-    /// Whether a box has room for them (beside its rows and above them).
-    fn fit(r: Rect) -> bool {
-        r.width() >= 120 && r.height() >= 100
-    }
-
-    /// Both into the upper corners of box `r` (black is not drawn).
+    /// Both into box `r`, left and right, in the middle of its height
+    /// (where the menu's entries are; black is not drawn).
     pub fn draw(&self, c: &mut Canvas, r: Rect) {
-        if !Corners::fit(r) {
-            return;
-        }
-        let (w, _) = CORNER_SIZE;
-        for (icon, x) in [(&self.left, r.left + CORNER_IN), (&self.right, r.right - CORNER_IN - w as i32)] {
+        let (w, h) = CORNER_SIZE;
+        let top = (r.top + r.bottom - h as i32) / 2;
+        for (icon, x) in [(&self.left, r.left + BESIDE_IN), (&self.right, r.right - BESIDE_IN - w as i32)] {
             for y in 0..icon.height {
                 for dx in 0..icon.width {
                     let p = icon.rgb[y * icon.width + dx];
                     if p != [0, 0, 0] {
-                        put(c, x + dx as i32, r.top + CORNER_IN + y as i32, p);
+                        put(c, x + dx as i32, top + y as i32, p);
                     }
                 }
             }
@@ -163,8 +160,8 @@ mod tests {
         assert_eq!((at(59, 9), at(50, 18), at(51, 18)), (YELLOW, YELLOW, [9; 3]));
     }
 
-    /// The small Sammys are cut from the help's frame and stand in a large
-    /// box's upper corners, black left out; a small box has none.
+    /// The small Sammys are cut from the help's frame and stand left and
+    /// right in the middle of the box, black left out.
     #[test]
     fn the_corners_come_from_the_help() {
         let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
@@ -179,11 +176,9 @@ mod tests {
         let mut c = Canvas::new(200, 150);
         panel(&mut c, Rect::new(0, 0, 200, 150));
         corners.draw(&mut c, Rect::new(0, 0, 200, 150));
-        assert_eq!(c.rgb[5 * 200 + 5 + 2], [255, 102, 0], "the left one, 5 in");
-        assert_eq!(c.rgb[5 * 200 + 5], NAVY, "its black is not drawn");
-        let mut small = Canvas::new(200, 60);
-        panel(&mut small, Rect::new(0, 0, 200, 60));
-        corners.draw(&mut small, Rect::new(0, 0, 200, 60));
-        assert!(small.rgb.iter().all(|&p| [YELLOW, GREEN, NAVY].contains(&p)), "no room in a small box");
+        // 43 high in the middle of 150: from row 53; 6 in from the left
+        assert_eq!(c.rgb[53 * 200 + 6 + 2], [255, 102, 0], "the left one's head");
+        assert_eq!(c.rgb[53 * 200 + 6], NAVY, "its black is not drawn");
+        assert_eq!(c.rgb[52 * 200 + 8], NAVY, "nothing above it");
     }
 }

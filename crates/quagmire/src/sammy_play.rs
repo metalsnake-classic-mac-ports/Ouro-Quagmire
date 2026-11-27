@@ -934,9 +934,9 @@ fn draw_menus(
                 (false, Some(t)) if t.width == WIDTH && t.height == HEIGHT => c.rgb.copy_from_slice(&t.rgb),
                 _ => c.fill(crate::games::qd(SCREEN), [0; 3]),
             }
-            lines.extend(menus.main.draw(theme, c, BOX, None, &menus.entries()));
-            // the help's small Sammys in the box's upper corners, above the rows
-            theme.look.corners(c, BOX);
+            // the help's small Sammys left and right of the entries
+            let entries = menus.entries();
+            lines.extend(theme.look.beside(c, BOX, |c| menus.main.draw(theme, c, BOX, None, &entries)));
             let back = if menus.game {
                 "Esc: back to the game"
             } else if menus.from_library {

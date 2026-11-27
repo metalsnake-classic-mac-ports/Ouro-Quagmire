@@ -1942,8 +1942,9 @@ Rust workspace (see README). What is ported and tested:
   logo), Sammy's high score list and help window (`sammy_style.rs`: Star
   Trek in yellow on its title's navy; boxes in the help's double line,
   yellow outside, green inside; the chosen row a tab of that line with
-  pointed ends around a yellow field; the help's small Sammys in the main
-  menu box's upper corners, cut from `tPIC` 163; headings, buttons and
+  pointed ends around a yellow field; the help's small Sammys left and
+  right of the main menu's entries, cut from `tPIC` 163, its tabs 10
+  narrower on each side for them; headings, buttons and
   scroll arrows in its cyan; names
   too long for a row in Star Trek scaled down to 10 points, drawn
   smooth, the bitmap's 12 and 18 in blocks), switching
