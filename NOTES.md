@@ -1939,8 +1939,12 @@ Rust workspace (see README). What is ported and tested:
   Quagmire and Sammy; it starts in ouro-framework's library (the screens
   shared by the Ouro ports: their logic and layout in the framework, the
   look by the game - Quagmire's steel and blue plate (its title's
-  logo), Sammy's high score list (Star Trek in yellow on its title's
-  navy, framed by its help's green lines, headings in its cyan; names
+  logo), Sammy's high score list and help window (`sammy_style.rs`: Star
+  Trek in yellow on its title's navy; boxes in the help's double line,
+  yellow outside, green inside; the chosen row a tab of that line with
+  pointed ends around a yellow field; the help's small Sammys in the main
+  menu box's upper corners, cut from `tPIC` 163; headings, buttons and
+  scroll arrows in its cyan; names
   too long for a row in Star Trek scaled down to 10 points, drawn
   smooth, the bitmap's 12 and 18 in blocks), switching
   as the choice moves). The selection starts on

@@ -28,6 +28,7 @@ mod sammy_help;
 mod sammy_note;
 mod sammy_play;
 mod sammy_screen;
+mod sammy_style;
 mod save;
 mod settings;
 mod speed;

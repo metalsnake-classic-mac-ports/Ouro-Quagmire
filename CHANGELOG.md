@@ -21,8 +21,8 @@ the port (see the README).
   enemies of the original.
 - A game library to choose the game; Ouro packs (fan datasets) can be added to it.
 - Menus in each game's own materials: Quagmire's in the riveted steel and blue metal of
-  its title's logo, Sammy's like its high score list (its Star Trek font, yellow on
-  navy).
+  its title's logo, Sammy's like its high score list and help window (its Star Trek
+  font, yellow on navy, the help's yellow and green lines and small Sammys).
 - As in every Ouro port: deaths counted instead of lives, a level selection with your
   best, first and latest times, Continue where you left, and Backspace to rewind along
   a timeline of snapshots.

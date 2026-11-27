@@ -1,0 +1,189 @@
+//! The materials Sammy's menus are drawn in, taken from the one screen the
+//! original dressed up: its help window (`tPIC` 163). Its parts are
+//! divided by a double line, yellow outside and green inside; the page's
+//! caption sits in a tab of the same lines with a white field inside; a
+//! small Sammy stands in each upper corner; "Goto Menu", "Exit Help" and
+//! the arrows are cyan. With the navy of the title's box and the high
+//! score list's yellow Star Trek (`crate::games`) that makes Sammy's look:
+//!
+//! - a box: navy inside the double line; the main menu's box with a
+//!   small Sammy in each upper corner (`Look::corners`: the lists' rows
+//!   start right under their frame, where the Sammys would stand);
+//! - the chosen row and button: a tab of the double line with pointed
+//!   ends around a yellow field;
+//! - a rule: the double line.
+
+use ouro_ui::Rect;
+
+use crate::render::Canvas;
+
+pub const YELLOW: [u8; 3] = [255, 255, 0];
+pub const GREEN: [u8; 3] = [0, 238, 0];
+pub const NAVY: [u8; 3] = [0, 0, 51];
+pub const CYAN: [u8; 3] = [0, 153, 255];
+
+/// The small Sammys of the help's upper corners (`tPIC` 163: left at
+/// (7, 9), right at (492, 9), 11 x 43, on black).
+pub struct Corners {
+    left: Canvas,
+    right: Canvas,
+}
+
+const CORNER_LEFT: (usize, usize) = (7, 9);
+const CORNER_RIGHT: (usize, usize) = (492, 9);
+const CORNER_SIZE: (usize, usize) = (11, 43);
+/// How far in from the box's edge they stand.
+const CORNER_IN: i32 = 5;
+
+impl Corners {
+    /// Cut from the help's frame picture; none when it is missing or
+    /// smaller than the original's.
+    pub fn cut(frame: &Canvas) -> Option<Corners> {
+        let cut = |(x0, y0): (usize, usize)| {
+            let (w, h) = CORNER_SIZE;
+            (x0 + w <= frame.width && y0 + h <= frame.height).then(|| {
+                let mut c = Canvas::new(w, h);
+                for y in 0..h {
+                    for x in 0..w {
+                        c.rgb[y * w + x] = frame.rgb[(y0 + y) * frame.width + x0 + x];
+                    }
+                }
+                c
+            })
+        };
+        Some(Corners { left: cut(CORNER_LEFT)?, right: cut(CORNER_RIGHT)? })
+    }
+
+    /// Whether a box has room for them (beside its rows and above them).
+    fn fit(r: Rect) -> bool {
+        r.width() >= 120 && r.height() >= 100
+    }
+
+    /// Both into the upper corners of box `r` (black is not drawn).
+    pub fn draw(&self, c: &mut Canvas, r: Rect) {
+        if !Corners::fit(r) {
+            return;
+        }
+        let (w, _) = CORNER_SIZE;
+        for (icon, x) in [(&self.left, r.left + CORNER_IN), (&self.right, r.right - CORNER_IN - w as i32)] {
+            for y in 0..icon.height {
+                for dx in 0..icon.width {
+                    let p = icon.rgb[y * icon.width + dx];
+                    if p != [0, 0, 0] {
+                        put(c, x + dx as i32, r.top + CORNER_IN + y as i32, p);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn put(c: &mut Canvas, x: i32, y: i32, colour: [u8; 3]) {
+    if x >= 0 && y >= 0 && (x as usize) < c.width && (y as usize) < c.height {
+        c.rgb[y as usize * c.width + x as usize] = colour;
+    }
+}
+
+fn fill(c: &mut Canvas, r: Rect, colour: [u8; 3]) {
+    for y in r.top..r.bottom {
+        for x in r.left..r.right {
+            put(c, x, y, colour);
+        }
+    }
+}
+
+/// A box: navy inside the double line (yellow outside, green inside).
+pub fn panel(c: &mut Canvas, r: Rect) {
+    fill(c, r, YELLOW);
+    fill(c, r.inset(1), GREEN);
+    fill(c, r.inset(2), NAVY);
+}
+
+/// The double line across `r` (its top row yellow, the next green).
+pub fn rule(c: &mut Canvas, r: Rect) {
+    for x in r.left..r.right {
+        put(c, x, r.top, YELLOW);
+        put(c, x, r.top + 1, GREEN);
+    }
+}
+
+/// How far a row's tab reaches at height `y` (0 at the top, `h - 1` at
+/// the bottom) from its pointed ends: they point out at the middle, the
+/// edges slanting in by half the height at the top and the bottom.
+fn reach(y: i32, h: i32) -> i32 {
+    let middle = (h - 1) as f32 / 2.0;
+    ((y as f32 - middle).abs()).round() as i32
+}
+
+/// The chosen row or button: a tab of the help's double line with
+/// pointed ends - yellow outside, green, a navy gap - around a yellow
+/// field.
+pub fn tab(c: &mut Canvas, r: Rect) {
+    let h = r.height();
+    for y in 0..h {
+        let inset = reach(y, h);
+        let (left, right) = (r.left + inset, r.right - 1 - inset);
+        // the layers from the outside in: by the distance from the edge,
+        // along the slant as well as across the top and bottom
+        for x in left..=right {
+            let from_edge = (x - left).min(right - x).min(y).min(h - 1 - y);
+            let colour = match from_edge {
+                0 => YELLOW,
+                1 => GREEN,
+                2 => NAVY,
+                _ => YELLOW,
+            };
+            put(c, x, r.top + y, colour);
+        }
+    }
+}
+
+/// A button not chosen: navy inside a green line.
+pub fn button(c: &mut Canvas, r: Rect) {
+    fill(c, r, GREEN);
+    fill(c, r.inset(1), NAVY);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tab: pointed at the middle of its height, slanting in by half
+    /// the height at top and bottom; yellow, green, navy from the outside
+    /// in, the field yellow.
+    #[test]
+    fn a_tab_has_pointed_ends() {
+        let mut c = Canvas::new(60, 19);
+        c.rgb.fill([9; 3]);
+        tab(&mut c, Rect::new(0, 0, 60, 19));
+        let at = |x: usize, y: usize| c.rgb[y * 60 + x];
+        assert_eq!((at(0, 9), at(1, 9), at(2, 9), at(3, 9)), (YELLOW, GREEN, NAVY, YELLOW), "the point, then inwards");
+        assert_eq!((at(8, 0), at(9, 0), at(30, 0)), ([9; 3], YELLOW, YELLOW), "the top edge starts 9 in");
+        assert_eq!((at(30, 1), at(30, 2), at(30, 9)), (GREEN, NAVY, YELLOW));
+        assert_eq!((at(59, 9), at(50, 18), at(51, 18)), (YELLOW, YELLOW, [9; 3]));
+    }
+
+    /// The small Sammys are cut from the help's frame and stand in a large
+    /// box's upper corners, black left out; a small box has none.
+    #[test]
+    fn the_corners_come_from_the_help() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let frame = quagmire_data::pack::decode_png(&files["pictures/163.png"]).unwrap();
+        let mut canvas = Canvas::new(frame.width, frame.height);
+        for (k, p) in frame.rgba.chunks_exact(4).enumerate() {
+            canvas.rgb[k] = [p[0], p[1], p[2]];
+        }
+        let corners = Corners::cut(&canvas).expect("the help's frame");
+        // its first row: orange, yellow-orange, yellow (the robot's head)
+        assert_eq!(corners.left.rgb[2], [255, 102, 0]);
+        let mut c = Canvas::new(200, 150);
+        panel(&mut c, Rect::new(0, 0, 200, 150));
+        corners.draw(&mut c, Rect::new(0, 0, 200, 150));
+        assert_eq!(c.rgb[5 * 200 + 5 + 2], [255, 102, 0], "the left one, 5 in");
+        assert_eq!(c.rgb[5 * 200 + 5], NAVY, "its black is not drawn");
+        let mut small = Canvas::new(200, 60);
+        panel(&mut small, Rect::new(0, 0, 200, 60));
+        corners.draw(&mut small, Rect::new(0, 0, 200, 60));
+        assert!(small.rgb.iter().all(|&p| [YELLOW, GREEN, NAVY].contains(&p)), "no room in a small box");
+    }
+}

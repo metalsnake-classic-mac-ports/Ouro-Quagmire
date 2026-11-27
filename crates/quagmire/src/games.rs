@@ -22,7 +22,7 @@ use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::Scancode;
 
 use crate::render::Canvas;
-use crate::style;
+use crate::{sammy_style, style};
 use crate::text::{Face, Fonts, Fill, Line};
 use crate::{Sys, play_mouse, present};
 
@@ -239,12 +239,14 @@ impl Packs {
     }
 }
 
-/// The look of one game: its colours, its title picture, and for
-/// Quagmire the steel of its title's letters (`crate::style`).
+/// The look of one game: its colours, its title picture, for Quagmire
+/// the steel of its title's letters (`crate::style`), for Sammy the small
+/// Sammys of its help's corners (`crate::sammy_style`).
 pub(crate) struct Look {
     game: GameId,
     pub title: Option<Canvas>,
     steel: Option<Canvas>,
+    corners: Option<sammy_style::Corners>,
 }
 
 const BLACK: [u8; 3] = [0, 0, 0];
@@ -260,38 +262,38 @@ impl Look {
                 c
             })
         };
-        let steel = match game {
-            GameId::Quagmire => picture("patterns/202.png"),
-            GameId::Sammy => None,
+        let (steel, corners) = match game {
+            GameId::Quagmire => (picture("patterns/202.png"), None),
+            GameId::Sammy => (None, picture("pictures/163.png").and_then(|frame| sammy_style::Corners::cut(&frame))),
         };
-        Look { game, title: picture("pictures/128.png"), steel }
+        Look { game, title: picture("pictures/128.png"), steel, corners }
+    }
+
+    /// Sammy's small Sammys into the upper corners of box `r`: only where
+    /// the rows leave room above them (the main menu's box; the lists
+    /// start right under their frame).
+    pub(crate) fn corners(&self, c: &mut Canvas, r: Rect) {
+        if let Some(corners) = &self.corners {
+            corners.draw(c, r);
+        }
     }
 
     /// Quagmire: light steel on the blue plate, the chosen row's text the
     /// plate's dark blue on steel, the rivets' copper; Sammy: its high
     /// score list's yellow on the navy of its title's box, the cyan of its
-    /// heading "Super Cyclebots" (the help's 0099ff).
+    /// heading "Super Cyclebots" and of its help's buttons (0099ff).
     fn colours(&self, ink: Ink) -> [u8; 3] {
         match (self.game, ink) {
             (GameId::Quagmire, Ink::Normal) => [236, 236, 244],
             (GameId::Quagmire, Ink::Chosen) => style::PLATE_DARK,
             (GameId::Quagmire, Ink::Dim) => [140, 150, 210],
             (GameId::Quagmire, Ink::Accent) => [255, 178, 122],
-            (GameId::Sammy, Ink::Normal) => [255, 255, 0],
-            (GameId::Sammy, Ink::Chosen) => Look::SAMMY_GROUND,
+            (GameId::Sammy, Ink::Normal) => sammy_style::YELLOW,
+            (GameId::Sammy, Ink::Chosen) => sammy_style::NAVY,
             (GameId::Sammy, Ink::Dim) => [170, 170, 120],
-            (GameId::Sammy, Ink::Accent) => [0, 153, 255],
+            (GameId::Sammy, Ink::Accent) => sammy_style::CYAN,
         }
     }
-
-    /// Sammy's box: the navy of its title's box (where the original lists
-    /// the high scores), framed by the green lines of its help window
-    /// (`tPIC` 163: 00ee00 and the darker 006600 inside), the chosen row
-    /// in the list's yellow.
-    const SAMMY_GROUND: [u8; 3] = [0, 0, 51];
-    const SAMMY_FRAME: [u8; 3] = [0, 238, 0];
-    const SAMMY_FRAME_INNER: [u8; 3] = [0, 102, 0];
-    const SAMMY_HIGHLIGHT: [u8; 3] = [255, 255, 0];
 
     /// The face of a text: Sammy's lists, headings and small print in its
     /// Star Trek (the high score list's font), the hints in Chicago.
@@ -351,18 +353,14 @@ impl Theme for Styled<'_> {
     fn panel(&self, c: &mut Canvas, r: Rect) {
         match self.look.game {
             GameId::Quagmire => style::plate(c, r),
-            GameId::Sammy => {
-                c.fill(qd(r), Look::SAMMY_FRAME);
-                c.fill(qd(r.inset(1)), Look::SAMMY_FRAME_INNER);
-                c.fill(qd(r.inset(2)), Look::SAMMY_GROUND);
-            }
+            GameId::Sammy => sammy_style::panel(c, r),
         }
     }
 
     fn highlight(&self, c: &mut Canvas, r: Rect) {
         match self.look.game {
             GameId::Quagmire => style::steel(c, r, self.look.steel.as_ref()),
-            GameId::Sammy => c.fill(qd(r), Look::SAMMY_HIGHLIGHT),
+            GameId::Sammy => sammy_style::tab(c, r),
         }
     }
 
@@ -370,23 +368,24 @@ impl Theme for Styled<'_> {
         match (self.look.game, focused) {
             (GameId::Quagmire, true) => style::steel(c, r, self.look.steel.as_ref()),
             (GameId::Quagmire, false) => style::small_plate(c, r),
-            (GameId::Sammy, _) => {
-                c.fill(qd(r), Look::SAMMY_FRAME);
-                if !focused {
-                    c.fill(qd(r.inset(1)), Look::SAMMY_GROUND);
-                }
-            }
+            (GameId::Sammy, true) => sammy_style::tab(c, r),
+            (GameId::Sammy, false) => sammy_style::button(c, r),
         }
     }
 
+    /// Sammy's buttons not chosen in its help's cyan ("Goto Menu").
     fn button_ink(&self, _primary: bool, focused: bool) -> Ink {
-        if focused { Ink::Chosen } else { Ink::Normal }
+        match (focused, self.look.game) {
+            (true, _) => Ink::Chosen,
+            (false, GameId::Quagmire) => Ink::Normal,
+            (false, GameId::Sammy) => Ink::Accent,
+        }
     }
 
     fn rule(&self, c: &mut Canvas, r: Rect) {
         match self.look.game {
             GameId::Quagmire => style::groove(c, r),
-            GameId::Sammy => c.fill(qd(r), Look::SAMMY_FRAME_INNER),
+            GameId::Sammy => sammy_style::rule(c, r),
         }
     }
 
@@ -395,7 +394,11 @@ impl Theme for Styled<'_> {
     }
 
     fn mark(&self, c: &mut Canvas, x: i32, y: i32, mark: Mark, ink: Ink) {
-        let colour = self.look.colours(ink);
+        // Sammy's scroll arrows in its help's cyan, as its arrows
+        let colour = match (self.look.game, mark) {
+            (GameId::Sammy, Mark::MoreUp | Mark::MoreDown) => sammy_style::CYAN,
+            _ => self.look.colours(ink),
+        };
         let (x, y) = (x as i16, y as i16);
         match mark {
             Mark::MoreUp | Mark::MoreDown => {
