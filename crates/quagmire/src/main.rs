@@ -31,6 +31,7 @@ mod sammy_screen;
 mod save;
 mod settings;
 mod speed;
+mod style;
 mod timeline;
 mod text;
 
@@ -158,7 +159,7 @@ fn main() -> Result<()> {
     }
     let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
     if sammy::is_sammy(&files) {
-        return sammy_play::run(&files, number, screenshot.as_deref(), frames);
+        return sammy_play::run(&files, number, screenshot.as_deref(), frames, menu_page.as_deref());
     }
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let mut assets = Assets::load(&files)?;

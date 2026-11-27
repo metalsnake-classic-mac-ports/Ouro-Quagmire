@@ -22,6 +22,7 @@ use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::Scancode;
 
 use crate::render::Canvas;
+use crate::style;
 use crate::text::{Face, Fonts, Line};
 use crate::{Sys, play_mouse, present};
 
@@ -238,58 +239,67 @@ impl Packs {
     }
 }
 
-/// The look of one game: its colours, and its title picture.
+/// The look of one game: its colours, its title picture, and for
+/// Quagmire the steel of its title's letters (`crate::style`).
 pub(crate) struct Look {
     game: GameId,
     pub title: Option<Canvas>,
+    steel: Option<Canvas>,
 }
 
 const BLACK: [u8; 3] = [0, 0, 0];
 
 impl Look {
     pub(crate) fn new(game: GameId, files: &BTreeMap<String, Vec<u8>>) -> Look {
-        let title = files.get("pictures/128.png").and_then(|b| decode_png(b).ok()).map(|img| {
-            let mut c = Canvas::new(img.width, img.height);
-            for (k, p) in img.rgba.chunks_exact(4).enumerate() {
-                c.rgb[k] = [p[0], p[1], p[2]];
-            }
-            c
-        });
-        Look { game, title }
+        let picture = |name: &str| {
+            files.get(name).and_then(|b| decode_png(b).ok()).map(|img| {
+                let mut c = Canvas::new(img.width, img.height);
+                for (k, p) in img.rgba.chunks_exact(4).enumerate() {
+                    c.rgb[k] = [p[0], p[1], p[2]];
+                }
+                c
+            })
+        };
+        let steel = match game {
+            GameId::Quagmire => picture("patterns/202.png"),
+            GameId::Sammy => None,
+        };
+        Look { game, title: picture("pictures/128.png"), steel }
     }
 
-    /// Quagmire: its menu's yellow on black (the status bar's); Sammy: the
-    /// navy of its title's box, white text, the status bar's yellow.
+    /// Quagmire: light steel on the blue plate, the chosen row's text the
+    /// plate's dark blue on steel, the rivets' copper; Sammy: its high
+    /// score list's yellow on the navy of its title's box, the cyan of its
+    /// heading "Super Cyclebots" (the help's 0099ff).
     fn colours(&self, ink: Ink) -> [u8; 3] {
         match (self.game, ink) {
-            (GameId::Quagmire, Ink::Normal | Ink::Accent) => [255, 255, 0],
-            (GameId::Quagmire, Ink::Chosen) => BLACK,
-            (GameId::Quagmire, Ink::Dim) => [136, 136, 0],
-            (GameId::Sammy, Ink::Normal) => [255, 255, 255],
-            (GameId::Sammy, Ink::Chosen) => [0, 0, 51],
-            (GameId::Sammy, Ink::Dim) => [136, 144, 192],
-            (GameId::Sammy, Ink::Accent) => [255, 255, 0],
+            (GameId::Quagmire, Ink::Normal) => [236, 236, 244],
+            (GameId::Quagmire, Ink::Chosen) => style::PLATE_DARK,
+            (GameId::Quagmire, Ink::Dim) => [140, 150, 210],
+            (GameId::Quagmire, Ink::Accent) => [255, 178, 122],
+            (GameId::Sammy, Ink::Normal) => [255, 255, 0],
+            (GameId::Sammy, Ink::Chosen) => Look::SAMMY_GROUND,
+            (GameId::Sammy, Ink::Dim) => [170, 170, 120],
+            (GameId::Sammy, Ink::Accent) => [0, 153, 255],
         }
     }
 
-    fn frame(&self) -> [u8; 3] {
-        match self.game {
-            GameId::Quagmire => [255, 255, 0],
-            GameId::Sammy => [160, 168, 224],
-        }
-    }
+    /// Sammy's box: the navy of its title's box (where the original lists
+    /// the high scores), framed by the green lines of its help window
+    /// (`tPIC` 163: 00ee00 and the darker 006600 inside), the chosen row
+    /// in the list's yellow.
+    const SAMMY_GROUND: [u8; 3] = [0, 0, 51];
+    const SAMMY_FRAME: [u8; 3] = [0, 238, 0];
+    const SAMMY_FRAME_INNER: [u8; 3] = [0, 102, 0];
+    const SAMMY_HIGHLIGHT: [u8; 3] = [255, 255, 0];
 
-    fn ground(&self) -> [u8; 3] {
-        match self.game {
-            GameId::Quagmire => BLACK,
-            GameId::Sammy => [0, 0, 51],
-        }
-    }
-
-    fn highlight(&self) -> [u8; 3] {
-        match self.game {
-            GameId::Quagmire => [255, 255, 0],
-            GameId::Sammy => [200, 208, 255],
+    /// The face of a text: Sammy's lists and headings in its Star Trek
+    /// (the high score list's font), the small print in Chicago.
+    fn face(&self, role: Role) -> (Face, f32) {
+        match (self.game, role) {
+            (GameId::Sammy, Role::Heading) => (Face::StarTrek, 18.0),
+            (GameId::Sammy, Role::Row) => (Face::StarTrek, 12.0),
+            _ => (Face::Chicago, role_size(role)),
         }
     }
 }
@@ -319,7 +329,8 @@ impl Theme for Styled<'_> {
     type Text = Line;
 
     fn width(&self, role: Role, text: &str) -> f32 {
-        self.fonts.width(Face::Chicago, role_size(role), text)
+        let (face, size) = self.look.face(role);
+        self.fonts.width(face, size, text)
     }
 
     fn backdrop(&self, c: &mut Canvas, screen: Rect) {
@@ -336,18 +347,33 @@ impl Theme for Styled<'_> {
     }
 
     fn panel(&self, c: &mut Canvas, r: Rect) {
-        c.fill(qd(r), self.look.frame());
-        c.fill(qd(r.inset(2)), self.look.ground());
+        match self.look.game {
+            GameId::Quagmire => style::plate(c, r),
+            GameId::Sammy => {
+                c.fill(qd(r), Look::SAMMY_FRAME);
+                c.fill(qd(r.inset(1)), Look::SAMMY_FRAME_INNER);
+                c.fill(qd(r.inset(2)), Look::SAMMY_GROUND);
+            }
+        }
     }
 
     fn highlight(&self, c: &mut Canvas, r: Rect) {
-        c.fill(qd(r), self.look.highlight());
+        match self.look.game {
+            GameId::Quagmire => style::steel(c, r, self.look.steel.as_ref()),
+            GameId::Sammy => c.fill(qd(r), Look::SAMMY_HIGHLIGHT),
+        }
     }
 
     fn button(&self, c: &mut Canvas, r: Rect, _primary: bool, focused: bool) {
-        c.fill(qd(r), self.look.frame());
-        if !focused {
-            c.fill(qd(r.inset(1)), self.look.ground());
+        match (self.look.game, focused) {
+            (GameId::Quagmire, true) => style::steel(c, r, self.look.steel.as_ref()),
+            (GameId::Quagmire, false) => style::small_plate(c, r),
+            (GameId::Sammy, _) => {
+                c.fill(qd(r), Look::SAMMY_FRAME);
+                if !focused {
+                    c.fill(qd(r.inset(1)), Look::SAMMY_GROUND);
+                }
+            }
         }
     }
 
@@ -356,7 +382,10 @@ impl Theme for Styled<'_> {
     }
 
     fn rule(&self, c: &mut Canvas, r: Rect) {
-        c.fill(qd(r), self.look.colours(Ink::Dim));
+        match self.look.game {
+            GameId::Quagmire => style::groove(c, r),
+            GameId::Sammy => c.fill(qd(r), Look::SAMMY_FRAME_INNER),
+        }
     }
 
     fn fill(&self, c: &mut Canvas, r: Rect, ink: Ink) {
@@ -396,7 +425,8 @@ impl Theme for Styled<'_> {
     }
 
     fn text(&self, x: f32, baseline: f32, role: Role, ink: Ink, text: &str) -> Line {
-        Line { x, baseline, size: role_size(role), face: Face::Chicago, color: self.look.colours(ink), text: text.to_string() }
+        let (face, size) = self.look.face(role);
+        Line { x, baseline, size, face, color: self.look.colours(ink), text: text.to_string() }
     }
 }
 

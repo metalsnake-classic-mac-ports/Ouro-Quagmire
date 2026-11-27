@@ -56,14 +56,18 @@ fn start(game: &mut Game, level: Option<i16>) {
 
 /// A Sammy pack: `--level N --screenshot FILE` writes level N's picture
 /// as the level's drawing leaves it, with `--frames F` the window after F
-/// frames without input; else the game.
-pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: Option<&str>, frames: Option<u32>) -> Result<()> {
+/// frames without input, with `--menu PAGE` (main, levels, options,
+/// controls) a page of the menus; else the game.
+pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: Option<&str>, frames: Option<u32>, menu: Option<&str>) -> Result<()> {
     let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
     let assets = Assets::load(files)?;
     if let Some(n) = number
         && !scripts.iter().any(|s| s.number == n)
     {
         return Err(anyhow!("no level {n}"));
+    }
+    if let (Some(out), Some(page)) = (screenshot, menu) {
+        return menu_shot(files, &scripts, &assets, page, out);
     }
     if let Some(out) = screenshot {
         let fonts = text::Fonts::load();
@@ -108,6 +112,48 @@ pub fn play_from_library(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, open:
     let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
     let assets = Assets::load(files)?;
     play(sys, files, scripts, &assets, open, true)
+}
+
+/// A page of the menus as it first shows (the levels: level 15 chosen;
+/// the keys: Jump), with the default settings, into `out`.
+fn menu_shot(files: &BTreeMap<String, Vec<u8>>, scripts: &[quagmire_core::level::Script], assets: &Assets, page: &str, out: &str) -> Result<()> {
+    let fonts = text::Fonts::load();
+    let look = Look::new(GameId::Sammy, files);
+    let theme = Styled { look: &look, fonts: &fonts };
+    let levels: Vec<i16> = scripts.iter().map(|s| s.number).filter(|&n| (1..=LEVELS).contains(&n)).collect();
+    let names: BTreeMap<i16, String> = scripts.iter().map(|s| (s.number, s.name.clone())).collect();
+    let mut menus = Menus {
+        page: Page::Main,
+        game: false,
+        from_library: true,
+        saved: false,
+        main: ouro_ui::menu::Menu::default(),
+        levels: ouro_ui::levels::Levels::default(),
+        options: ouro_ui::options::Options::default(),
+        keys: ouro_ui::keys::Keys::default(),
+    };
+    match page {
+        "main" => {}
+        "levels" => {
+            menus.take(Item::Levels, &levels, 15);
+        }
+        "options" => {
+            menus.take(Item::Options, &levels, 1);
+        }
+        "controls" => {
+            menus.page = Page::Keys;
+            for _ in 0..4 {
+                menus.keys.key(ouro_ui::Key::Down, ACTIONS.len());
+            }
+        }
+        _ => return Err(anyhow!("--menu main|levels|options|controls")),
+    }
+    let mut c = Canvas::new(WIDTH, HEIGHT);
+    let behind = (Canvas::new(WIDTH, HEIGHT), Vec::new());
+    let lines = draw_menus(&mut menus, &theme, &mut c, assets, &behind, &Settings::default(), &records::Records::default(), &levels, &names, Instant::now(), |n| {
+        start_view(scripts, n, assets, &fonts)
+    });
+    write_bmp(out, &with_text(&c, &fonts, &lines))
 }
 
 /// Level `n` as the level's drawing leaves it (built as New Game does).

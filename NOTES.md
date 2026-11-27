@@ -1938,8 +1938,10 @@ Rust workspace (see README). What is ported and tested:
 - **A game library first** (decided 2026-11-19): the program plays both
   Quagmire and Sammy; it starts in ouro-framework's library (the screens
   shared by the Ouro ports: their logic and layout in the framework, the
-  look by the game - Quagmire's yellow on black, Sammy's navy over its
-  darkened title, switching as the choice moves). The selection starts on
+  look by the game - Quagmire's steel and blue plate (its title's
+  logo), Sammy's high score list (Star Trek in yellow on its title's
+  navy, framed by its help's green lines, headings in its cyan), switching
+  as the choice moves). The selection starts on
   the game played last (`library.txt`: `last = ...`), so Return is
   Continue; Esc on Quagmire's title (from the library) and in Sammy go
   back to it. Both packs are built in.
@@ -2090,8 +2092,11 @@ Rust workspace (see README). What is ported and tested:
   made or kept; Password Continue will be the level selection.
 - **Main menu** (`menu.rs`) instead of the Mac menu bar: the ports'
   shared screens (ouro-ui's `menu`, `levels`, `keys`; since 2026-11-19,
-  as Sammy's) in Quagmire's look, the status bar's style (black, yellow
-  frame, Chicago yellow, the chosen line inverted): Resume (while a game
+  as Sammy's) in Quagmire's look: since 2026-11-27 the materials of its
+  title's logo (`style.rs`: boxes the blue plate behind the letters, lit
+  from the top left with a copper rivet in each corner; the chosen line
+  and button steel, the grey `ppat` 202; text light steel, headings the
+  rivets' copper; before, the status bar's yellow on black): Resume (while a game
   waits behind it, darkened, with its texts; Escape in play opens the
   menu), New Game, Levels (a list of the 50 levels by number and name;
   Return or a click starts one - in place of Password Continue), Set

@@ -20,6 +20,9 @@ the port (see the README).
   story and the locks' riddles), sound; flying, wires, locks, teleporters and the
   enemies of the original.
 - A game library to choose the game; Ouro packs (fan datasets) can be added to it.
+- Menus in each game's own materials: Quagmire's in the riveted steel and blue metal of
+  its title's logo, Sammy's like its high score list (its Star Trek font, yellow on
+  navy).
 - As in every Ouro port: deaths counted instead of lives, a level selection with your
   best, first and latest times, Continue where you left, and Backspace to rewind along
   a timeline of snapshots.

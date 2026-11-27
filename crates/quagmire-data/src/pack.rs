@@ -118,6 +118,21 @@ pub fn pack_txt<R: Read + std::io::Seek>(reader: R) -> Option<String> {
     (text.lines().next() == Some(FORMAT)).then_some(text)
 }
 
+/// Only the files of a zip whose names `keep` takes (path → bytes), not
+/// checked as a pack: a few files out of a large pack.
+pub fn read_zip_some(data: &[u8], keep: impl Fn(&str) -> bool) -> Result<BTreeMap<String, Vec<u8>>> {
+    let mut z = zip::ZipArchive::new(Cursor::new(data)).map_err(|e| corrupt(format!("pack: {e}")))?;
+    let names: Vec<String> = z.file_names().filter_map(|n| n.ok().map(|n| n.to_string())).filter(|n| keep(n)).collect();
+    let mut out = BTreeMap::new();
+    for name in names {
+        let mut f = z.by_name(&name).map_err(|e| corrupt(format!("pack: {e}")))?;
+        let mut b = Vec::new();
+        f.read_to_end(&mut b).map_err(|e| corrupt(format!("pack: {e}")))?;
+        out.insert(name, b);
+    }
+    Ok(out)
+}
+
 /// All files of a zip (path → bytes); checks `pack.txt`.
 pub fn read_zip(data: &[u8]) -> Result<BTreeMap<String, Vec<u8>>> {
     let mut z = zip::ZipArchive::new(Cursor::new(data)).map_err(|e| corrupt(format!("pack: {e}")))?;
