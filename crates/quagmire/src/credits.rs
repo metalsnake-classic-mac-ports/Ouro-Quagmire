@@ -19,7 +19,7 @@ use quagmire_core::rect::Rect;
 use quagmire_data::pack::Image;
 
 use crate::render::{Assets, Canvas, HEIGHT, WIDTH, quickdraw_color};
-use crate::text::{Face, Fonts, Line};
+use crate::text::{Face, Fonts, Fill, Line};
 
 const SHEET: i16 = 130;
 const TICK: Duration = Duration::from_micros(16_667);
@@ -198,7 +198,7 @@ fn picture(s: &Sign, assets: &Assets, fonts: &Fonts) -> Option<Image> {
         .lines
         .iter()
         .zip([19.0, 36.0])
-        .map(|(t, y)| Line { x: text_x as f32, baseline: y, size: s.size, face: Face::named(s.font), color, text: t.to_string() })
+        .map(|(t, y)| Line { x: text_x as f32, baseline: y, size: s.size, face: Face::named(s.font), color, text: t.to_string(), fill: Fill::Colour })
         .collect();
     let text = fonts.draw(&lines, 1);
     for y in 0..img.height {

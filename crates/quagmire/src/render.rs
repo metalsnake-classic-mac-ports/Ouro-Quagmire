@@ -13,7 +13,7 @@ use quagmire_data::frames::Frames;
 use quagmire_data::pack::{Image, decode_png};
 
 use crate::settings::Edge;
-use crate::text::{Face, Fonts, Line};
+use crate::text::{Face, Fonts, Fill, Line};
 
 /// The play window: 512 x 364 (seg2:0x31f8).
 pub const WIDTH: usize = 512;
@@ -378,15 +378,15 @@ impl Screen {
         rows.extend(name.into_iter().map(|n| (n, size)));
         rows.push((format!("{}:{:02}", s / 60, s % 60), 10.0));
         for (k, (text, size)) in rows.into_iter().enumerate() {
-            out.push(Line { x: 8.0, baseline: 306.0 + 10.0 * k as f32, size, face: Face::Chicago, color: YELLOW, text });
+            out.push(Line { x: 8.0, baseline: 306.0 + 10.0 * k as f32, size, face: Face::Chicago, color: YELLOW, text, fill: Fill::Colour });
         }
         if game.count_deaths {
             // the "×" in the bolder face: New York's is a hairline
-            out.push(Line { x: 186.0, baseline: 323.0, size: 16.0, face: Face::Chicago, color: YELLOW, text: "×".into() });
-            out.push(Line { x: 200.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.deaths.to_string() });
+            out.push(Line { x: 186.0, baseline: 323.0, size: 16.0, face: Face::Chicago, color: YELLOW, text: "×".into(), fill: Fill::Colour });
+            out.push(Line { x: 200.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.deaths.to_string(), fill: Fill::Colour });
         }
         if game.robot.score_shown >= 0 {
-            out.push(Line { x: 426.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score_shown.to_string() });
+            out.push(Line { x: 426.0, baseline: 324.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score_shown.to_string(), fill: Fill::Colour });
         }
         out
     }

@@ -17,7 +17,7 @@ use quagmire_core::rect::Rect;
 
 use crate::render::{Canvas, quickdraw_color};
 use crate::sammy::{Assets, HEIGHT, WIDTH};
-use crate::text::{Face, Fonts, Line};
+use crate::text::{Face, Fonts, Fill, Line};
 
 /// The robot's sheet and mask (CODE 2 0x2bb6: PICT 137, 138).
 pub const ROBOT: i16 = 137;
@@ -484,14 +484,14 @@ impl Screen {
         // centred in the bar's four rows (two to four lines)
         let first = 410.0 + 5.0 * (4 - rows.len().min(4)) as f32;
         for (k, (text, size)) in rows.into_iter().enumerate() {
-            out.push(Line { x: 10.0, baseline: first + 10.0 * k as f32, size, face: Face::Chicago, color: YELLOW, text });
+            out.push(Line { x: 10.0, baseline: first + 10.0 * k as f32, size, face: Face::Chicago, color: YELLOW, text, fill: Fill::Colour });
         }
         if game.count_deaths {
             let x = f32::from(SHIFT);
-            out.push(Line { x: 271.0 + x, baseline: 428.0, size: 16.0, face: Face::Chicago, color: YELLOW, text: "×".into() });
-            out.push(Line { x: 285.0 + x, baseline: 429.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.deaths.to_string() });
+            out.push(Line { x: 271.0 + x, baseline: 428.0, size: 16.0, face: Face::Chicago, color: YELLOW, text: "×".into(), fill: Fill::Colour });
+            out.push(Line { x: 285.0 + x, baseline: 429.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.deaths.to_string(), fill: Fill::Colour });
         }
-        out.push(Line { x: 554.0, baseline: 428.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score.to_string() });
+        out.push(Line { x: 554.0, baseline: 428.0, size: 18.0, face: Face::NewYork, color: YELLOW, text: game.robot.score.to_string(), fill: Fill::Colour });
         out
     }
 }

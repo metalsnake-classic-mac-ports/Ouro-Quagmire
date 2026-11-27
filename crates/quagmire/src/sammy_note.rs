@@ -17,7 +17,7 @@ use quagmire_data::font::{BitmapFont, to_mac_roman};
 use quagmire_data::pack::{Image, decode_png};
 
 use crate::render::Canvas;
-use crate::text::{Face, Line};
+use crate::text::{Face, Fill, Line};
 
 /// A page: its lines and its colour icon (`cicn` id, corner 1 top left, 2
 /// top right, 3 bottom left, 4 bottom right).
@@ -190,6 +190,7 @@ impl Notes {
             face: Face::Courier,
             color: [0, 0, 0],
             text: self.click.clone(),
+            fill: Fill::Colour,
         });
     }
 }

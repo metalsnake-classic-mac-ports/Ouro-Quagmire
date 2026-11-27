@@ -1940,7 +1940,9 @@ Rust workspace (see README). What is ported and tested:
   shared by the Ouro ports: their logic and layout in the framework, the
   look by the game - Quagmire's steel and blue plate (its title's
   logo), Sammy's high score list (Star Trek in yellow on its title's
-  navy, framed by its help's green lines, headings in its cyan), switching
+  navy, framed by its help's green lines, headings in its cyan; names
+  too long for a row in Star Trek scaled down to 10 points, drawn
+  smooth, the bitmap's 12 and 18 in blocks), switching
   as the choice moves). The selection starts on
   the game played last (`library.txt`: `last = ...`), so Return is
   Continue; Esc on Quagmire's title (from the library) and in Sammy go
@@ -2095,8 +2097,10 @@ Rust workspace (see README). What is ported and tested:
   as Sammy's) in Quagmire's look: since 2026-11-27 the materials of its
   title's logo (`style.rs`: boxes the blue plate behind the letters, lit
   from the top left with a copper rivet in each corner; the chosen line
-  and button steel, the grey `ppat` 202; text light steel, headings the
-  rivets' copper; before, the status bar's yellow on black): Resume (while a game
+  and button steel, the grey `ppat` 202; text light steel; headings in
+  steel letters as on the website - the texture lit from above, with a
+  dark shadow (`text.rs` `Fill::Steel`); before, the status bar's yellow
+  on black): Resume (while a game
   waits behind it, darkened, with its texts; Escape in play opens the
   menu), New Game, Levels (a list of the 50 levels by number and name;
   Return or a click starts one - in place of Password Continue), Set

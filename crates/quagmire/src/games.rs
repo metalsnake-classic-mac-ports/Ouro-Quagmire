@@ -23,7 +23,7 @@ use sdl3::keyboard::Scancode;
 
 use crate::render::Canvas;
 use crate::style;
-use crate::text::{Face, Fonts, Line};
+use crate::text::{Face, Fonts, Fill, Line};
 use crate::{Sys, play_mouse, present};
 
 /// The library's screen: Sammy's size, the larger of the two.
@@ -293,12 +293,14 @@ impl Look {
     const SAMMY_FRAME_INNER: [u8; 3] = [0, 102, 0];
     const SAMMY_HIGHLIGHT: [u8; 3] = [255, 255, 0];
 
-    /// The face of a text: Sammy's lists and headings in its Star Trek
-    /// (the high score list's font), the small print in Chicago.
+    /// The face of a text: Sammy's lists, headings and small print in its
+    /// Star Trek (the high score list's font), the hints in Chicago.
     fn face(&self, role: Role) -> (Face, f32) {
         match (self.game, role) {
             (GameId::Sammy, Role::Heading) => (Face::StarTrek, 18.0),
             (GameId::Sammy, Role::Row) => (Face::StarTrek, 12.0),
+            // a name too long for its row: Star Trek scaled down
+            (GameId::Sammy, Role::Small) => (Face::StarTrek, 10.0),
             _ => (Face::Chicago, role_size(role)),
         }
     }
@@ -426,7 +428,9 @@ impl Theme for Styled<'_> {
 
     fn text(&self, x: f32, baseline: f32, role: Role, ink: Ink, text: &str) -> Line {
         let (face, size) = self.look.face(role);
-        Line { x, baseline, size, face, color: self.look.colours(ink), text: text.to_string() }
+        // Quagmire's headings in the steel of its title's letters
+        let fill = if self.look.game == GameId::Quagmire && role == Role::Heading { Fill::Steel } else { Fill::Colour };
+        Line { x, baseline, size, face, color: self.look.colours(ink), text: text.to_string(), fill }
     }
 }
 

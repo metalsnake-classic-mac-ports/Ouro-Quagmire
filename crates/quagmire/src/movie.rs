@@ -20,7 +20,7 @@ use quagmire_core::rect::Rect;
 use quagmire_data::pack::Image;
 
 use crate::render::{Assets, Canvas, HEIGHT, WIDTH, mirrored, quickdraw_color};
-use crate::text::{Face, Line};
+use crate::text::{Face, Fill, Line};
 
 const TICK: Duration = Duration::from_micros(16_667);
 
@@ -256,7 +256,7 @@ impl Player {
                         // drawn again in black: gone
                         self.lines.retain(|l| !(l.x == h as f32 && l.baseline == v as f32 && l.text == text));
                     } else {
-                        self.lines.push(Line { x: h as f32, baseline: v as f32, size: size as f32, face: Face::named(&font), color: quickdraw_color(color), text });
+                        self.lines.push(Line { x: h as f32, baseline: v as f32, size: size as f32, face: Face::named(&font), color: quickdraw_color(color), text, fill: Fill::Colour });
                     }
                 }
                 Event::Text { .. } | Event::Wait(_) | Event::FadeOut(_) | Event::FadeIn(_) | Event::Sound { .. } => {}
