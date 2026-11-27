@@ -353,6 +353,9 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
     let mut timeline = timeline::Timeline::default();
     let mut timeline_view = ouro_ui::timeline::Timeline::default();
     let mut in_timeline = false;
+    // a note being read (CODE 7 0x5840): its number and its note's picture;
+    // the game waits until a click or a key
+    let mut note: Option<(i16, i16)> = None;
     loop {
         if sys.step()? {
             eprintln!("{} game frames", game.frames);
@@ -388,6 +391,13 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                     which: 0,
                     raw: 0,
                 });
+            }
+            // a note's page goes on a click (as the original), a key or a
+            // pad's button
+            if note.is_some() && !in_menu && !in_timeline && (pressed.is_some() || matches!(e, Event::MouseButtonDown { .. } | Event::KeyDown { repeat: false, .. })) {
+                note = None;
+                next = Instant::now();
+                continue;
             }
             match e {
                 Event::Quit { .. } => return quit(&game, &screen, &mut timeline),
@@ -448,6 +458,9 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 }
                 _ => {}
             }
+        }
+        if matches!(action, Some(Action::Rewind(_) | Action::Continue | Action::NewGame | Action::Level(_))) {
+            note = None;
         }
         match action {
             Some(Action::Resume) => in_menu = false,
@@ -557,7 +570,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         }
 
         let mut steps = 0;
-        while !focus_lost && Instant::now() >= next && steps < 8 {
+        while !focus_lost && note.is_none() && Instant::now() >= next && steps < 8 {
             steps += 1;
             let mouse = sys.events.mouse_state();
             let (pad_held, pad_fire) = pad.actions(&settings.pad);
@@ -640,17 +653,29 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 break;
             }
             next += speed.period(game.frame_ticks());
+            // a note read: its page until a click (the core leaves the
+            // number for the frontend)
+            if let Some(number) = game.note_shown.take() {
+                let picture = game.level.notes.get(game.note_index as usize).map_or(0, |n| n.picture);
+                note = Some((number, picture));
+                break;
+            }
         }
         if in_menu {
             continue;
         }
-        if steps == 8 || focus_lost || game.paused {
+        let waiting = game.paused || focus_lost || note.is_some();
+        if steps == 8 || waiting {
             next = next.max(Instant::now());
         }
         let period = speed.period(game.frame_ticks()).as_secs_f32();
-        let alpha = if game.paused || focus_lost { 1.0 } else { 1.0 - (next.saturating_duration_since(Instant::now()).as_secs_f32() / period).clamp(0.0, 1.0) };
-        let view: Canvas = screen.between(alpha, &game, assets);
-        present(&mut sys.canvas, &mut texture, &creator, &view, &fonts, screen.lines(&game, &fonts), &mut text_texture, &mut text_shown)?;
+        let alpha = if waiting { 1.0 } else { 1.0 - (next.saturating_duration_since(Instant::now()).as_secs_f32() / period).clamp(0.0, 1.0) };
+        let mut view: Canvas = screen.between(alpha, &game, assets);
+        let mut lines = screen.lines(&game, &fonts);
+        if let (Some((number, picture)), Some(notes)) = (note, &assets.notes) {
+            notes.draw(number, picture, &mut view, &mut lines);
+        }
+        present(&mut sys.canvas, &mut texture, &creator, &view, &fonts, lines, &mut text_texture, &mut text_shown)?;
         if game.paused || focus_lost {
             overlay(&mut sys.canvas, "PAUSED")?;
         }
@@ -875,6 +900,54 @@ fn draw_menus(
             let w = theme.width(ouro_ui::Role::Hint, back);
             lines.push(theme.text((BOX.left + BOX.right) as f32 / 2.0 - w / 2.0, (BOX.bottom - 10) as f32, ouro_ui::Role::Hint, Ink::Dim, back));
             lines
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Level 1's note, right of the start: Sammy rolls to it and reads it
+    /// with the special key (state 80), the core leaves its number for the
+    /// frontend, and the frontend draws its page over the screen.
+    /// `OURO_NOTE_SHOT=file.bmp` writes the picture.
+    #[test]
+    fn level_1s_note_is_read_and_shown() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let mut game = Game::sammy(scripts, 1);
+        start(&mut game, Some(1));
+        let mut screen = Screen::new();
+        screen.update(&game, &assets);
+        let held = |action: usize, game: &Game| {
+            let code = quagmire_core::input::char_to_key(game.keys[action]).unwrap();
+            let mut keymap = [0u8; 16];
+            keymap[code / 8] |= 1 << (code % 8);
+            keymap
+        };
+        let note = game.level.notes[1].rect;
+        let mut read = None;
+        for k in 0..600 {
+            // right (key 1) until over the note, then special (key 5)
+            let keymap = if game.robot.rect.right < note.left + 4 { held(1, &game) } else { held(5, &game) };
+            game.frame(&Input { keymap, ticks: 1000 + 2 * k, ..Input::default() });
+            screen.update(&game, &assets);
+            if let Some(number) = game.note_shown.take() {
+                read = Some((number, game.level.notes[game.note_index as usize].picture));
+                break;
+            }
+        }
+        let (number, picture) = read.expect("level 1's note read");
+        assert_eq!(number, 1, "level 1 has the first page");
+        let fonts = text::Fonts::load();
+        let mut view = screen.window.clone();
+        let mut lines = screen.lines(&game, &fonts);
+        assets.notes.as_ref().unwrap().draw(number, picture, &mut view, &mut lines);
+        assert_ne!(view.rgb, screen.window.rgb);
+        if let Some(out) = std::env::var_os("OURO_NOTE_SHOT") {
+            write_bmp(&out.to_string_lossy(), &with_text(&view, &fonts, &lines)).unwrap();
         }
     }
 }

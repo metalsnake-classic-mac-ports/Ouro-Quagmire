@@ -4,6 +4,7 @@
 //! see `tests/`).
 
 pub mod bytes;
+pub mod cicn;
 pub mod font;
 pub mod levels;
 pub mod movies;

@@ -16,8 +16,9 @@ the port (see the README).
 
 - Quagmire: all 50 levels, the story movies, the title with its credits sign, the help
   pages, sound; the rules from the original's 68k code, checked against it.
-- Sammy the Cyclebot: all 100 levels, the ending, the help, sound; flying, wires,
-  locks, teleporters and the enemies of the original.
+- Sammy the Cyclebot: all 100 levels, the ending, the help, the notes Sammy reads (the
+  story and the locks' riddles), sound; flying, wires, locks, teleporters and the
+  enemies of the original.
 - A game library to choose the game; Ouro packs (fan datasets) can be added to it.
 - As in every Ouro port: deaths counted instead of lives, a level selection with your
   best, first and latest times, Continue where you left, and Backspace to rewind along

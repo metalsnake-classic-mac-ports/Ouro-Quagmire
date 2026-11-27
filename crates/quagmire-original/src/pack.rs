@@ -155,7 +155,9 @@ pub const SAMMY_MARK: &str = "game Sammy the Cyclebot";
 /// `frames/GROUP/NAME.png` (every frame of the sprite sheets on its own,
 /// its mask as alpha: `quagmire_data::frames::SAMMY_LIST`), `texts/ending.txt`
 /// (the ending's lines) and `fonts/star-trek-18.png` / `.txt` (their font,
-/// see `quagmire_data::font`).
+/// see `quagmire_data::font`), `texts/notes.txt` (the notes' pages:
+/// [`crate::sammy_texts::notes_file`]) with `fonts/star-trek-12` and
+/// `icons/ID.png` (the pages' colour icons, the mask as alpha).
 pub fn build_sammy(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     let mut files = BTreeMap::new();
     files.insert("pack.txt".to_string(), format!("{FORMAT}\n{SAMMY_MARK}\n").into_bytes());
@@ -203,6 +205,23 @@ pub fn build_sammy(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> 
     let font = crate::font::of_application(res, ENDING_FONT.0, ENDING_FONT.1)?;
     files.insert(format!("fonts/{ENDING_FONT_FILE}.txt"), font.metrics().into_bytes());
     files.insert(format!("fonts/{ENDING_FONT_FILE}.png"), encode_png(&font.image, true));
+    // the notes' pages (CODE 7 0x5840), their font "Star Trek" 12 and the
+    // colour icons two pages show; the colours as the 8-bit screen shows
+    // QuickDraw's blueColor, redColor, greenColor (the text, by the note's
+    // picture 1-3: 0x4622) and cyanColor (the inner frame: 0x483e)
+    let code7 = &code(7)?[4..];
+    let pages = crate::sammy_texts::note_pages(code7)?;
+    let click = crate::sammy_texts::note_click_line(code7)?;
+    let colors = [[0x00, 0x00, 0xd4], [0xdd, 0x08, 0x06], [0x00, 0x80, 0x11], [0x02, 0xab, 0xea]].map(|c| on_screen(c, &pal));
+    files.insert("texts/notes.txt".to_string(), crate::sammy_texts::notes_file(&click, &colors, &pages).into_bytes());
+    let font = crate::font::of_application(res, NOTE_FONT.0, NOTE_FONT.1)?;
+    files.insert(format!("fonts/{NOTE_FONT_FILE}.txt"), font.metrics().into_bytes());
+    files.insert(format!("fonts/{NOTE_FONT_FILE}.png"), encode_png(&font.image, true));
+    for id in pages.iter().filter_map(|p| p.icon.map(|i| i.0)) {
+        let icon = crate::cicn::decode(res.get(b"cicn", id)?).map_err(|e| Error::Other(e.to_string()))?;
+        let img = image(icon.width, icon.height, &icon.rgb, |k| if icon.mask[k] { 255 } else { 0 });
+        files.insert(format!("icons/{id}.png"), encode_png(&img, true));
+    }
     Ok(files)
 }
 
@@ -210,3 +229,6 @@ pub fn build_sammy(res: &Resources) -> Result<BTreeMap<String, Vec<u8>>, Error> 
 /// pack.
 const ENDING_FONT: (i16, i16) = (36, 18);
 pub const ENDING_FONT_FILE: &str = "star-trek-18";
+/// The notes' font: "Star Trek" 12 (CODE 7 0x4766 for size 12).
+const NOTE_FONT: (i16, i16) = (36, crate::sammy_texts::NOTE_SIZE as i16);
+pub const NOTE_FONT_FILE: &str = "star-trek-12";

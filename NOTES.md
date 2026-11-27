@@ -2304,6 +2304,9 @@ Rust workspace (see README). What is ported and tested:
   bitmaps of the System file (the captions there look like Geneva); and
   the fades - the recording shows none (the movie cuts to the level), the
   port fades as the code does (30 steps out, 40 in).
+- **Sammy's notes wait for a new click** (BUGS.md): the original's
+  `Button` also takes a button still held from throwing; the port waits
+  for a new click, and a key or a pad's button go on too.
 - **Platform edges** (option, BUGS.md "A white line on the right end
   of red platforms"; decided 2026-11-10): the extract tool writes sheet
   133 twice, as the original draws it (its region leaves out row 9,

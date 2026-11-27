@@ -86,10 +86,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       away), a hit on the red robot while it turns,
       flying: a horizontal mover met from above with up held, a vertical mover
       ridden, the Command key held;
-      the notes' fourteen pages into the pack (CODE 7 0x497c ff.), the frontend
-      (playable since 2026-11-18, `sammy_play.rs`; the menus, level selection,
-      keys page, help, gamepad, Continue and rewind, the ending's lines since
-      2026-11-19: next compare the ending and the help's reveal with the
+      the frontend (playable since 2026-11-18, `sammy_play.rs`; the menus,
+      level selection, keys page, help, gamepad, Continue and rewind, the
+      ending's lines since 2026-11-19, the notes' pages since 2026-11-27:
+      next compare the ending and the help's reveal with the
       original running); the game marks items taken, walls and enemies
       gone, levels solved
 - [ ] The core for both games, steps 3-5 of NOTES-Sammy.md "Plan for the shared core"

@@ -152,6 +152,13 @@ port does (kept / fixed / option) and why.
   (CODE 2 0x7030) while rolling on a wire reads an older leftover of the
   input routine - not reached, not known. Port: not lost (kept).
 
+- **Sammy's note goes at once while the mouse button is held** (Sammy
+  CODE 7 0x492c): the page waits with `Button` until the button *is* down,
+  not for a new click. Intent: "Click the mouse to continue...". Effect:
+  with the button still held from throwing, the page shows for a moment
+  and is gone. Port: waits for a new click, a key or a pad's button
+  (NOTES.md, "Port improvements").
+
 ## Oddities (seen)
 
 - **Sammy's projectile after a hit is tested on without being in

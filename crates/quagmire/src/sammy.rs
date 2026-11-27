@@ -36,6 +36,9 @@ pub struct Assets {
     /// (`fonts/star-trek-18`); none in a pack without them
     pub ending_lines: Vec<String>,
     pub ending_font: Option<BitmapFont>,
+    /// The notes' pages (`texts/notes.txt` and what draws them); none in a
+    /// pack without them
+    pub notes: Option<crate::sammy_note::Notes>,
 }
 
 /// Each frame's file (`frames/GROUP/NAME.png`, quagmire_data::frames'
@@ -87,7 +90,7 @@ const ENDING_BASELINE: i32 = 220;
 
 impl Assets {
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
-        let mut a = Assets { pictures: BTreeMap::new(), patterns: BTreeMap::new(), canvases: BTreeMap::new(), ending_lines: Vec::new(), ending_font: None };
+        let mut a = Assets { pictures: BTreeMap::new(), patterns: BTreeMap::new(), canvases: BTreeMap::new(), ending_lines: Vec::new(), ending_font: None, notes: crate::sammy_note::Notes::load(files)? };
         if let Some(t) = files.get("texts/ending.txt") {
             a.ending_lines = String::from_utf8_lossy(t).lines().map(str::to_string).collect();
         }

@@ -25,6 +25,7 @@ mod records;
 mod render;
 mod sammy;
 mod sammy_help;
+mod sammy_note;
 mod sammy_play;
 mod sammy_screen;
 mod save;

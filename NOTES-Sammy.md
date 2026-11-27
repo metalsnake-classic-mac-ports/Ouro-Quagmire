@@ -522,6 +522,57 @@ centred, in the rows the wipe covers, at the core's x, and gone after the
 wipe; planted bugs (no widths, a wrong width) caught. Not compared with
 the original's screen (no screenshot of the ending yet).
 
+## The notes' pages (2026-11-27)
+
+Reading a note (state 80, CODE 6 0x4298) calls CODE 7 0x5840 at its fourth
+frame: the last note with its flag +1 set gives its number (+0x10) and
+`-0x162` (its index); a jump table at 0x58ea sends numbers 1-14 to fourteen
+page routines (0x497c, 0x4aec, ... 0x5740); then the flag is cleared. Each
+page routine:
+- 0x4622: `SetPort` to the offscreen (`-0x1878`), `EraseRect` its port
+  (white: Sammy never sets a background colour - no `BackColor`,
+  `RGBBackColor` or `BackPat` in its code), the widest pen `-0x166` = 0, the
+  baseline `-0x164` = 20, and the text's colour by the note's picture
+  (+0xe of `-0x936 + 18 i`): 1 `ForeColor(blueColor)` (409), 2 redColor
+  (205), 3 greenColor (341), else unchanged.
+- Each line: `move.w #12; pea string(pc); jsr 0x4766` - the font by the
+  size (8 "Freehand", 12 "Star Trek", 18 "Uncial", else "Chicago"; every
+  page uses 12: FONT 4620), `MoveTo(15, -0x164)`, `DrawString`, the pen's
+  h into `-0x166` if wider, the baseline + 22.
+- Pages 1 and 2 only: 0x4680(`cicn` 130, corner 4) / (131, corner 2) -
+  `PlotCIcon` 32 x 32, 5 from the edges of the page's rect (corner 1 top
+  left ... 4 bottom right): a HELP sign over a crowd; three red wizards
+  over the crowd.
+- 0x483e: `ForeColor(blackColor)`, Courier 10, "Click the mouse to
+  continue..." at (`-0x166` / 2 - 65, baseline + 8); the page's rect
+  (0, 0, `-0x166` + 15, baseline + 18) framed black, and inside it (inset
+  1) `ForeColor(cyanColor)` (273); copied into the middle of the 640 x 480
+  screen ((640 - w) / 2, (480 - h) / 2); `Button` waits until the mouse
+  button is down (not a new click: see BUGS.md); the screen put back from
+  `-0x1884`.
+
+The pages (the strings in CODE 7 after each routine): 1-10 the story (the
+council asking Sammy to destroy the three blood wizards; from page 6 on
+the wizards' side: "Sammy, you have been misguided...", the Blue Sect),
+11-14 riddles for the locks and a warning ("A mother pelican is
+nearby..."). Which note has which page is in the levels (+0x10).
+
+**The port**: `ouro-quagmire-extract` reads the pages through the jump
+table and each routine's calls (`sammy_texts::note_pages`: anything else
+in a routine is an error) into `texts/notes.txt` (the click line, the four
+colours as the 8-bit screen shows QuickDraw's standard ones, each page's
+`[N]` with its icon and its lines), `fonts/star-trek-12` and
+`icons/130.png`, `131.png` (`cicn.rs`: the mask as alpha). The core leaves
+the number in `Game::note_shown`; the frontend (`sammy_note.rs`) takes it,
+holds the game and draws the page as above until a click, a key or a pad's
+button. Tests: the pack's fourteen pages and icons, the layout, level 1's
+note read through the core and drawn (`level_1s_note_is_read_and_shown`).
+Compared with the original in Basilisk II (level 1, D held to the note,
+Q): the page's place, size, lines, colour, icon and frames are the same
+pixel for pixel; the click line there is in Chicago, as the emulator's
+System 7.5 disk has no fonts (`GetFNum("Courier")` gives 0, the system
+font) - on a Mac with Courier, as in the port.
+
 ## The help (2026-11-19)
 
 Game menu, Help... (CODE 2 0x112c): the screen filled black (`-0x46`),
