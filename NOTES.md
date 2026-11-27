@@ -2095,7 +2095,7 @@ Rust workspace (see README). What is ported and tested:
   waits behind it, darkened, with its texts; Escape in play opens the
   menu), New Game, Levels (a list of the 50 levels by number and name;
   Return or a click starts one - in place of Password Continue), Set
-  Controls (below), Help (the original's PICT 180, 151, 181, a key or
+  Controls (below), Help (the original's PICT 180, 151, 181, 182, a key or
   click for the next page), Sound, Quit. Keys and mouse; Command-Q / -S
   / -A as in the original (Abort Game goes to the menu). Left out: Print
   Registration Form. Over the title the box sits under the rail (y 236

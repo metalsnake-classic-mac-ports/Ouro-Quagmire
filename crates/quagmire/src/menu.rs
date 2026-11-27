@@ -28,8 +28,9 @@ use crate::settings::{KEYS, PAD, Settings};
 use crate::text::Line;
 
 const TITLE: i16 = 128;
-/// The help pages in the original's order (seg2: 180, then 151, then 181).
-pub const HELP: [i16; 3] = [180, 151, 181];
+/// The help pages in the original's order (seg5:0x5b8a: 180, 151, 181,
+/// then 182 "About The Author").
+pub const HELP: [i16; 4] = [180, 151, 181, 182];
 
 const SCREEN: ouro_ui::Rect = ouro_ui::Rect::new(0, 0, WIDTH as i32, HEIGHT as i32);
 
@@ -532,6 +533,24 @@ mod tests {
         assert_eq!(m.chosen(), Some(Entry::Movie("end")));
         m.key(Scancode::Escape);
         assert_eq!((m.page, m.items()[m.main.selected]), (Page::Main, Item::Levels));
+    }
+
+    /// Help: the original's four pages (the pack has each), a key on
+    /// each, then back to the menu.
+    #[test]
+    fn help_shows_the_four_pages() {
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let assets = crate::render::Assets::load(&files).unwrap();
+        assert!(HELP.iter().all(|p| assets.pictures.contains_key(p)));
+        // seg5:0x5b8a: "About The Author" is the last of four
+        assert_eq!((HELP.len(), HELP[3]), (4, 182));
+        let mut m = Menu::new(Vec::new());
+        m.choose(Item::Help);
+        for k in 0..HELP.len() {
+            assert_eq!(m.page, Page::Help(k));
+            m.key(Scancode::Space);
+        }
+        assert_eq!(m.page, Page::Main);
     }
 
     /// Set Controls: jump onto the up arrow, then left onto D (right

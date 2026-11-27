@@ -11,8 +11,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] The monitor's short clicks were sometimes not taken (the movie skip
       works with a short click by hand; Help went through all four pages at
       once)
-- [ ] Port: Help shows 180, 151, 181; the original (seg5:0x5b8a) also shows
-      182 "About The Author" as the fourth page (`menu.rs` `HELP`)
 - [ ] The 16-colour-palette sprites (135, 139, 142, 146, 154) on screen: which
       standard colours QuickDraw picks (only the yellow is seen: index 5)
 
