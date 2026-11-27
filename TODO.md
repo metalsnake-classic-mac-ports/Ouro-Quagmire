@@ -2,6 +2,11 @@
 
 Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 
+## First release
+- [ ] Needs ouro-framework v0.2.0 (`Menu::large`, `Menu::footer` for Sammy's
+      main menu): tag it, then `FRAMEWORK_REF` in `windows.yml`, the
+      CHANGELOG's framework line and the tap formula's resource
+
 ## Watch the original
 - [ ] Sound: record a run with `SS_SOUND_FILE` (check it plays)
 - [ ] Pause, Abort Game, the registration form (⌘P twice in the

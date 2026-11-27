@@ -127,13 +127,15 @@ fn menu_shot(files: &BTreeMap<String, Vec<u8>>, scripts: &[quagmire_core::level:
         game: false,
         from_library: true,
         saved: false,
-        main: ouro_ui::menu::Menu::default(),
+        main: main_menu(),
         levels: ouro_ui::levels::Levels::default(),
         options: ouro_ui::options::Options::default(),
         keys: ouro_ui::keys::Keys::default(),
     };
     match page {
         "main" => {}
+        // the main menu with entry N chosen (0: New Game)
+        p if p.starts_with("main-") => menus.main.select(p[5..].parse().map_err(|_| anyhow!("--menu main-N"))?),
         "levels" => {
             menus.take(Item::Levels, &levels, 15);
         }
@@ -146,7 +148,7 @@ fn menu_shot(files: &BTreeMap<String, Vec<u8>>, scripts: &[quagmire_core::level:
                 menus.keys.key(ouro_ui::Key::Down, ACTIONS.len());
             }
         }
-        _ => return Err(anyhow!("--menu main|levels|options|controls")),
+        _ => return Err(anyhow!("--menu main|main-N|levels|options|controls")),
     }
     let mut c = Canvas::new(WIDTH, HEIGHT);
     let behind = (Canvas::new(WIDTH, HEIGHT), Vec::new());
@@ -171,6 +173,14 @@ fn still(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets, out:
 /// The title's box (picture 128: navy, 192..458 x 191..443), where the
 /// original lists its high scores: the main menu goes there.
 const BOX: Rect = Rect::new(192, 191, 458, 443);
+/// Under the entries: the line "Esc: back to ...".
+const HINT_ROOM: i32 = 20;
+
+/// The main menu: large entries spread over the title's sign (as the
+/// original's high score list fills it), room for the Esc line under them.
+fn main_menu() -> ouro_ui::menu::Menu {
+    ouro_ui::menu::Menu { large: true, footer: HINT_ROOM, ..Default::default() }
+}
 const SCREEN: Rect = Rect::new(0, 0, WIDTH as i32, HEIGHT as i32);
 /// The title picture.
 const TITLE: i16 = 128;
@@ -369,7 +379,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         game: false,
         from_library,
         saved: save::exists(save::SAMMY),
-        main: ouro_ui::menu::Menu::default(),
+        main: main_menu(),
         levels: ouro_ui::levels::Levels::default(),
         options: ouro_ui::options::Options::default(),
         keys: ouro_ui::keys::Keys::default(),
@@ -936,7 +946,8 @@ fn draw_menus(
             }
             // the help's small Sammys left and right of the entries
             let entries = menus.entries();
-            lines.extend(theme.look.beside(c, BOX, |c| menus.main.draw(theme, c, BOX, None, &entries)));
+            let rows = Rect::new(BOX.left, BOX.top, BOX.right, BOX.bottom - HINT_ROOM);
+            lines.extend(theme.look.beside(c, rows, |c| menus.main.draw(theme, c, BOX, None, &entries)));
             let back = if menus.game {
                 "Esc: back to the game"
             } else if menus.from_library {

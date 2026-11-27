@@ -104,6 +104,9 @@ pub fn rule(c: &mut Canvas, r: Rect) {
     }
 }
 
+/// A tab's greatest height (the large main menu's rows are higher).
+const TAB_MOST: i32 = 28;
+
 /// How far a row's tab reaches at height `y` (0 at the top, `h - 1` at
 /// the bottom) from its pointed ends: they point out at the middle, the
 /// edges slanting in by half the height at the top and the bottom.
@@ -116,7 +119,9 @@ fn reach(y: i32, h: i32) -> i32 {
 /// pointed ends - yellow outside, green, a navy gap - around a yellow
 /// field.
 pub fn tab(c: &mut Canvas, r: Rect) {
-    let h = r.height();
+    // in a large menu's high rows: no higher than TAB_MOST, in the middle
+    let h = r.height().min(TAB_MOST);
+    let r = Rect::new(r.left, r.top + (r.height() - h) / 2, r.right, r.top + (r.height() - h) / 2 + h);
     for y in 0..h {
         let inset = reach(y, h);
         let (left, right) = (r.left + inset, r.right - 1 - inset);
