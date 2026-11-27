@@ -1,31 +1,53 @@
-/* Ouro Quagmire - the look of the games' own menus: black boxes with a
-   yellow frame and yellow text, the chosen line inverted; the purple and
-   blue of Quagmire's title rail under the headings. */
+/* Ouro Quagmire - the materials of Quagmire's title (PICT 128): the
+   starry sky, the QUAGMIRE letters of riveted steel on a plate of blue
+   metal, the marble rail the credits sign rolls on. Boxes are the blue
+   plate, headings and buttons the steel, links the copper of the rivets. */
+
+@font-face {
+  font-family: "Russo One";
+  src: url("fonts/russo-one-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
 
 :root {
   --space: #000000;
-  --yellow: #ffe600;
-  --yellow-dim: #b8a600;
-  --purple: #a01ee0;
-  --blue: #2a3cff;
-  --text: #f2f0e6;
-  --text-dim: #b9b6a8;
-  --link: #ffe600;
+  /* the blue plate behind the letters, from its lit top to its shadow */
+  --plate-light: #3846e6;
+  --plate: #141c8a;
+  --plate-dark: #070a3a;
+  --plate-edge: #02031a;
+  /* the letters' steel and the rivets' copper */
+  --steel-light: #eeeef4;
+  --steel: #bcbcc8;
+  --steel-dark: #6a6a78;
+  --copper: #d8834a;
+  --copper-light: #ffb27a;
+  --copper-dark: #6a2e12;
+
+  --text: #f2f2f8;
+  --text-dim: #c4c6dc;
+  --link: var(--copper-light);
   --link-hover: #ffffff;
 
+  --heading: "Russo One", "Arial Black", Impact, sans-serif;
   --size-body: 1.125rem;
   --size-small: 0.95rem;
   --measure: 70ch;
   --gap: 2rem;
+
+  /* a rivet: a copper dome lit from the top left (the logo's rivets) */
+  --rivet: radial-gradient(circle at 35% 35%, var(--copper-light) 0 1.5px, var(--copper) 2.5px, var(--copper-dark) 4.5px, rgba(0, 0, 0, 0.6) 5.5px, transparent 6.5px);
 }
 
 * { box-sizing: border-box; }
 
-html { background: var(--space); }
+/* the title's sky (its top left, doubled for sharp stars) */
+html { background: var(--space) url("stars.png") 0 0 / 350px 70px repeat; }
 
 body {
   margin: 0;
-  background: var(--space);
+  background: transparent;
   color: var(--text);
   font-family: "Lucida Grande", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
   font-size: var(--size-body);
@@ -39,16 +61,19 @@ img { max-width: 100%; height: auto; display: block; }
 a { color: var(--link); text-underline-offset: 0.18em; }
 a:hover { color: var(--link-hover); }
 a:focus-visible, .button:focus-visible {
-  outline: 3px solid var(--text);
+  outline: 3px solid var(--steel-light);
   outline-offset: 3px;
 }
 
-/* --- top line: the title's logo over the rail ------------------------ */
+/* --- top line: the logo over the title's marble rail (a lit stretch of
+   rows 226-246), which also closes the page ---------------------------- */
 
-.top {
-  background: linear-gradient(#0b0420, #000);
-  border-bottom: 4px solid var(--purple);
-  box-shadow: 0 4px 0 var(--blue);
+.top { position: relative; }
+.top::after {
+  content: "";
+  display: block;
+  height: 21px;
+  background: url("rail.png") 0 0 / auto 21px repeat-x;
 }
 .top-inner {
   display: flex;
@@ -63,10 +88,10 @@ a:focus-visible, .button:focus-visible {
 .brand h1 { margin: 0; line-height: 0; }
 .brand h1 img { width: 234px; height: auto; }
 .brand .ouro {
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-family: var(--heading);
+  letter-spacing: 0.03em;
   font-size: var(--size-small);
-  color: var(--yellow);
+  color: var(--steel);
 }
 .source {
   font-size: var(--size-small);
@@ -83,85 +108,108 @@ main {
   display: grid;
   gap: 3rem;
 }
-main > *, .gallery > *, .split > * { min-width: 0; }
+main > *, .gallery > *, .split > *, .hero > * { min-width: 0; }
 
-/* headings: the menus' yellow, over a piece of the title's rail */
+/* headings: the logo's steel letters, standing out of the plate */
 h2 {
   margin: 0 0 1rem;
-  font-size: 1.6rem;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--yellow);
-}
-h2::after {
-  content: "";
-  display: block;
-  width: 9rem;
-  height: 6px;
-  margin-top: 0.45rem;
-  background: repeating-linear-gradient(to right,
-    var(--purple) 0 1.2rem, var(--blue) 1.2rem 1.5rem);
+  font-family: var(--heading);
+  font-weight: 400;
+  font-size: 2rem;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--steel);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.25)),
+              url("steel.png") 0 0 / 128px 128px;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(1px 1px 0 var(--steel-dark)) drop-shadow(2px 3px 0 var(--plate-edge));
+  width: fit-content;
 }
 
 p, ul, ol, dl, table { max-width: var(--measure); }
 p { margin: 0 0 1em; }
 
-/* --- the hero: the game library ------------------------------------ */
+/* --- the hero: the robot of the start picture (PICT 185) ------------- */
 
-.hero { display: grid; gap: 1.5rem; }
-.hero-picture {
-  width: 100%;
-  max-width: 880px;
-  margin: 0 auto;
-  border: 3px solid var(--yellow);
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 462px) 1fr;
+  gap: 2.5rem;
+  align-items: center;
 }
-.hero-picture img { width: 100%; }
+.hero-robot { width: 462px; }
 .lead {
   font-size: 1.4rem;
   line-height: 1.45;
-  margin: 0 auto;
-  max-width: 46ch;
-  text-align: center;
+  margin: 0 0 1.75rem;
+  max-width: 34ch;
 }
 .actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 1rem;
-  margin: 0 auto;
+  margin: 0;
 }
 
-/* buttons: the menu's rows; the chosen one inverted */
+/* buttons: a riveted steel plate; pressed, its edges swap */
 .button {
   display: inline-block;
-  padding: 0.55rem 1.2rem;
-  background: var(--space);
-  color: var(--yellow);
-  font-weight: 700;
+  padding: 0.6rem 1.6rem;
+  font-family: var(--heading);
+  font-size: 1.05rem;
+  letter-spacing: 0.03em;
+  color: var(--plate-dark);
   text-decoration: none;
-  border: 3px solid var(--yellow);
+  border: 3px solid;
+  border-color: var(--steel-light) var(--steel-dark) var(--steel-dark) var(--steel-light);
+  background:
+    var(--rivet) top 1px left 1px / 13px 13px no-repeat,
+    var(--rivet) top 1px right 1px / 13px 13px no-repeat,
+    var(--rivet) bottom 1px left 1px / 13px 13px no-repeat,
+    var(--rivet) bottom 1px right 1px / 13px 13px no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(0, 0, 0, 0.15)),
+    url("steel.png") 0 0 / 128px 128px;
+  box-shadow: 2px 3px 0 var(--plate-edge);
 }
-.button:hover { background: var(--yellow); color: var(--space); }
+.button:hover { color: var(--plate-dark); filter: brightness(1.12); }
+.button:active {
+  border-color: var(--steel-dark) var(--steel-light) var(--steel-light) var(--steel-dark);
+  box-shadow: none;
+  transform: translate(2px, 3px);
+}
 
-/* --- boxes: a menu's black box with its yellow frame ----------------- */
+/* --- boxes: the blue plate the letters stand on, a rivet in each corner */
 
 .box {
-  padding: 1.5rem 1.75rem 1.25rem;
-  background: var(--space);
-  border: 3px solid var(--yellow);
+  padding: 1.75rem 2rem 1.5rem;
+  border: 4px solid;
+  border-color: var(--plate-light) var(--plate-edge) var(--plate-edge) var(--plate-light);
+  background:
+    var(--rivet) top 6px left 6px / 13px 13px no-repeat,
+    var(--rivet) top 6px right 6px / 13px 13px no-repeat,
+    var(--rivet) bottom 6px left 6px / 13px 13px no-repeat,
+    var(--rivet) bottom 6px right 6px / 13px 13px no-repeat,
+    linear-gradient(160deg, var(--plate) 0%, var(--plate-dark) 55%, #04061f 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 6px 0 rgba(0, 0, 0, 0.6);
 }
 .box > :last-child { margin-bottom: 0; }
 
 .box ul { padding-left: 1.2em; margin: 0 0 1em; }
 .box li { margin-bottom: 0.5em; }
-.box li::marker { color: var(--yellow); }
-
-.caption { color: var(--yellow); font-weight: 700; }
+.box li::marker { color: var(--copper); }
 
 figure { margin: 1.5rem 0 0; }
 /* a box's own picture at most twice the original's 512 or 640 points wide */
 .box > figure { max-width: 640px; }
-figure img { width: 100%; }
+/* pictures sit in a steel frame */
+figure img {
+  width: 100%;
+  border: 3px solid;
+  border-color: var(--steel) var(--steel-dark) var(--steel-dark) var(--steel);
+}
 figcaption {
   margin-top: 0.5rem;
   font-size: var(--size-small);
@@ -189,13 +237,13 @@ figcaption {
 
 .box ol { padding-left: 1.4em; margin: 0 0 1em; }
 .box ol li { margin-bottom: 1em; }
-.box ol li::marker { color: var(--yellow); font-weight: 700; }
+.box ol li::marker { color: var(--copper); font-weight: 700; }
 
 pre {
   margin: 0.5rem 0 0.75rem;
   padding: 0.75rem 1rem;
-  background: #111;
-  border-left: 4px solid var(--purple);
+  background: var(--plate-edge);
+  border-left: 4px solid var(--steel-dark);
   overflow-x: auto;
 }
 code {
@@ -203,44 +251,66 @@ code {
   font-size: 0.9em;
 }
 
-/* Play: Install, then Build from source folded away; tabs per system
-   like the menu's rows, the chosen one inverted */
-.way { margin: 1.75rem 0 0.75rem; font-size: 1.2rem; }
+/* Play: Install, then Build from source folded away; tabs per system as
+   small steel plates, the chosen one pressed in */
+.way, .build > summary, .system h4, .system h5 {
+  font-family: var(--heading);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: var(--steel-light);
+}
+.way { margin: 1.75rem 0 0.75rem; font-size: 1.25rem; }
 #play > .way:first-of-type { margin-top: 0.5rem; }
 .note { font-size: var(--size-small); color: var(--text-dim); }
 .build { margin-top: 1.5rem; }
 .build > summary { cursor: pointer; list-style: none; }
 .build > summary::-webkit-details-marker { display: none; }
 .build > summary .way { display: inline; margin: 0; }
-.build > summary::before { content: "\25B8\00A0"; }
+.build > summary::before { content: "\25B8\00A0"; color: var(--copper); }
 .build[open] > summary::before { content: "\25BE\00A0"; }
 .build > summary + p { margin-top: 1rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.25rem; }
 .tabs[hidden] { display: none; }
 .tabs.variants { gap: 0.4rem; margin-bottom: 1rem; }
 .tabs.variants .tab { font-size: 0.85rem; padding: 0.25rem 0.7rem; border-width: 2px; }
-.tab { font: inherit; font-size: var(--size-small); cursor: pointer; padding: 0.4rem 0.9rem; border: 3px solid; }
 .system h4, .system h5 { margin: 1.5rem 0 0.75rem; font-size: 1.05rem; }
 .tabbed .system h4, .tabbed .system h5 { display: none; }
 .system > p { margin-bottom: 1rem; }
-.way, .build > summary, .system h4, .system h5 { color: var(--yellow); }
 .tab {
-  font-weight: 700;
-  background: var(--space);
-  color: var(--yellow);
-  border-color: var(--yellow);
+  font-family: var(--heading);
+  font-size: var(--size-small);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  padding: 0.4rem 0.9rem;
+  color: var(--plate-dark);
+  border: 3px solid;
+  border-color: var(--steel-light) var(--steel-dark) var(--steel-dark) var(--steel-light);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(0, 0, 0, 0.15)),
+              url("steel.png") 0 0 / 128px 128px;
 }
-.tab:hover { color: var(--text); }
-.tab[aria-selected="true"] { background: var(--yellow); color: var(--space); }
-.tab:focus-visible, .build > summary:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
-.system:focus-visible { outline: 3px solid var(--text); outline-offset: 6px; }
+.tab:hover { filter: brightness(1.12); }
+.tab[aria-selected="true"] {
+  color: var(--text);
+  border-color: var(--plate-edge) var(--plate-light) var(--plate-light) var(--plate-edge);
+  background: linear-gradient(160deg, var(--plate-light), var(--plate));
+  filter: none;
+}
+.tab:focus-visible, .build > summary:focus-visible { outline: 3px solid var(--steel-light); outline-offset: 3px; }
+.system:focus-visible { outline: 3px solid var(--steel-light); outline-offset: 6px; }
 
 /* --- keys --------------------------------------------------------- */
 
 .keys { border-collapse: collapse; margin-bottom: 1em; }
 .keys th, .keys td { text-align: left; vertical-align: top; padding: 0.35rem 0; }
-.keys th { padding-right: 2rem; white-space: nowrap; font-weight: 700; color: var(--yellow); }
-.keys tr + tr th, .keys tr + tr td { border-top: 1px solid rgba(255, 230, 0, 0.2); }
+.keys th {
+  padding-right: 2rem;
+  white-space: nowrap;
+  font-family: var(--heading);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: var(--steel-light);
+}
+.keys tr + tr th, .keys tr + tr td { border-top: 1px solid rgba(188, 188, 200, 0.2); }
 
 /* --- credits ------------------------------------------------------ */
 
@@ -250,27 +320,41 @@ code {
   gap: 0.2rem 1.5rem;
   margin: 0 0 1em;
 }
-.credits dt { color: var(--yellow); font-weight: 700; }
+.credits dt { color: var(--steel-light); font-weight: 700; }
 .credits dd { margin: 0; }
 
 /* --- footer ------------------------------------------------------- */
 
 footer {
+  font-size: var(--size-small);
+  color: var(--text-dim);
+}
+footer::before {
+  content: "";
+  display: block;
+  height: 21px;
+  background: url("rail.png") 0 0 / auto 21px repeat-x;
+}
+footer p {
   max-width: 68rem;
   margin: 0 auto;
   padding: 1.5rem 1rem 3rem;
-  border-top: 3px solid var(--purple);
-  font-size: var(--size-small);
-  color: var(--text-dim);
 }
 
 /* --- small screens ------------------------------------------------ */
 
+@media (max-width: 52rem) {
+  .hero { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .hero-robot { width: 308px; }
+  .lead { margin-left: auto; margin-right: auto; }
+  .actions { justify-content: center; }
+}
+
 @media (max-width: 44rem) {
   :root { --size-body: 1rem; --gap: 1.25rem; }
   main { gap: 2rem; }
-  .box { padding: 1rem; }
-  h2 { font-size: 1.3rem; }
+  .box { padding: 1.25rem 1rem 1rem; }
+  h2 { font-size: 1.5rem; }
   .brand h1 img { width: 160px; }
   .brand .ouro, .source { display: none; }
   .split, .gallery { grid-template-columns: 1fr; }
