@@ -29,6 +29,11 @@ const WRONG: Rect = Rect::set(12, 65, 23, 77);
 /// The buttons' mask rect.
 const MASK: Rect = Rect::set(0, 0, 11, 12);
 
+/// With `Game::easy_pickup`: how much further to either side Sammy
+/// reaches an item (its strip 2 wide becomes 10, still less than the
+/// robot's 12).
+pub const PICKUP_REACH: i16 = 4;
+
 impl Game {
     /// CODE 2 0x7122: the special key, in the original's order - a lock's
     /// button, a teleporter's dome, a note, the hook (out in the air, or
@@ -141,7 +146,10 @@ impl Game {
                 if !it.active || found {
                     continue;
                 }
-                let hit = sect(it.rect, self.scratch);
+                // the port's tolerance (`easy_pickup`): the strip wider
+                let reach = if self.easy_pickup { PICKUP_REACH } else { 0 };
+                let s = self.scratch;
+                let hit = sect(it.rect, Rect::set(s.left - reach, s.top, s.right + reach, s.bottom));
                 self.scratch2 = crate::game::intersection(it.rect, self.scratch);
                 if hit {
                     self.robot.state = 45;
@@ -348,5 +356,29 @@ impl Game {
             mask_rect: MASK,
             dst,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::Item;
+
+    /// An item 2 pixels beside Sammy's middle strip: the original shrugs,
+    /// with `easy_pickup` Sammy bends down for it.
+    #[test]
+    fn easy_pickup_reaches_a_little_further() {
+        let take = |easy: bool| {
+            let mut g = Game::sammy(Vec::new(), 1);
+            g.easy_pickup = easy;
+            g.robot.energy = 100;
+            // the robot 100..112: its strip 105..107; the item from 109
+            g.robot.rect = Rect::set(100, 50, 112, 94);
+            g.level.items[1] = Item { active: true, kind: 1, rect: Rect::set(109, 80, 117, 94) };
+            g.sammy_special();
+            g.robot.state
+        };
+        assert_eq!(take(false), 46, "the original: nothing found, a shrug");
+        assert_eq!(take(true), 45, "picking up");
     }
 }

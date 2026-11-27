@@ -2321,6 +2321,17 @@ Rust workspace (see README). What is ported and tested:
   bitmaps of the System file (the captions there look like Geneva); and
   the fades - the recording shows none (the movie cuts to the level), the
   port fades as the code does (30 steps out, 40 in).
+- **The mouse stays in the window while a game runs** (asked for
+  2026-11-27): the mouse aims and its button throws, and with the window
+  not filling the screen a click beside it switched to another program
+  (`Sys::grab_mouse`; let go in the menus, a pause, the library and when
+  the window loses focus).
+- **Sammy reaches items a little further** (BUGS.md "Sammy reaches an
+  item only with the middle of its wheel"; asked for 2026-11-27): the
+  special key's strip for items 10 pixels wide instead of 2
+  (`Game::easy_pickup`, `PICKUP_REACH` 4; on in the game, off in the
+  differential tests). The locks' buttons and the rest keep the
+  original's strip.
 - **Sammy's notes wait for a new click** (BUGS.md): the original's
   `Button` also takes a button still held from throwing; the port waits
   for a new click, and a key or a pad's button go on too.

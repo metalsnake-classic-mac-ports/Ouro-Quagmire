@@ -158,6 +158,14 @@ port does (kept / fixed / option) and why.
   with the button still held from throwing, the page shows for a moment
   and is gone. Port: waits for a new click, a key or a pad's button
   (NOTES.md, "Port improvements").
+- **Sammy reaches an item only with the middle of its wheel** (Sammy
+  CODE 2 0x7122): the special key looks for items in the robot's rect 5
+  pixels in from both sides - 2 of its 12 pixels wide (Quagmire's
+  seg2:0x42ba takes the robot's whole width). Intent unclear (the same
+  rect serves the locks' buttons above). Effect: Sammy has to stand very
+  exactly at a bottle to take it. Port: the strip reaches 4 pixels further
+  to either side (`Game::easy_pickup`; asked for 2026-11-27; the
+  differential tests run without it).
 
 ## Oddities (seen)
 

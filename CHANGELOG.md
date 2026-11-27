@@ -30,6 +30,10 @@ the port (see the README).
   filling the window, or the original size) and full screen.
 - A gamepad: the D-pad or the left stick moves, the right stick aims, the right trigger
   throws.
+- While a game runs the mouse stays in the window, so a throw beside it does not switch
+  to another program.
+- Sammy picks up bottles and other items a little further from his middle; the original
+  takes them only from a strip 2 pixels wide.
 - `OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in that
   folder instead of the usual one (for tests or a fresh start).
 

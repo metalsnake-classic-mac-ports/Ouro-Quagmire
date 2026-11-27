@@ -580,6 +580,8 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
     let mut browser: Option<ouro_ui::browser::Browser> = None;
     let what = |p: &Path| note(p);
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
+    // back from a game: the mouse free again
+    sys.grab_mouse(false);
     loop {
         if sys.step()? {
             return Ok(Choice::Quit);

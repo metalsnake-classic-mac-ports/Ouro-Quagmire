@@ -590,6 +590,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             continue;
         }
 
+        sys.grab_mouse(!in_menu && !in_timeline && !game.paused && !focus_lost);
         if in_menu {
             let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
             let now = Instant::now();
@@ -642,6 +643,9 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             // fixed always (BUGS.md): only fan levels show the difference;
             // a setting, not saved with the game
             game.fix_witch_dodge = true;
+            // asked for (NOTES.md "Port improvements"): items reached a
+            // little further than the original's 2 pixel strip
+            game.easy_pickup = true;
             // the ending's lines' widths (not saved with the game either)
             if game.ending_widths.is_empty() {
                 game.ending_widths = ending_widths.clone();

@@ -380,6 +380,13 @@ pub struct Game {
     /// the differential tests; a setting, not part of a saved state.
     #[serde(skip)]
     pub fix_witch_dodge: bool,
+    /// A port change (NOTES.md "Port improvements", asked for 2026-11-27):
+    /// Sammy takes an item [`crate::sammy_lock::PICKUP_REACH`] pixels
+    /// further to either side; the original looks only at a strip 2
+    /// pixels wide in the robot's middle. Off for the differential tests;
+    /// a setting, not part of a saved state.
+    #[serde(skip)]
+    pub easy_pickup: bool,
     /// Deaths so far (with `count_deaths`).
     pub deaths: u32,
     /// Frames played in this level (since the robot came in through a
@@ -457,6 +464,7 @@ impl Game {
             count_deaths: false,
             fix_crawler: false,
             fix_witch_dodge: false,
+            easy_pickup: false,
             deaths: 0,
             level_frames: 0,
             level_deaths: 0,

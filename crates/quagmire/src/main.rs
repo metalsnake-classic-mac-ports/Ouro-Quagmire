@@ -315,6 +315,16 @@ pub(crate) struct Sys {
 }
 
 impl Sys {
+    /// Keep the mouse in the window (`on`) or let it go. While a game runs
+    /// the mouse aims and its button throws; outside the window a click
+    /// would switch to another program instead (Port improvements). The
+    /// menus, a pause and a lost focus let it go.
+    pub fn grab_mouse(&mut self, on: bool) {
+        if self.canvas.window().mouse_grab() != on {
+            self.canvas.window_mut().set_mouse_grab(on);
+        }
+    }
+
     /// A window of twice the library's size (Sammy's screen), resizable.
     pub fn open() -> Result<Sys> {
         let sdl = sdl3::init()?;
@@ -739,6 +749,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
             next = Instant::now();
             continue;
         }
+        sys.grab_mouse(!in_menu && !in_timeline && !game.paused && !focus_lost);
         if in_menu {
             let lines = {
                 let behind = menu.game.then_some((&behind.0, &behind.1[..]));
