@@ -2329,7 +2329,11 @@ Rust workspace (see README). What is ported and tested:
   game's; the position SDL keeps (constrained to the window) still aims,
   moving at the system cursor's speed (`SDL_MOUSE_RELATIVE_SYSTEM_SCALE`).
   A plain window grab was tried first: clicks beside the picture were
-  lost. Let go in the menus, a pause, the library and when the window
+  lost. On macOS SDL puts the mode off while a focus click or a window
+  move is pending (the window's flag says "on" all the same) and the
+  cursor reached other screens: while the mode should be on, a cursor
+  outside the window is warped back into its middle and the mode set
+  again. Let go in the menus, a pause, the library and when the window
   loses focus.
 - **Sammy reaches items a little further** (BUGS.md "Sammy reaches an
   item only with the middle of its wheel"; asked for 2026-11-27): the

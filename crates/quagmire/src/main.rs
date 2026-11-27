@@ -322,10 +322,29 @@ impl Sys {
     /// program, or with a plain grab be lost; Port improvements). SDL
     /// still keeps the position (constrained to the window), which the
     /// aim reads. The menus, a pause and a lost focus let it go.
+    ///
+    /// On macOS SDL puts off turning the mode on while a click that
+    /// brought the window to the front or a move of the window is pending,
+    /// and the window's flag says "on" all the same; then the cursor
+    /// still moves and can reach another screen. So while the mode should
+    /// be on, a cursor outside the window is put back into its middle and
+    /// the mode turned off and on again (SDL applies it once the pending
+    /// click is through; until then this keeps the cursor in).
     pub fn grab_mouse(&mut self, on: bool) {
         let mouse = self.sdl.mouse();
-        if mouse.relative_mouse_mode(self.canvas.window()) != on {
-            mouse.set_relative_mouse_mode(self.canvas.window(), on);
+        let window = self.canvas.window();
+        if mouse.relative_mouse_mode(window) != on {
+            mouse.set_relative_mouse_mode(window, on);
+            mouse.show_cursor(!on);
+        } else if on && !cursor_in(window) {
+            let ((left, top), (width, height)) = (window.position(), window.size());
+            // SAFETY: SDL is initialised
+            unsafe {
+                sdl3::sys::mouse::SDL_WarpMouseGlobal(left as f32 + width as f32 / 2.0, top as f32 + height as f32 / 2.0);
+            }
+            mouse.set_relative_mouse_mode(window, false);
+            mouse.set_relative_mouse_mode(window, true);
+            mouse.show_cursor(false);
         }
     }
 
@@ -1074,6 +1093,18 @@ fn aim_mouse((h, v): (i16, i16)) -> (i16, i16) {
 
 /// The mouse in the play window's coordinates (`GetMouse`), from the
 /// window's: outside the picture it goes on beyond its edges.
+/// Whether the system's cursor is over `window` (in the screens'
+/// coordinates: while SDL's relative mode works it stays put there).
+fn cursor_in(window: &sdl3::video::Window) -> bool {
+    let (mut x, mut y) = (0.0f32, 0.0f32);
+    // SAFETY: the out pointers are valid
+    unsafe {
+        sdl3::sys::mouse::SDL_GetGlobalMouseState(&mut x, &mut y);
+    }
+    let ((left, top), (width, height)) = (window.position(), window.size());
+    x >= left as f32 && y >= top as f32 && x < (left + width as i32) as f32 && y < (top + height as i32) as f32
+}
+
 pub(crate) fn play_mouse(canvas: &sdl3::render::WindowCanvas, x: f32, y: f32) -> (i16, i16) {
     let (mut fx, mut fy) = (0.0f32, 0.0f32);
     // SAFETY: the renderer is alive; the out pointers are valid
