@@ -315,18 +315,25 @@ pub(crate) struct Sys {
 }
 
 impl Sys {
-    /// Keep the mouse in the window (`on`) or let it go. While a game runs
-    /// the mouse aims and its button throws; outside the window a click
-    /// would switch to another program instead (Port improvements). The
-    /// menus, a pause and a lost focus let it go.
+    /// Keep the mouse to the game (`on`) or let it go. While a game runs
+    /// the mouse aims and its button throws: SDL's relative mode hides the
+    /// cursor, keeps it in the window and gives every click to the game
+    /// (a click beside the picture would otherwise switch to another
+    /// program, or with a plain grab be lost; Port improvements). SDL
+    /// still keeps the position (constrained to the window), which the
+    /// aim reads. The menus, a pause and a lost focus let it go.
     pub fn grab_mouse(&mut self, on: bool) {
-        if self.canvas.window().mouse_grab() != on {
-            self.canvas.window_mut().set_mouse_grab(on);
+        let mouse = self.sdl.mouse();
+        if mouse.relative_mouse_mode(self.canvas.window()) != on {
+            mouse.set_relative_mouse_mode(self.canvas.window(), on);
         }
     }
 
     /// A window of twice the library's size (Sammy's screen), resizable.
     pub fn open() -> Result<Sys> {
+        // in relative mode (`grab_mouse`) the mouse moves as fast as the
+        // system's cursor, not by its raw counts
+        sdl3::hint::set("SDL_MOUSE_RELATIVE_SYSTEM_SCALE", "1");
         let sdl = sdl3::init()?;
         let video = sdl.video()?;
         let window = video.window("Ouro Quagmire", 2 * games::WIDTH as u32, 2 * games::HEIGHT as u32).resizable().position_centered().build()?;

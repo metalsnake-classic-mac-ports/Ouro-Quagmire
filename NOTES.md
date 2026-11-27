@@ -2321,11 +2321,16 @@ Rust workspace (see README). What is ported and tested:
   bitmaps of the System file (the captions there look like Geneva); and
   the fades - the recording shows none (the movie cuts to the level), the
   port fades as the code does (30 steps out, 40 in).
-- **The mouse stays in the window while a game runs** (asked for
+- **The mouse belongs to the game while it runs** (asked for
   2026-11-27): the mouse aims and its button throws, and with the window
-  not filling the screen a click beside it switched to another program
-  (`Sys::grab_mouse`; let go in the menus, a pause, the library and when
-  the window loses focus).
+  not filling the screen a click beside it switched to another program.
+  `Sys::grab_mouse` puts SDL in relative mode: the cursor hidden (Quagmire's
+  original hides it from the start: `HideCursor` in its init), kept in the window, every click the
+  game's; the position SDL keeps (constrained to the window) still aims,
+  moving at the system cursor's speed (`SDL_MOUSE_RELATIVE_SYSTEM_SCALE`).
+  A plain window grab was tried first: clicks beside the picture were
+  lost. Let go in the menus, a pause, the library and when the window
+  loses focus.
 - **Sammy reaches items a little further** (BUGS.md "Sammy reaches an
   item only with the middle of its wheel"; asked for 2026-11-27): the
   special key's strip for items 10 pixels wide instead of 2
