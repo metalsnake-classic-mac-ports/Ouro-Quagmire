@@ -45,6 +45,10 @@ use crate::{Exit, Sys, audio, fade, keys, save, timeline, overlay, pad, play_mou
 
 /// A new game into level `level` (New Game: 1), by the ports' rules.
 fn start(game: &mut Game, level: Option<i16>) {
+    // a fresh game: from the menu during a game nothing of the old level
+    // stays (projectiles, enemies' frames, the sprites' list); the random
+    // numbers go on, the ending's widths are set again before a frame
+    *game = Game::sammy(std::mem::take(&mut game.scripts), game.rng.seed);
     let input = Input::default();
     game.paused = false;
     game.count_deaths = true;
@@ -970,6 +974,29 @@ fn draw_menus(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A level chosen in the menu during a game starts as that level
+    /// started fresh: nothing of the old one stays; only the random
+    /// numbers go on.
+    #[test]
+    fn a_level_from_the_menu_starts_fresh() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let mut played = Game::sammy(scripts.clone(), 1);
+        start(&mut played, Some(1));
+        for k in 0..400 {
+            // rolling right (D) and firing now and then
+            let mut input = Input { ticks: 1000 + 2 * k, button: k % 20 < 3, mouse: (300, 200), ..Input::default() };
+            input.keymap[0] |= 1 << 2;
+            played.frame(&input);
+        }
+        assert!(!played.sprites.is_empty(), "something of level 1 under way");
+        start(&mut played, Some(3));
+        let mut fresh = Game::sammy(scripts, played.rng.seed);
+        start(&mut fresh, Some(3));
+        let rest: Vec<String> = crate::tests::state_diff(&played, &fresh).into_iter().filter(|d| !d.starts_with(".rng")).collect();
+        assert!(rest.is_empty(), "{rest:#?}");
+    }
 
     /// Level 1's note, right of the start: Sammy rolls to it and reads it
     /// with the special key (state 80), the core leaves its number for the

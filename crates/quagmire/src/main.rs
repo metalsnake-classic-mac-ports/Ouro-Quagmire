@@ -411,6 +411,11 @@ struct Mode {
 /// A new game of Quagmire into level `level` (New Game: 1), by the ports'
 /// rules.
 fn start_quagmire(game: &mut Game, level: Option<i16>) {
+    // a fresh game: from the menu during a game nothing of the old level
+    // stays (a projectile in flight, the sprites' list; the original's
+    // New Game comes from its title, where nothing is under way). The
+    // random numbers go on from where they were.
+    *game = Game::new(std::mem::take(&mut game.scripts), game.rng.seed);
     let input = Input::default();
     // the menu's New Game clears "cheated" (seg1:0x6fb2)
     game.cheated = false;
@@ -1085,6 +1090,53 @@ pub(crate) fn play_mouse(canvas: &sdl3::render::WindowCanvas, x: f32, y: f32) ->
 
 #[cfg(test)]
 mod tests {
+    /// The differences between two games' states as "path: a / b" lines.
+    pub(crate) fn state_diff(a: &quagmire_core::game::Game, b: &quagmire_core::game::Game) -> Vec<String> {
+        fn diff(path: &str, a: &serde_json::Value, b: &serde_json::Value, out: &mut Vec<String>) {
+            match (a, b) {
+                (serde_json::Value::Object(x), serde_json::Value::Object(y)) => {
+                    for (k, v) in x {
+                        diff(&format!("{path}.{k}"), v, y.get(k).unwrap_or(&serde_json::Value::Null), out);
+                    }
+                }
+                (serde_json::Value::Array(x), serde_json::Value::Array(y)) if x.len() == y.len() => {
+                    for (i, (v, w)) in x.iter().zip(y).enumerate() {
+                        diff(&format!("{path}[{i}]"), v, w, out);
+                    }
+                }
+                _ if a != b => out.push(format!("{path}: {a} / {b}")),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        diff("", &serde_json::to_value(a).unwrap(), &serde_json::to_value(b).unwrap(), &mut out);
+        out
+    }
+
+    /// A level chosen in the menu during a game starts as that level
+    /// started fresh: nothing of the old one stays (a projectile in
+    /// flight, the sprites' list); only the random numbers go on.
+    #[test]
+    fn a_level_from_the_menu_starts_fresh() {
+        use quagmire_core::game::{Game, Input};
+        let files = quagmire_data::pack::read_zip(super::BUNDLED).unwrap();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let mut played = Game::new(scripts.clone(), 1);
+        super::start_quagmire(&mut played, Some(1));
+        for k in 0..400 {
+            // walking right (D) and throwing now and then
+            let mut input = Input { ticks: 1000 + 2 * k, button: k % 20 < 3, mouse: (200, 150), ..Input::default() };
+            input.keymap[0] |= 1 << 2;
+            played.frame(&input);
+        }
+        assert!(played.robot.b5 || !played.sprites.is_empty(), "something of level 1 under way");
+        super::start_quagmire(&mut played, Some(3));
+        let mut fresh = Game::new(scripts, played.rng.seed);
+        super::start_quagmire(&mut fresh, Some(3));
+        let rest: Vec<String> = state_diff(&played, &fresh).into_iter().filter(|d| !d.starts_with(".rng")).collect();
+        assert!(rest.is_empty(), "{rest:#?}");
+    }
+
     /// The picture's top reaches the highest aim band, its bottom the
     /// lowest (bands of 480 / 17 = 28: aim 1 below v = -22, aim 17 from
     /// v = 398).
