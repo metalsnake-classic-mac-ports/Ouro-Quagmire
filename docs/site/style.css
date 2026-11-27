@@ -1,0 +1,278 @@
+/* Ouro Quagmire - the look of the games' own menus: black boxes with a
+   yellow frame and yellow text, the chosen line inverted; the purple and
+   blue of Quagmire's title rail under the headings. */
+
+:root {
+  --space: #000000;
+  --yellow: #ffe600;
+  --yellow-dim: #b8a600;
+  --purple: #a01ee0;
+  --blue: #2a3cff;
+  --text: #f2f0e6;
+  --text-dim: #b9b6a8;
+  --link: #ffe600;
+  --link-hover: #ffffff;
+
+  --size-body: 1.125rem;
+  --size-small: 0.95rem;
+  --measure: 70ch;
+  --gap: 2rem;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--space); }
+
+body {
+  margin: 0;
+  background: var(--space);
+  color: var(--text);
+  font-family: "Lucida Grande", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  font-size: var(--size-body);
+  line-height: 1.6;
+}
+
+.pixel { image-rendering: pixelated; }
+
+img { max-width: 100%; height: auto; display: block; }
+
+a { color: var(--link); text-underline-offset: 0.18em; }
+a:hover { color: var(--link-hover); }
+a:focus-visible, .button:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* --- top line: the title's logo over the rail ------------------------ */
+
+.top {
+  background: linear-gradient(#0b0420, #000);
+  border-bottom: 4px solid var(--purple);
+  box-shadow: 0 4px 0 var(--blue);
+}
+.top-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
+}
+.brand { display: flex; align-items: center; gap: 1rem; text-decoration: none; color: var(--text); }
+.brand h1 { margin: 0; line-height: 0; }
+.brand h1 img { width: 234px; height: auto; }
+.brand .ouro {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-size: var(--size-small);
+  color: var(--yellow);
+}
+.source {
+  font-size: var(--size-small);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* --- page --------------------------------------------------------- */
+
+main {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem 3rem;
+  display: grid;
+  gap: 3rem;
+}
+main > *, .gallery > *, .split > * { min-width: 0; }
+
+/* headings: the menus' yellow, over a piece of the title's rail */
+h2 {
+  margin: 0 0 1rem;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--yellow);
+}
+h2::after {
+  content: "";
+  display: block;
+  width: 9rem;
+  height: 6px;
+  margin-top: 0.45rem;
+  background: repeating-linear-gradient(to right,
+    var(--purple) 0 1.2rem, var(--blue) 1.2rem 1.5rem);
+}
+
+p, ul, ol, dl, table { max-width: var(--measure); }
+p { margin: 0 0 1em; }
+
+/* --- the hero: the game library ------------------------------------ */
+
+.hero { display: grid; gap: 1.5rem; }
+.hero-picture {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  border: 3px solid var(--yellow);
+}
+.hero-picture img { width: 100%; }
+.lead {
+  font-size: 1.4rem;
+  line-height: 1.45;
+  margin: 0 auto;
+  max-width: 46ch;
+  text-align: center;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  margin: 0 auto;
+}
+
+/* buttons: the menu's rows; the chosen one inverted */
+.button {
+  display: inline-block;
+  padding: 0.55rem 1.2rem;
+  background: var(--space);
+  color: var(--yellow);
+  font-weight: 700;
+  text-decoration: none;
+  border: 3px solid var(--yellow);
+}
+.button:hover { background: var(--yellow); color: var(--space); }
+
+/* --- boxes: a menu's black box with its yellow frame ----------------- */
+
+.box {
+  padding: 1.5rem 1.75rem 1.25rem;
+  background: var(--space);
+  border: 3px solid var(--yellow);
+}
+.box > :last-child { margin-bottom: 0; }
+
+.box ul { padding-left: 1.2em; margin: 0 0 1em; }
+.box li { margin-bottom: 0.5em; }
+.box li::marker { color: var(--yellow); }
+
+.caption { color: var(--yellow); font-weight: 700; }
+
+figure { margin: 1.5rem 0 0; }
+/* a box's own picture at most twice the original's 512 or 640 points wide */
+.box > figure { max-width: 640px; }
+figure img { width: 100%; }
+figcaption {
+  margin-top: 0.5rem;
+  font-size: var(--size-small);
+  color: var(--text-dim);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 340px);
+  gap: var(--gap);
+  align-items: start;
+}
+.split figure { margin: 0; }
+
+/* --- screens ------------------------------------------------------ */
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.gallery figure { margin: 0; }
+
+/* --- play --------------------------------------------------------- */
+
+.box ol { padding-left: 1.4em; margin: 0 0 1em; }
+.box ol li { margin-bottom: 1em; }
+.box ol li::marker { color: var(--yellow); font-weight: 700; }
+
+pre {
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.75rem 1rem;
+  background: #111;
+  border-left: 4px solid var(--purple);
+  overflow-x: auto;
+}
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+/* Play: Install, then Build from source folded away; tabs per system
+   like the menu's rows, the chosen one inverted */
+.way { margin: 1.75rem 0 0.75rem; font-size: 1.2rem; }
+#play > .way:first-of-type { margin-top: 0.5rem; }
+.note { font-size: var(--size-small); color: var(--text-dim); }
+.build { margin-top: 1.5rem; }
+.build > summary { cursor: pointer; list-style: none; }
+.build > summary::-webkit-details-marker { display: none; }
+.build > summary .way { display: inline; margin: 0; }
+.build > summary::before { content: "\25B8\00A0"; }
+.build[open] > summary::before { content: "\25BE\00A0"; }
+.build > summary + p { margin-top: 1rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.25rem; }
+.tabs[hidden] { display: none; }
+.tabs.variants { gap: 0.4rem; margin-bottom: 1rem; }
+.tabs.variants .tab { font-size: 0.85rem; padding: 0.25rem 0.7rem; border-width: 2px; }
+.tab { font: inherit; font-size: var(--size-small); cursor: pointer; padding: 0.4rem 0.9rem; border: 3px solid; }
+.system h4, .system h5 { margin: 1.5rem 0 0.75rem; font-size: 1.05rem; }
+.tabbed .system h4, .tabbed .system h5 { display: none; }
+.system > p { margin-bottom: 1rem; }
+.way, .build > summary, .system h4, .system h5 { color: var(--yellow); }
+.tab {
+  font-weight: 700;
+  background: var(--space);
+  color: var(--yellow);
+  border-color: var(--yellow);
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { background: var(--yellow); color: var(--space); }
+.tab:focus-visible, .build > summary:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.system:focus-visible { outline: 3px solid var(--text); outline-offset: 6px; }
+
+/* --- keys --------------------------------------------------------- */
+
+.keys { border-collapse: collapse; margin-bottom: 1em; }
+.keys th, .keys td { text-align: left; vertical-align: top; padding: 0.35rem 0; }
+.keys th { padding-right: 2rem; white-space: nowrap; font-weight: 700; color: var(--yellow); }
+.keys tr + tr th, .keys tr + tr td { border-top: 1px solid rgba(255, 230, 0, 0.2); }
+
+/* --- credits ------------------------------------------------------ */
+
+.credits dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 1.5rem;
+  margin: 0 0 1em;
+}
+.credits dt { color: var(--yellow); font-weight: 700; }
+.credits dd { margin: 0; }
+
+/* --- footer ------------------------------------------------------- */
+
+footer {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+  border-top: 3px solid var(--purple);
+  font-size: var(--size-small);
+  color: var(--text-dim);
+}
+
+/* --- small screens ------------------------------------------------ */
+
+@media (max-width: 44rem) {
+  :root { --size-body: 1rem; --gap: 1.25rem; }
+  main { gap: 2rem; }
+  .box { padding: 1rem; }
+  h2 { font-size: 1.3rem; }
+  .brand h1 img { width: 160px; }
+  .brand .ouro, .source { display: none; }
+  .split, .gallery { grid-template-columns: 1fr; }
+  .keys th { padding-right: 1rem; white-space: normal; }
+}

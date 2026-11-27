@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ouro Quagmire</title>
+<meta name="description" content="Quagmire (1993) and Sammy the Cyclebot (1995), the Mac games by Tony Small, rewritten to run on macOS, Windows and Linux - the same robots, levels and rules as the originals.">
+<link rel="icon" type="image/png" href="site/robot.png">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="./">
+      <h1><img src="site/logo.png" alt="Quagmire" width="390" height="100"></h1>
+      <span class="ouro">Ouro Quagmire · with Sammy the Cyclebot</span>
+    </a>
+    <a class="source" href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire">Source on GitHub</a>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="hero-picture">
+    <img class="pixel" src="site/library.png" width="640" height="480"
+         alt="The game library: Quagmire and Sammy the Cyclebot in a list, Quagmire's title picture as the preview, and the buttons Play and Title and menu">
+  </div>
+  <p class="lead">Quagmire and its sequel Sammy the Cyclebot, the Mac games by Tony Small from
+  1993 and 1995, rewritten to run on macOS, Windows and Linux. The same robots, the same levels -
+  and the same rules, taken from the originals' program code.</p>
+  <p class="actions">
+    <a class="button" href="#play">Install and play</a>
+    <a class="button" href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire">Source on GitHub</a>
+  </p>
+</section>
+
+<section class="box" aria-labelledby="quagmire">
+  <h2 id="quagmire">Quagmire</h2>
+  <div class="split">
+    <div>
+      <p>Dr. Quagmire has been kidnapped, and the one to rescue him is a small "hum-bot" called
+      XCJH-56910: a robot on a single wheel that jumps, ducks, climbs ladders and throws
+      projectiles wherever the mouse points it.</p>
+      <p>Fifty levels of platforms, ladders, teleporters and moving lifts stand between it and the
+      doctor, guarded by bombs, slicers, crawlers and stranger things. Short animated story
+      sequences play after every tenth level.</p>
+    </div>
+    <figure>
+      <img class="pixel" src="site/quagmire-menu.png" width="512" height="364" loading="lazy"
+           alt="Quagmire's title: the metal QUAGMIRE logo over a purple planet, a small robot pulling the sign Created By Tony Small along the rail, and the menu New Game, Levels, Options, Help, Quit">
+      <figcaption>The title, with the original's credits sign on the rail.</figcaption>
+    </figure>
+  </div>
+  <figure>
+    <img class="pixel" src="site/quagmire-level9.png" width="512" height="364" loading="lazy"
+         alt="Quagmire level 9, Nocturnal Nightmare: the robot at the bottom left of turquoise platforms and ladders, dark domes on the platforms, the status bar with the level name, energy, the hourglass and the score">
+    <figcaption>Level 9, "Nocturnal Nightmare".</figcaption>
+  </figure>
+</section>
+
+<section class="box" aria-labelledby="sammy">
+  <h2 id="sammy">Sammy the Cyclebot</h2>
+  <div class="split">
+    <div>
+      <p>The sequel, on the same engine and twice the size: a hundred levels on a full
+      640 × 480 screen. Sammy runs, jumps, ducks and fires up to five projectiles at once - and
+      now also flies with helicopter fuel, hooks onto coloured wires, reads notes, cracks
+      combination locks and takes teleporters.</p>
+      <p>On the way: eyeballs, gophers, a cocker spaniel you had better not shoot, hoppers,
+      cannons, mines, pelicans, a knight, falling ice, a bomber and a wizard who waits at the
+      very end.</p>
+    </div>
+    <figure>
+      <img class="pixel" src="site/sammy-splash.png" width="604" height="416" loading="lazy"
+           alt="Sammy the Cyclebot's start picture: the yellow robot Sammy, a wizard's red cloak and a pelican, with the words SAMMY the Cyclebot, By Tony Small">
+      <figcaption>The original's start picture.</figcaption>
+    </figure>
+  </div>
+  <figure>
+    <img class="pixel" src="site/sammy-level52.png" width="640" height="480" loading="lazy"
+         alt="Sammy level 52, The Gap: Sammy on an orange and green checkered background with platforms, ladders and enemies; the status bar with energy, fuel, the hourglass and the score">
+    <figcaption>Level 52, "The Gap".</figcaption>
+  </figure>
+</section>
+
+<section class="box" aria-labelledby="faithful">
+  <h2 id="faithful">As in 1993 and 1995</h2>
+  <p>This is not a remake. The levels, pictures and sounds come from the original Mac games, and the
+  rules were read from their 68k code and checked against it: the originals' routines run in an
+  emulator next to this version, and both have to compute exactly the same, case by case.</p>
+  <ul>
+    <li>Both games in one program: the game library starts the one you choose, and remembers the
+      one you played last.</li>
+    <li>Bugs of the originals are written down. Where fixing one would change how the game plays,
+      it stays.</li>
+    <li>New: dying costs no game (the level starts again, and the status bar counts your deaths),
+      any level from the level selection with your best times, Continue where you left, and a
+      rewind button (Backspace) that shows the last minutes as a timeline to play on from.</li>
+    <li>Also new: keys you can change, a gamepad (the right stick aims), letters that follow your
+      keyboard layout, full screen, scaling by whole pixels, freely or not at all, and a pause
+      when you switch to another window. Both games play as registered copies.</li>
+  </ul>
+  <figure>
+    <img class="pixel" src="site/quagmire-levels.png" width="640" height="480" loading="lazy"
+         alt="Quagmire's level selection: a list of the levels by number and name with the story movies between them, and a preview of level 2, Up or Down?">
+    <figcaption>The level selection, with the story movies between the levels.</figcaption>
+  </figure>
+</section>
+
+<section aria-labelledby="screens">
+  <h2 id="screens">Screens</h2>
+  <div class="gallery">
+    <figure>
+      <img class="pixel" src="site/quagmire-level1.png" width="512" height="364" loading="lazy"
+           alt="Quagmire level 1, Piece of Cake: three platforms over a turquoise background, spikes on the middle one">
+      <figcaption>Quagmire, level 1: "Piece of Cake".</figcaption>
+    </figure>
+    <figure>
+      <img class="pixel" src="site/quagmire-level38.png" width="512" height="364" loading="lazy"
+           alt="Quagmire level 38, Floor Four Jeopardy: four floors over fiery orange, with ladders and enemies on each">
+      <figcaption>Quagmire, level 38: "Floor Four Jeopardy".</figcaption>
+    </figure>
+    <figure>
+      <img class="pixel" src="site/sammy-menu.png" width="640" height="480" loading="lazy"
+           alt="Sammy's title: the words Sammy The Cyclebot over a desert planet at night, and the menu New Game, Levels, Options, Help, Quit">
+      <figcaption>Sammy the Cyclebot's title and menu.</figcaption>
+    </figure>
+    <figure>
+      <img class="pixel" src="site/sammy-level80.png" width="640" height="480" loading="lazy"
+           alt="Sammy level 80, High Security: pale blue background, a cannon on a purple platform and a row of spikes">
+      <figcaption>Sammy, level 80: "High Security".</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="box" id="play" aria-labelledby="play-heading">
+  <h2 id="play-heading">Play</h2>
+  <h3 class="way">Install</h3>
+  <p>With <a href="https://brew.sh">Homebrew</a> on a Mac or on Linux, install the game and start it:</p>
+  <pre><code>brew install metalsnake-classic-mac-ports/games/ouro-quagmire
+ouro-quagmire</code></pre>
+  <p class="note">Ready to play at once on Macs with Apple silicon and macOS 15 or 26, and on
+  64-bit Linux (Intel, AMD or ARM); on Intel Macs Homebrew builds the game first, which takes
+  a few minutes.</p>
+  <p>On Windows (10 or newer, 64-bit), download
+  <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/releases/latest/download/ouro-quagmire-windows-x64.zip">ouro-quagmire-windows-x64.zip</a>,
+  unpack it and start <code>ouro-quagmire.exe</code>.</p>
+  <p class="note">The program is not signed, so Windows warns the first time: click
+  <em>More info</em>, then <em>Run anyway</em>. The Windows version is new and little tried
+  yet: if something does not work, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.
+  No Homebrew on your Mac? Build the game from source, below.</p>
+  <details class="build" id="build">
+  <summary><h3 class="way">Build from source</h3></summary>
+  <p>For Macs without Homebrew, for other systems, and for working on the code. It takes a few
+  minutes, and the game data is included. Pick your system:</p>
+  <div class="tabs" role="tablist" aria-label="Your system" hidden>
+    <button type="button" class="tab" role="tab" id="tab-mac" aria-controls="build-mac" aria-selected="false" tabindex="-1">macOS</button>
+    <button type="button" class="tab" role="tab" id="tab-linux" aria-controls="build-linux" aria-selected="false" tabindex="-1">Linux</button>
+    <button type="button" class="tab" role="tab" id="tab-windows" aria-controls="build-windows" aria-selected="false" tabindex="-1">Windows</button>
+  </div>
+  <div class="system" id="build-mac" role="tabpanel" aria-labelledby="tab-mac" tabindex="0">
+    <h4>macOS</h4>
+  <div class="tabs variants" role="tablist" aria-label="With or without Homebrew" hidden>
+    <button type="button" class="tab" role="tab" id="tab-mac-brew" aria-controls="build-mac-brew" aria-selected="false" tabindex="-1">With Homebrew</button>
+    <button type="button" class="tab" role="tab" id="tab-mac-plain" aria-controls="build-mac-plain" aria-selected="false" tabindex="-1">Without Homebrew</button>
+  </div>
+  <div class="system" id="build-mac-brew" role="tabpanel" aria-labelledby="tab-mac-brew" tabindex="0">
+    <h5>With Homebrew</h5>
+    <ol>
+    <li>Install <a href="https://rustup.rs">Rust</a> and SDL3:
+      <pre><code>brew install sdl3</code></pre></li>
+    <li>Get the source, and next to it the screens all Ouro ports share:
+      <pre><code>git clone https://github.com/metalsnake-classic-mac-ports/ouro-framework
+git clone https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire
+cd Ouro-Quagmire</code></pre></li>
+    <li>Build and start the game:
+      <pre><code>cargo run --release -p quagmire</code></pre></li>
+    </ol>
+  </div>
+  <div class="system" id="build-mac-plain" role="tabpanel" aria-labelledby="tab-mac-plain" tabindex="0">
+    <h5>Without Homebrew</h5>
+    <p>For Macs too old for Homebrew (macOS 11 or newer). Cargo builds SDL3 itself and puts
+    it into the game; it needs CMake for that.</p>
+    <ol>
+    <li>Apple's command line tools (the compiler and git):
+      <pre><code>xcode-select --install</code></pre></li>
+    <li><a href="https://rustup.rs">Rust</a>, then open a new Terminal window:
+      <pre><code>curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh</code></pre></li>
+    <li><a href="https://cmake.org/download/">CMake</a>: the macOS <code>.dmg</code>; move
+      CMake.app into Applications and make it known to the Terminal:
+      <pre><code>export PATH="/Applications/CMake.app/Contents/bin:$PATH"</code></pre></li>
+    <li>Get the source, and next to it the screens all Ouro ports share:
+      <pre><code>git clone https://github.com/metalsnake-classic-mac-ports/ouro-framework
+git clone https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire
+cd Ouro-Quagmire</code></pre></li>
+    <li>Build and start the game:
+      <pre><code>cargo run --release -p quagmire --features sdl3/build-from-source-static</code></pre>
+      The first build also compiles SDL and takes a few minutes longer. The game ends up in <code>target/release/ouro-quagmire</code> and needs nothing else installed.</li>
+    </ol>
+  </div>
+  </div>
+  <div class="system" id="build-linux" role="tabpanel" aria-labelledby="tab-linux" tabindex="0">
+    <h4>Linux</h4>
+    <p>Cargo builds SDL3 itself and puts it into the game; it needs a compiler, CMake and the
+    development files of the graphics, sound and input libraries. Not tried on Linux yet
+    (the Homebrew version above works there): if something fails, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.</p>
+    <ol>
+    <li>The tools and libraries. Debian, Ubuntu:
+      <pre><code>sudo apt install build-essential git cmake pkg-config \
+  libasound2-dev libpulse-dev libpipewire-0.3-dev libx11-dev libxext-dev \
+  libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+  libxkbcommon-dev libwayland-dev libdecor-0-dev libdrm-dev libgbm-dev \
+  libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libudev-dev</code></pre>
+      Fedora:
+      <pre><code>sudo dnf install gcc gcc-c++ git cmake alsa-lib-devel \
+  pulseaudio-libs-devel pipewire-devel libX11-devel libXext-devel libXrandr-devel \
+  libXcursor-devel libXfixes-devel libXi-devel libXScrnSaver-devel libXtst-devel \
+  libxkbcommon-devel wayland-devel wayland-protocols-devel libdecor-devel \
+  libdrm-devel mesa-libgbm-devel mesa-libGL-devel mesa-libEGL-devel dbus-devel \
+  systemd-devel</code></pre></li>
+    <li><a href="https://rustup.rs">Rust</a>, then open a new terminal:
+      <pre><code>curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh</code></pre></li>
+    <li>Get the source, and next to it the screens all Ouro ports share:
+      <pre><code>git clone https://github.com/metalsnake-classic-mac-ports/ouro-framework
+git clone https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire
+cd Ouro-Quagmire</code></pre></li>
+    <li>Build and start the game:
+      <pre><code>cargo run --release -p quagmire --features sdl3/build-from-source-static</code></pre>
+      The first build also compiles SDL and takes a few minutes longer. The game ends up in <code>target/release/ouro-quagmire</code> and needs nothing else installed.</li>
+    </ol>
+  </div>
+  <div class="system" id="build-windows" role="tabpanel" aria-labelledby="tab-windows" tabindex="0">
+    <h4>Windows</h4>
+    <p>The ready-made version above is built this way: Cargo builds SDL3 itself and puts it
+    into the game. If something fails, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.</p>
+    <ol>
+    <li><a href="https://rustup.rs">Rust</a>: download and run <code>rustup-init.exe</code>;
+      let it install the Visual Studio C++ build tools it asks for.</li>
+    <li>Git and CMake, in PowerShell; then open a new PowerShell window:
+      <pre><code>winget install Git.Git Kitware.CMake</code></pre></li>
+    <li>Get the source, and next to it the screens all Ouro ports share:
+      <pre><code>git clone https://github.com/metalsnake-classic-mac-ports/ouro-framework
+git clone https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire
+cd Ouro-Quagmire</code></pre></li>
+    <li>Build and start the game:
+      <pre><code>cargo run --release -p quagmire --features sdl3/build-from-source-static</code></pre>
+      The first build also compiles SDL and takes a few minutes longer. The game ends up in <code>target\release\ouro-quagmire.exe</code>.</li>
+    </ol>
+  </div>
+  </details>
+  <p>Both games are playable; see
+  <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/blob/main/TODO.md">what is still to do</a>.</p>
+</section>
+
+
+<section class="box" aria-labelledby="keys">
+  <h2 id="keys">Keys</h2>
+  <p>The same keys for both games, as in the originals:</p>
+  <table class="keys">
+    <tbody>
+      <tr><th scope="row">A / D</th><td>Left / right</td></tr>
+      <tr><th scope="row">W</th><td>Up (climb a ladder)</td></tr>
+      <tr><th scope="row">S</th><td>Down, duck</td></tr>
+      <tr><th scope="row">Space</th><td>Jump</td></tr>
+      <tr><th scope="row">Q</th><td>Special: teleporters; Sammy also flies, hooks onto a wire, picks up and reads with it</td></tr>
+      <tr><th scope="row">Mouse</th><td>Aim (up and down); the button throws</td></tr>
+      <tr><th scope="row">Option&nbsp;S</th><td>Game speed (the original's hidden key)</td></tr>
+      <tr><th scope="row">Backspace</th><td>Rewind: the timeline of snapshots</td></tr>
+      <tr><th scope="row">Esc</th><td>The menu (the game is kept for Continue)</td></tr>
+    </tbody>
+  </table>
+  <p>The keys and the gamepad's buttons can be changed in the options (Set Controls).</p>
+</section>
+
+<section class="box credits" aria-labelledby="credits">
+  <h2 id="credits">Credits</h2>
+  <dl>
+    <dt>Quagmire</dt><dd>© 1993 Tony Small (CelluSoft)</dd>
+    <dt>Sammy the Cyclebot</dt><dd>© 1995 Tony Small (CelluSoft)</dd>
+    <dt>Quagmire's title screen</dt><dd>Trevor Powell (Infini-D)</dd>
+    <dt>Background textures</dt><dd>Synesthesia</dd>
+    <dt>Many of the sounds</dt><dd>Sound Library 2000</dd>
+    <dt>Sound Tool, Monitor Tool</dt><dd>© 1993 Andrew Welch / Ambrosia Software</dd>
+  </dl>
+  <p>And thanks to everyone named in the games' own credits and help pages.</p>
+  <p>Ouro Quagmire by MetalSnake, 2026. This project is not affiliated with Tony Small, CelluSoft
+  or Ambrosia Software.</p>
+  <figure>
+    <img class="pixel" src="site/author.png" width="512" height="364" loading="lazy"
+         alt="Quagmire's help page About The Author: a photo of Tony Small, then a freshman at Stanford, with a short biography and the special thanks">
+    <figcaption>Quagmire's own "About The Author" page.</figcaption>
+  </figure>
+</section>
+
+</main>
+
+<footer>
+  <p>Part of <a href="https://github.com/metalsnake-classic-mac-ports">MetalSnake's Classic Mac Ports</a>;
+  "Ouro" (from Ouroboros) is the name of these ports: the old game in a new skin.
+  Code under the GNU GPL, version 3 or later; the game data (pictures, sounds, levels) belongs to the
+  authors of the original games.</p>
+</footer>
+
+<script>
+// Build from source: one system at a time, picked by tabs (on macOS a
+// second, smaller choice: with or without Homebrew). Without JavaScript
+// everything is shown one below the other.
+(function () {
+  var build = document.getElementById('build');
+  if (!build) return;
+  document.documentElement.classList.add('tabbed');
+  function setUp(list, start) {
+    var tabs = Array.prototype.slice.call(list.querySelectorAll(':scope > [role="tab"]'));
+    list.hidden = false;
+    function choose(tab, focus) {
+      tabs.forEach(function (other) {
+        var chosen = other === tab;
+        other.setAttribute('aria-selected', chosen ? 'true' : 'false');
+        other.tabIndex = chosen ? 0 : -1;
+        document.getElementById(other.getAttribute('aria-controls')).hidden = !chosen;
+      });
+      if (focus) tab.focus();
+    }
+    tabs.forEach(function (tab, index) {
+      tab.addEventListener('click', function () { choose(tab, false); });
+      tab.addEventListener('keydown', function (event) {
+        var step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (event.key === 'Home') choose(tabs[0], true);
+        else if (event.key === 'End') choose(tabs[tabs.length - 1], true);
+        else if (step) choose(tabs[(index + step + tabs.length) % tabs.length], true);
+        else return;
+        event.preventDefault();
+      });
+    });
+    choose(document.getElementById('tab-' + start), false);
+  }
+  // start with the visitor's own system
+  var agent = navigator.userAgent;
+  var system = /Windows/.test(agent) ? 'windows'
+             : /Linux/.test(agent) && !/Android/.test(agent) ? 'linux' : 'mac';
+  var lists = build.querySelectorAll('.tabs');
+  setUp(lists[0], system);
+  setUp(build.querySelector('.variants'), 'mac-brew');
+  if (location.hash === '#build') build.open = true;
+})();
+</script>
+</body>
+</html>

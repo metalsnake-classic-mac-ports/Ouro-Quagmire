@@ -1,26 +1,42 @@
-# Quagmire
+# <img src="docs/site/robot.png" alt="" width="11" height="44"> Quagmire and Sammy the Cyclebot
+Mac games by Tony Small (CelluSoft): Quagmire, 1993, and its sequel Sammy
+the Cyclebot, 1995; shareware.
+Website: https://metalsnake-classic-mac-ports.github.io/Ouro-Quagmire/
 
-Mac game by Tony Small (CelluSoft), 1993, shareware.
+![Level 9 of Quagmire in Ouro Quagmire](docs/site/quagmire-level9.png)
 
 # About this project
 
-Ouro Quagmire: a new implementation of Quagmire in Rust, for macOS,
-Windows and Linux. The rules come from the original's 68k code (version
-1.0) and are checked against it: its routines run in Unicorn next to the
-port, and both have to compute the same, case by case. The game data
-comes from the original Mac version and is converted into a data pack
-(PNG, WAV and text). The gameplay should stay as close to the original as
-possible, with optional modern extensions.
+Ouro Quagmire: a new implementation of Quagmire and Sammy the Cyclebot in
+Rust, for macOS, Windows and Linux. The rules come from the originals' 68k
+code (Quagmire 1.0, Sammy 1.1) and are checked against it: their routines
+run in Unicorn next to the port, and both have to compute the same, case by
+case. The game data comes from the original Mac versions and is converted
+into data packs (PNG, WAV and text). The gameplay should stay as close to
+the originals as possible, with optional modern extensions.
 
 Part of *MetalSnake's Classic Mac Ports*; "Ouro" (from Ouroboros) is the
 name of these ports: the old game in a new skin.
 
-Status: analysis of the original and the first parts of the port (the
-level builder), see [NOTES.md](NOTES.md) and [TODO.md](TODO.md).
+Both games are playable, see [TODO.md](TODO.md) for what is still open
+and [NOTES.md](NOTES.md) / [NOTES-Sammy.md](NOTES-Sammy.md) for how the
+originals work.
+
+## Installing
+With [Homebrew](https://brew.sh) (macOS, Linux on x86-64 and ARM64):
+
+    brew install metalsnake-classic-mac-ports/games/ouro-quagmire
+    ouro-quagmire
+
+On Windows (10 or newer, x64), download `ouro-quagmire-windows-x64.zip`
+from the [latest release](https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/releases/latest),
+unpack it and start `ouro-quagmire.exe`. It is not signed: the first
+time, Windows asks you to confirm (More info, Run anyway).
 
 ## Building
 
-You need Rust (via [rustup](https://rustup.rs)). The workspace:
+You need Rust (via [rustup](https://rustup.rs)) and SDL3 (macOS:
+`brew install sdl3`). The workspace:
 
 - `quagmire-core`: the game logic, no I/O
 - `quagmire-data`: the game's data files (`levels.txt` ...)
@@ -33,8 +49,18 @@ The screens all Ouro ports share (the game library, the file browser)
 come from [ouro-framework](https://github.com/metalsnake-classic-mac-ports/ouro-framework),
 checked out next to this repository (`../ouro-framework`):
 
-      cargo run --release --bin ouro-quagmire
+      git clone https://github.com/metalsnake-classic-mac-ports/ouro-framework
+      git clone https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire
+      cd Ouro-Quagmire
       cargo test
+      cargo run --release --bin ouro-quagmire
+
+Without Homebrew (older Macs, Linux, Windows) Cargo can build SDL3 itself
+and link it into the game; it needs CMake and a C compiler (on Linux also
+the development files of X11/Wayland, ALSA/PulseAudio/PipeWire; the
+website lists the packages):
+
+      cargo run --release --bin ouro-quagmire --features sdl3/build-from-source-static
 
 The program starts in the game library: Quagmire and Sammy the Cyclebot,
 the one played last chosen (Return continues it), each drawn in its
@@ -61,8 +87,6 @@ made from the original application (`re/tools/prepare_work.sh` puts it
 into `re/work/orig/`):
 
       cargo run --release --bin ouro-quagmire-extract -- re/work/orig/Quagmire.rsrc data/ouro-quagmire-data.zip
-
-SDL3 comes from Homebrew on macOS (`brew install sdl3`).
 
 The tests against the original are skipped when `re/work` is missing.
 
@@ -107,8 +131,9 @@ else a new save format with a conversion step.
 Quagmire © 1993 Tony Small (CelluSoft). Title screen: Trevor Powell
 (Infini-D); background textures: Synesthesia; many of the digitized
 sounds: Sound Library 2000; Sound Tool and Monitor Tool © 1993 Andrew
-Welch / Ambrosia Software. The game data in `data/` is theirs; this
-project is not affiliated with them.
+Welch / Ambrosia Software. Sammy the Cyclebot © 1995 Tony Small
+(CelluSoft). The game data in `data/` is theirs; this project is not
+affiliated with them.
 
 ## License
 The code is free software under the GNU General Public License, version 3

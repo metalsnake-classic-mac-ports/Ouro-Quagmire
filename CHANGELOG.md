@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+The first release: Quagmire (1993) and Sammy the Cyclebot (1995) in one program.
+Built with [ouro-framework](https://github.com/metalsnake-classic-mac-ports/ouro-framework)
+0.1.0, the screens shared by all Ouro ports; building from source needs it next to
+the port (see the README).
+
+### Added
+
+- Quagmire: all 50 levels, the story movies, the title with its credits sign, the help
+  pages, sound; the rules from the original's 68k code, checked against it.
+- Sammy the Cyclebot: all 100 levels, the ending, the help, sound; flying, wires,
+  locks, teleporters and the enemies of the original.
+- A game library to choose the game; Ouro packs (fan datasets) can be added to it.
+- As in every Ouro port: deaths counted instead of lives, a level selection with your
+  best, first and latest times, Continue where you left, and Backspace to rewind along
+  a timeline of snapshots.
+- Options: keys and gamepad buttons (Set Controls), sound, scaling (whole multiples,
+  filling the window, or the original size) and full screen.
+- A gamepad: the D-pad or the left stick moves, the right stick aims, the right trigger
+  throws.
+- `OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in that
+  folder instead of the usual one (for tests or a fresh start).
+
+[Unreleased]: https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/commits/main
