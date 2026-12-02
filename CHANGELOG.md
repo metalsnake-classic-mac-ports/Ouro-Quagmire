@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-02
+
 The first release: Quagmire (1993) and Sammy the Cyclebot (1995) in one program.
 Built with [ouro-framework](https://github.com/metalsnake-classic-mac-ports/ouro-framework)
 0.2.0, the screens shared by all Ouro ports; building from source needs it next to
@@ -35,7 +37,9 @@ are built and started by the tests, but nobody has played them yet.
   so a throw beside the picture does not switch to another program.
 - Sammy picks up bottles and other items a little further from his middle; the original
   takes them only from a strip 2 pixels wide.
+- `ouro-quagmire --version` and `--help`.
 - `OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in that
   folder instead of the usual one (for tests or a fresh start).
 
-[Unreleased]: https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/commits/main
+[Unreleased]: https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/releases/tag/v0.1.0
