@@ -110,8 +110,32 @@ pub(crate) fn write_bmp(path: &str, c: &Canvas) -> Result<()> {
     std::fs::write(path, b).with_context(|| path.to_string())
 }
 
+const HELP: &str = "\
+Ouro Quagmire: Quagmire (1993) and Sammy the Cyclebot (1995), the Mac games
+by Tony Small, for modern systems.
+
+usage: ouro-quagmire [PACK] [--level N]
+       ouro-quagmire --version | --help
+
+Without arguments the game library opens: choose Quagmire or Sammy the
+Cyclebot. PACK (a data pack made by ouro-quagmire-extract; so do
+QUAGMIRE_DATA and ouro-quagmire-data.zip next to the program) or --level N
+start that game directly. OURO_PREFS=FOLDER keeps the settings, records,
+kept games and packs in FOLDER.
+
+Esc opens the menu, Backspace the timeline to rewind; the keys and the
+gamepad's buttons can be changed in the options (Set Controls).";
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("ouro-quagmire {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{HELP}");
+        return Ok(());
+    }
     let mut pack_arg = None;
     let mut number: Option<i16> = None;
     let mut screenshot = None;
