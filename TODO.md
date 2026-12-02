@@ -2,10 +2,7 @@
 
 Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 
-## First release
-- [ ] The formula `ouro-quagmire.rb` in the tap, with the ouro-framework
-      v0.2.0 resource (`crates/quagmire`); then the release as for the
-      other ports (CHANGELOG 0.1.0, tag, Windows workflow, bottles)
+## After the first release
 - [ ] Play the Windows and Linux builds and try a real gamepad; then drop
       the "not played yet" notes in README, CHANGELOG and the website
 
