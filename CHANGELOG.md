@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 The first release: Quagmire (1993) and Sammy the Cyclebot (1995) in one program.
 Built with [ouro-framework](https://github.com/metalsnake-classic-mac-ports/ouro-framework)
-0.1.0, the screens shared by all Ouro ports; building from source needs it next to
-the port (see the README).
+0.2.0, the screens shared by all Ouro ports; building from source needs it next to
+the port (see the README). Played on macOS only: the Windows and Linux builds
+are built and started by the tests, but nobody has played them yet.
 
 ### Added
 
@@ -29,7 +30,7 @@ the port (see the README).
 - Options: keys and gamepad buttons (Set Controls), sound, scaling (whole multiples,
   filling the window, or the original size) and full screen.
 - A gamepad: the D-pad or the left stick moves, the right stick aims, the right trigger
-  throws.
+  throws. Not tried with a real controller yet.
 - While a game runs the mouse belongs to it: the cursor is hidden and kept in the window,
   so a throw beside the picture does not switch to another program.
 - Sammy picks up bottles and other items a little further from his middle; the original

@@ -98,7 +98,7 @@
     <li>New: dying costs no game (the level starts again, and the status bar counts your deaths),
       any level from the level selection with your best times, Continue where you left, and a
       rewind button (Backspace) that shows the last minutes as a timeline to play on from.</li>
-    <li>Also new: keys you can change, a gamepad (the right stick aims), letters that follow your
+    <li>Also new: keys you can change, a gamepad (the right stick aims; not tried with a real controller yet), letters that follow your
       keyboard layout, full screen, scaling by whole pixels, freely or not at all, and a pause
       when you switch to another window. Both games play as registered copies.</li>
   </ul>
@@ -153,13 +153,14 @@
 ouro-quagmire</code></pre>
   <p class="note">Ready to play at once on Macs with Apple silicon and macOS 15 or 26, and on
   64-bit Linux (Intel, AMD or ARM); on Intel Macs Homebrew builds the game first, which takes
-  a few minutes.</p>
+  a few minutes. The Linux versions are built and started by our tests, but nobody has played
+  them yet: if something does not work, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.</p>
   <p>On Windows (10 or newer, 64-bit), download
   <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/releases/latest/download/ouro-quagmire-windows-x64.zip">ouro-quagmire-windows-x64.zip</a>,
   unpack it and start <code>ouro-quagmire.exe</code>.</p>
   <p class="note">The program is not signed, so Windows warns the first time: click
-  <em>More info</em>, then <em>Run anyway</em>. The Windows version is new and little tried
-  yet: if something does not work, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.
+  <em>More info</em>, then <em>Run anyway</em>. The Windows version is built and started by
+  our tests, but nobody has played it yet: if something does not work, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.
   No Homebrew on your Mac? Build the game from source, below.</p>
   <details class="build" id="build">
   <summary><h3 class="way">Build from source</h3></summary>
@@ -214,8 +215,7 @@ cd Ouro-Quagmire</code></pre></li>
   <div class="system" id="build-linux" role="tabpanel" aria-labelledby="tab-linux" tabindex="0">
     <h4>Linux</h4>
     <p>Cargo builds SDL3 itself and puts it into the game; it needs a compiler, CMake and the
-    development files of the graphics, sound and input libraries. Not tried on Linux yet
-    (the Homebrew version above works there): if something fails, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.</p>
+    development files of the graphics, sound and input libraries. Not tried on Linux yet: if something fails, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.</p>
     <ol>
     <li>The tools and libraries. Debian, Ubuntu:
       <pre><code>sudo apt install build-essential git cmake pkg-config \

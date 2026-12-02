@@ -33,6 +33,10 @@ from the [latest release](https://github.com/metalsnake-classic-mac-ports/Ouro-Q
 unpack it and start `ouro-quagmire.exe`. It is not signed: the first
 time, Windows asks you to confirm (More info, Run anyway).
 
+The Windows and Linux versions are built and started by the tests, but
+nobody has played them yet, and the gamepad has not been tried with a
+real controller: please open an issue if something does not work.
+
 ## Building
 
 You need Rust (via [rustup](https://rustup.rs)) and SDL3 (macOS:

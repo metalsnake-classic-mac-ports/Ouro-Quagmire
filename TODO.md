@@ -3,9 +3,11 @@
 Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 
 ## First release
-- [ ] Needs ouro-framework v0.2.0 (`Menu::large`, `Menu::footer` for Sammy's
-      main menu): tag it, then `FRAMEWORK_REF` in `windows.yml`, the
-      CHANGELOG's framework line and the tap formula's resource
+- [ ] The formula `ouro-quagmire.rb` in the tap, with the ouro-framework
+      v0.2.0 resource (`crates/quagmire`); then the release as for the
+      other ports (CHANGELOG 0.1.0, tag, Windows workflow, bottles)
+- [ ] Play the Windows and Linux builds and try a real gamepad; then drop
+      the "not played yet" notes in README, CHANGELOG and the website
 
 ## Watch the original
 - [ ] Sound: record a run with `SS_SOUND_FILE` (check it plays)
