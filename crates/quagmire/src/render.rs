@@ -42,6 +42,9 @@ pub struct Assets {
     /// leaves out drawn (`sheets/133-full.png`), for the platform-edge
     /// option
     edge: Option<[Image; 3]>,
+    /// The pictures' scale: every one at this multiple of the original's
+    /// size (1: the original's; 2 or 4 with high-res packs on)
+    pub scale: usize,
 }
 
 /// The sheet with the platform-edge fault (BUGS.md, "A white line on the
@@ -52,8 +55,31 @@ pub const EDGE_SHEET: i16 = 133;
 const EDGE_RECTS: [Rect; 4] = [Rect::set(0, 9, 28, 10), Rect::set(0, 17, 58, 18), Rect::set(109, 18, 113, 20), Rect::set(109, 27, 113, 29)];
 
 impl Assets {
+    /// The pictures at the original's size.
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
-        let mut a = Assets { sheets: BTreeMap::new(), patterns: BTreeMap::new(), pictures: BTreeMap::new(), robot_left: Image { width: 0, height: 0, rgba: Vec::new() }, edge: None };
+        Assets::load_scaled(files, 1, |_| 1)
+    }
+
+    /// The pictures at `scale` (1, 2 or 4); `scale_of` gives a file's own
+    /// scale (the original's 1, a high-res pack's 2 or 4): each is enlarged
+    /// pixel for pixel to `scale`, which must be a multiple of it.
+    pub fn load_scaled(files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: impl Fn(&str) -> usize) -> Result<Assets> {
+        let mut a = Assets {
+            sheets: BTreeMap::new(),
+            patterns: BTreeMap::new(),
+            pictures: BTreeMap::new(),
+            robot_left: Image { width: 0, height: 0, rgba: Vec::new() },
+            edge: None,
+            scale,
+        };
+        // a file's picture at `scale`
+        let decode = |name: &str, data: &[u8]| -> Result<Image> {
+            let own = scale_of(name).max(1);
+            if !scale.is_multiple_of(own) {
+                return Err(anyhow!("{name}: at scale {own}, the game draws at {scale}"));
+            }
+            Ok(enlarged(&decode_png(data).with_context(|| name.to_string())?, scale / own))
+        };
         for (name, data) in files {
             let Some((dir, file)) = name.split_once('/') else { continue };
             let Some(id) = file.strip_suffix(".png").and_then(|s| s.parse::<i16>().ok()) else { continue };
@@ -63,21 +89,21 @@ impl Assets {
                 "pictures" => &mut a.pictures,
                 _ => continue,
             };
-            map.insert(id, decode_png(data).with_context(|| name.clone())?);
+            map.insert(id, decode(name, data)?);
         }
-        let raw = match (a.sheets.get(&EDGE_SHEET), files.get(&format!("sheets/{EDGE_SHEET}-fixed.png")), files.get(&format!("sheets/{EDGE_SHEET}-full.png"))) {
-            (Some(orig), Some(fixed), Some(full)) => {
-                Some([orig.clone(), decode_png(fixed).context("the fixed platform sheet")?, decode_png(full).context("the fully fixed platform sheet")?])
-            }
+        let (fixed_name, full_name) = (format!("sheets/{EDGE_SHEET}-fixed.png"), format!("sheets/{EDGE_SHEET}-full.png"));
+        let raw = match (a.sheets.get(&EDGE_SHEET), files.get(&fixed_name), files.get(&full_name)) {
+            (Some(orig), Some(fixed), Some(full)) => Some([orig.clone(), decode(&fixed_name, fixed)?, decode(&full_name, full)?]),
             _ => None,
         };
-        paste_frames(&mut a.sheets, files)?;
+        paste_frames(&mut a.sheets, files, scale, &scale_of)?;
         // the platform-edge variants: the sheet with its frames, the parts
         // the fixes change as each variant has them
         if let (Some(raw), Some(sheet)) = (raw, a.sheets.get(&EDGE_SHEET)) {
             a.edge = Some(raw.map(|v| {
                 let mut img = sheet.clone();
                 for r in EDGE_RECTS {
+                    let r = scaled_rect(r, scale);
                     copy_rect(&v, &mut img, r, (r.left, r.top));
                 }
                 img
@@ -118,21 +144,50 @@ impl Assets {
 /// Each frame's file (`frames/GROUP/NAME.png`, quagmire_data::frames)
 /// drawn over its place in its sheet: the frames are the pack's unit a fan
 /// dataset replaces, the sheets only where the frames are cut from. A frame
-/// must have its size in the original (higher resolutions: not yet).
-fn paste_frames(sheets: &mut BTreeMap<i16, Image>, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+/// has its size in the original times its file's scale; it is enlarged to
+/// `scale`, the sheets' (already enlarged).
+fn paste_frames(sheets: &mut BTreeMap<i16, Image>, files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: &impl Fn(&str) -> usize) -> Result<()> {
     for f in Frames::list().frames {
         let path = f.path();
         let Some(data) = files.get(&path) else { continue };
         let img = decode_png(data).with_context(|| path.clone())?;
+        let own = scale_of(&path).max(1);
         let r = f.rect;
         let (w, h) = ((r.right - r.left) as usize, (r.bottom - r.top) as usize);
-        if (img.width, img.height) != (w, h) {
-            return Err(anyhow!("{path}: {}x{}, the frame is {w}x{h}", img.width, img.height));
+        if (img.width, img.height) != (w * own, h * own) {
+            return Err(anyhow!("{path}: {}x{}, the frame is {}x{} (at scale {own})", img.width, img.height, w * own, h * own));
         }
+        if !scale.is_multiple_of(own) {
+            return Err(anyhow!("{path}: at scale {own}, the game draws at {scale}"));
+        }
+        let img = enlarged(&img, scale / own);
         let sheet = sheets.get_mut(&f.sheet).ok_or_else(|| anyhow!("{path}: sheet {} missing", f.sheet))?;
-        copy_rect(&img, sheet, Rect::set(0, 0, w as i16, h as i16), (r.left, r.top));
+        let at = scaled_rect(r, scale);
+        copy_rect(&img, sheet, Rect::set(0, 0, img.width as i16, img.height as i16), (at.left, at.top));
     }
     Ok(())
+}
+
+/// `img` enlarged `k` times, pixel for pixel (nearest neighbour).
+pub(crate) fn enlarged(img: &Image, k: usize) -> Image {
+    if k == 1 {
+        return img.clone();
+    }
+    let (width, height) = (img.width * k, img.height * k);
+    let mut rgba = Vec::with_capacity(width * height * 4);
+    for y in 0..height {
+        for x in 0..width {
+            let o = ((y / k) * img.width + x / k) * 4;
+            rgba.extend_from_slice(&img.rgba[o..o + 4]);
+        }
+    }
+    Image { width, height, rgba }
+}
+
+/// A rect of the original's coordinates in pixels at `scale`.
+pub(crate) fn scaled_rect(r: Rect, scale: usize) -> Rect {
+    let k = scale as i16;
+    Rect::new(r.top * k, r.left * k, r.bottom * k, r.right * k)
 }
 
 /// The part `r` of `from` into `to` at `at` (alpha too).
@@ -161,20 +216,37 @@ pub(crate) fn mirrored(img: &Image) -> Image {
     Image { width: img.width, height: img.height, rgba }
 }
 
-/// An RGB picture.
+/// An RGB picture. With a `scale` above 1 (high-res graphics) it has
+/// `scale` x `scale` pixels for each pixel of the original: `width`,
+/// `height` and `rgb` are its pixels, but the drawing operations take the
+/// original's coordinates (rects, points, rows) and the pictures they
+/// draw from at the same scale ([`Assets::scale`]). At scale 1 both are
+/// the same.
 #[derive(Clone)]
 pub struct Canvas {
     pub width: usize,
     pub height: usize,
     pub rgb: Vec<[u8; 3]>,
+    pub scale: usize,
 }
 
 impl Canvas {
     pub fn new(width: usize, height: usize) -> Canvas {
-        Canvas { width, height, rgb: vec![[0; 3]; width * height] }
+        Canvas::scaled(width, height, 1)
     }
 
-    /// Tile `img` from (0, 0).
+    /// A canvas of the original's `width` x `height` at `scale`.
+    pub fn scaled(width: usize, height: usize, scale: usize) -> Canvas {
+        let (width, height) = (width * scale, height * scale);
+        Canvas { width, height, rgb: vec![[0; 3]; width * height], scale }
+    }
+
+    /// Its size in the original's pixels.
+    pub fn logical(&self) -> (usize, usize) {
+        (self.width / self.scale, self.height / self.scale)
+    }
+
+    /// Tile `img` from (0, 0) (`img` at the canvas' scale).
     pub fn tile(&mut self, img: &Image) {
         for y in 0..self.height {
             for x in 0..self.width {
@@ -184,19 +256,43 @@ impl Canvas {
         }
     }
 
+    /// The pixel at (x, y) of the original's coordinates (at a scale above
+    /// 1: the top left one of its block).
     pub fn get(&self, x: i16, y: i16) -> Option<[u8; 3]> {
+        let k = self.scale as i32;
+        self.pixel(x as i32 * k, y as i32 * k)
+    }
+
+    /// The pixel at (x, y) of the canvas' own pixels.
+    pub fn pixel(&self, x: i32, y: i32) -> Option<[u8; 3]> {
         (x >= 0 && y >= 0 && (x as usize) < self.width && (y as usize) < self.height).then(|| self.rgb[y as usize * self.width + x as usize])
     }
 
-    /// Pixels (row by row, `dst`'s size) into `dst` where `keep(x, y)`
-    /// (offsets in the rect) and the pixel exists.
+    /// The pixels of `r` (the original's coordinates), row by row at the
+    /// canvas' scale (None outside it): what [`Canvas::put`] takes.
+    pub fn read(&self, r: Rect) -> Vec<Option<[u8; 3]>> {
+        let k = self.scale as i32;
+        let mut out = Vec::new();
+        for y in r.top as i32 * k..r.bottom as i32 * k {
+            for x in r.left as i32 * k..r.right as i32 * k {
+                out.push(self.pixel(x, y));
+            }
+        }
+        out
+    }
+
+    /// Pixels (row by row, `dst`'s size at the canvas' scale) into `dst`
+    /// (the original's coordinates) where `keep(x, y)` (offsets in the
+    /// rect, in pixels at the canvas' scale) and the pixel exists.
     pub fn put(&mut self, dst: Rect, pixels: &[Option<[u8; 3]>], keep: impl Fn(i32, i32) -> bool) {
-        let w = (dst.right - dst.left).max(0) as usize;
-        for (k, p) in pixels.iter().enumerate() {
+        let k = self.scale as i32;
+        let w = ((dst.right - dst.left).max(0) as i32 * k) as usize;
+        let bottom = dst.bottom as i32 * k;
+        for (n, p) in pixels.iter().enumerate() {
             let Some(p) = p else { continue };
-            let (x, y) = ((k % w.max(1)) as i32, (k / w.max(1)) as i32);
-            let (dx, dy) = (dst.left as i32 + x, dst.top as i32 + y);
-            if w == 0 || dy >= dst.bottom as i32 || dx < 0 || dy < 0 || dx as usize >= self.width || dy as usize >= self.height || !keep(x, y) {
+            let (x, y) = ((n % w.max(1)) as i32, (n / w.max(1)) as i32);
+            let (dx, dy) = (dst.left as i32 * k + x, dst.top as i32 * k + y);
+            if w == 0 || dy >= bottom || dx < 0 || dy < 0 || dx as usize >= self.width || dy as usize >= self.height || !keep(x, y) {
                 continue;
             }
             self.rgb[dy as usize * self.width + dx as usize] = *p;
@@ -228,7 +324,7 @@ impl Canvas {
         }
     }
 
-    /// An opaque picture at (0, 0), clipped.
+    /// An opaque picture at (0, 0), clipped (`img` at the canvas' scale).
     pub fn picture(&mut self, img: &Image) {
         for y in 0..img.height.min(self.height) {
             for x in 0..img.width.min(self.width) {
@@ -240,8 +336,9 @@ impl Canvas {
 
     /// A rect filled with one colour, clipped.
     pub fn fill(&mut self, r: Rect, c: [u8; 3]) {
-        for y in r.top.max(0)..r.bottom.min(self.height as i16) {
-            for x in r.left.max(0)..r.right.min(self.width as i16) {
+        let k = self.scale as i32;
+        for y in (r.top as i32 * k).max(0)..(r.bottom as i32 * k).min(self.height as i32) {
+            for x in (r.left as i32 * k).max(0)..(r.right as i32 * k).min(self.width as i32) {
                 self.rgb[y as usize * self.width + x as usize] = c;
             }
         }
@@ -249,6 +346,7 @@ impl Canvas {
 
     /// CopyBits (srcCopy) from a sheet: opaque, same size, clipped.
     pub fn copy(&mut self, sheet: &Image, src: Rect, dst: Rect) {
+        let (src, dst) = (scaled_rect(src, self.scale), scaled_rect(dst, self.scale));
         for y in 0..(src.bottom - src.top).min(dst.bottom - dst.top) {
             for x in 0..(src.right - src.left).min(dst.right - dst.left) {
                 let (sx, sy) = ((src.left + x) as usize, (src.top + y) as usize);
@@ -268,20 +366,27 @@ impl Canvas {
     /// frames are 23-27 px wide, his moves change the rect's width by
     /// other amounts; NOTES.md, "Story sequences").
     pub fn blit(&mut self, sheet: &Image, b: &Blit) {
-        self.blit_rows(sheet, b, 0..self.height);
+        self.blit_rows(sheet, b, 0..self.logical().1);
     }
 
-    /// [`Canvas::blit`] for the destination rows in `rows` only.
+    /// [`Canvas::blit`] for the destination rows in `rows` (the original's)
+    /// only. Stretched, each of the original's pixels is placed as in the
+    /// original and brings its block of `scale` x `scale` pixels: at a scale
+    /// above 1 the picture is the original's enlarged, with a high-res
+    /// sheet's detail inside each block.
     pub fn blit_rows(&mut self, sheet: &Image, b: &Blit, rows: std::ops::Range<usize>) {
+        let k = self.scale as i32;
         let (sw, sh) = ((b.src.right - b.src.left) as i32, (b.src.bottom - b.src.top) as i32);
         let (dw, dh) = ((b.dst.right - b.dst.left) as i32, (b.dst.bottom - b.dst.top) as i32);
         if sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 {
             return;
         }
-        for y in 0..dh {
-            for x in 0..dw {
-                let (sx, sy) = (b.src.left as i32 + x * sw / dw, b.src.top as i32 + y * sh / dh);
-                let (dx, dy) = (b.dst.left as i32 + x, b.dst.top as i32 + y);
+        let rows = rows.start * k as usize..rows.end * k as usize;
+        for y in 0..dh * k {
+            for x in 0..dw * k {
+                // the original's pixel and the place in its block
+                let (sx, sy) = ((b.src.left as i32 + (x / k) * sw / dw) * k + x % k, (b.src.top as i32 + (y / k) * sh / dh) * k + y % k);
+                let (dx, dy) = (b.dst.left as i32 * k + x, b.dst.top as i32 * k + y);
                 if sx < 0 || sy < 0 || sx >= sheet.width as i32 || sy >= sheet.height as i32 {
                     continue;
                 }
@@ -305,7 +410,7 @@ pub fn level_picture(level: &mut Level, assets: &Assets) -> Result<Canvas> {
 
 /// The pattern tiled, the still parts copied on top.
 pub fn picture_of(level: &Level, parts: &[Blit], assets: &Assets) -> Result<Canvas> {
-    let mut c = Canvas::new(WIDTH, HEIGHT);
+    let mut c = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     let pattern = assets.patterns.get(&level.world.pattern).ok_or_else(|| anyhow!("pattern {} missing", level.world.pattern))?;
     c.tile(pattern);
     for b in parts {
@@ -795,6 +900,105 @@ impl crate::timeline::Kept for Screen {
 mod tests {
     use super::*;
     use quagmire_core::game::Input;
+
+    /// `c` enlarged `k` times, pixel for pixel.
+    pub(crate) fn enlarged_canvas(c: &Canvas, k: usize) -> Canvas {
+        let mut out = Canvas::scaled(c.width, c.height, k);
+        out.scale = c.scale * k;
+        for y in 0..out.height {
+            for x in 0..out.width {
+                out.rgb[y * out.width + x] = c.rgb[(y / k) * c.width + x / k];
+            }
+        }
+        out
+    }
+
+    fn bundled() -> BTreeMap<String, Vec<u8>> {
+        quagmire_data::pack::read_zip(crate::BUNDLED).unwrap()
+    }
+
+    /// High-res (TODO.md "High-res graphics"): without a high-res pack, a
+    /// level at scale 2 and 4 is exactly its picture at scale 1 enlarged.
+    #[test]
+    fn levels_at_scale_2_and_4_are_the_original_enlarged() {
+        let files = bundled();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let one = Assets::load(&files).unwrap();
+        for scale in [2, 4] {
+            let big = Assets::load_scaled(&files, scale, |_| 1).unwrap();
+            assert_eq!(big.scale, scale);
+            for n in [1, 2, 7, 13, 30] {
+                let mut level = Game::new(scripts.clone(), 1);
+                level.start_level(n, &Input::default());
+                let small = level_picture(&mut level.level.clone(), &one).unwrap();
+                let large = level_picture(&mut level.level.clone(), &big).unwrap();
+                assert_eq!((large.width, large.height, large.scale), (WIDTH * scale, HEIGHT * scale, scale));
+                assert!(large.rgb == enlarged_canvas(&small, scale).rgb, "level {n} at scale {scale}");
+            }
+        }
+    }
+
+    /// Every drawing operation at scale 2 gives its scale-1 result
+    /// enlarged: fill, line, copy, blit (stretched too), read and put with
+    /// a mask.
+    #[test]
+    fn drawing_at_scale_2_is_drawing_at_1_enlarged() {
+        let files = bundled();
+        let (one, two) = (Assets::load(&files).unwrap(), Assets::load_scaled(&files, 2, |_| 1).unwrap());
+        let draw = |c: &mut Canvas, assets: &Assets| {
+            let sheet = &assets.sheets[&ROBOT];
+            c.fill(Rect::set(3, 4, 40, 30), [200, 10, 10]);
+            c.line((5, 50), (90, 61), (2, 3), [0, 200, 0]);
+            c.copy(sheet, Rect::set(0, 0, 30, 32), Rect::set(100, 10, 130, 42));
+            c.blit(sheet, &Blit { sheet: ROBOT, src: Rect::set(30, 0, 60, 32), dst: Rect::set(140, 10, 170, 42) });
+            // stretched both ways
+            c.blit(sheet, &Blit { sheet: ROBOT, src: Rect::set(0, 0, 27, 32), dst: Rect::set(180, 10, 205, 50) });
+            let pixels = c.read(Rect::set(100, 10, 130, 42));
+            let k = c.scale as i32;
+            c.put(Rect::set(10, 60, 40, 92), &pixels, |x, y| (x / k + y / k) % 3 != 0);
+        };
+        let mut small = Canvas::new(WIDTH, HEIGHT);
+        draw(&mut small, &one);
+        let mut large = Canvas::scaled(WIDTH, HEIGHT, 2);
+        draw(&mut large, &two);
+        assert!(large.rgb == enlarged_canvas(&small, 2).rgb);
+        assert_eq!(large.logical(), (WIDTH, HEIGHT));
+        assert_eq!(large.get(3, 4), Some([200, 10, 10]));
+    }
+
+    /// A high-res pack's frame (scale 2) is pasted into the enlarged sheet
+    /// with its own detail; drawn at scale 4 it is enlarged twice; a frame
+    /// of the wrong size or a scale the game does not draw at is refused.
+    #[test]
+    fn high_res_frames() {
+        let mut files = bundled();
+        let frame = Frames::list().frames.into_iter().find(|f| f.sheet == ROBOT).unwrap();
+        let (w, h) = ((frame.rect.right - frame.rect.left) as usize, (frame.rect.bottom - frame.rect.top) as usize);
+        // a checkerboard of single pixels: detail no enlarged original has
+        let mut rgba = Vec::new();
+        for y in 0..h * 2 {
+            for x in 0..w * 2 {
+                rgba.extend_from_slice(if (x + y) % 2 == 0 { &[255, 255, 255, 255] } else { &[0, 0, 255, 255] });
+            }
+        }
+        let image = Image { width: w * 2, height: h * 2, rgba };
+        files.insert(frame.path(), quagmire_data::pack::encode_png(&image, true));
+        let path = frame.path();
+        let scale_of = |name: &str| if name == path { 2 } else { 1 };
+        let at2 = Assets::load_scaled(&files, 2, scale_of).unwrap();
+        let sheet = &at2.sheets[&ROBOT];
+        let (left, top) = (frame.rect.left as usize * 2, frame.rect.top as usize * 2);
+        for (x, y) in [(0, 0), (1, 0), (3, 5)] {
+            let o = ((top + y) * sheet.width + left + x) * 4;
+            assert_eq!(&sheet.rgba[o..o + 3], if (x + y) % 2 == 0 { &[255, 255, 255] } else { &[0, 0, 255] }, "({x}, {y})");
+        }
+        let at4 = Assets::load_scaled(&files, 4, scale_of).unwrap();
+        assert_eq!(at4.sheets[&ROBOT].rgba, enlarged(&at2.sheets[&ROBOT], 2).rgba);
+        let err = Assets::load_scaled(&files, 1, scale_of).err().unwrap().to_string();
+        assert!(err.contains("at scale 2, the game draws at 1"), "{err}");
+        let err = Assets::load_scaled(&files, 2, |_| 1).err().unwrap().to_string();
+        assert!(err.contains("(at scale 1)"), "{err}");
+    }
 
     /// Between frames: at 1 the window as the original shows it; halfway a
     /// CopyMask into a rect of another size stretches the source (Mr. Z in

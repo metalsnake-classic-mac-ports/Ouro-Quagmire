@@ -56,7 +56,7 @@ the differential ones too). Test for every step: at S = 2 without a high-res pac
 picture is exactly the S = 1 picture enlarged. All screens in one go before `scale` > 1
 is let in. Where the window is not a whole multiple of S × the screen (whole-multiple
 scaling, 3× with S = 2), SDL smooths the picture (linear filtering).
-- [ ] 1. `Canvas` with S (copy, blit, put, fill, tile, line, get, picture) and `Assets`
+- [x] 1. `Canvas` with S (copy, blit, put, fill, tile, line, get, picture) and `Assets`
       loaded at S: originals enlarged, a pack's pictures and frames at S, the
       platform-edge variants and the mirrored robot; the enlarged-picture test
 - [ ] 2. Quagmire's play screen: stamps, sprite pass, status bar, `between`
