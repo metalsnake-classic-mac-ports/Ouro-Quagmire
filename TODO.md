@@ -6,6 +6,9 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Play the Windows and Linux builds and try a real gamepad; then drop
       the "not played yet" notes in README, CHANGELOG and the website
 
+## Website
+- [ ] Update the screenshots which show the menus.
+
 ## Watch the original
 - [ ] Sound: record a run with `SS_SOUND_FILE` (check it plays)
 - [ ] Pause, Abort Game, the registration form (⌘P twice in the
