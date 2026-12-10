@@ -59,7 +59,7 @@ scaling, 3× with S = 2), SDL smooths the picture (linear filtering).
 - [x] 1. `Canvas` with S (copy, blit, put, fill, tile, line, get, picture) and `Assets`
       loaded at S: originals enlarged, a pack's pictures and frames at S, the
       platform-edge variants and the mirrored robot; the enlarged-picture test
-- [ ] 2. Quagmire's play screen: stamps, sprite pass, status bar, `between`
+- [x] 2. Quagmire's play screen: stamps, sprite pass, status bar, `between`
 - [ ] 3. Sammy: `sammy.rs` (its stretched masks), `sammy_screen.rs`, the saved backgrounds
 - [ ] 4. The other screens: menus, level selection and its thumbnails, timeline previews,
       story sequences (`movie.rs` reads pixels), help, notes, credits, fades, the game

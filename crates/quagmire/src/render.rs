@@ -375,6 +375,13 @@ impl Canvas {
     /// above 1 the picture is the original's enlarged, with a high-res
     /// sheet's detail inside each block.
     pub fn blit_rows(&mut self, sheet: &Image, b: &Blit, rows: std::ops::Range<usize>) {
+        self.blit_shifted(sheet, b, rows, (0, 0));
+    }
+
+    /// [`Canvas::blit_rows`] moved by `shift` pixels at the canvas' scale
+    /// (a sprite between two game frames: at a scale above 1 the steps are
+    /// finer than the original's pixels).
+    pub fn blit_shifted(&mut self, sheet: &Image, b: &Blit, rows: std::ops::Range<usize>, shift: (i32, i32)) {
         let k = self.scale as i32;
         let (sw, sh) = ((b.src.right - b.src.left) as i32, (b.src.bottom - b.src.top) as i32);
         let (dw, dh) = ((b.dst.right - b.dst.left) as i32, (b.dst.bottom - b.dst.top) as i32);
@@ -386,7 +393,7 @@ impl Canvas {
             for x in 0..dw * k {
                 // the original's pixel and the place in its block
                 let (sx, sy) = ((b.src.left as i32 + (x / k) * sw / dw) * k + x % k, (b.src.top as i32 + (y / k) * sh / dh) * k + y % k);
-                let (dx, dy) = (b.dst.left as i32 * k + x, b.dst.top as i32 * k + y);
+                let (dx, dy) = (b.dst.left as i32 * k + x + shift.0, b.dst.top as i32 * k + y + shift.1);
                 if sx < 0 || sy < 0 || sx >= sheet.width as i32 || sy >= sheet.height as i32 {
                     continue;
                 }
@@ -448,11 +455,17 @@ pub struct Screen {
 
 impl Screen {
     pub fn new() -> Screen {
+        Screen::at(1)
+    }
+
+    /// A screen at `scale` (its pictures; the assets drawn with must have
+    /// it too, else [`Screen::update`] starts a new one at theirs).
+    pub fn at(scale: usize) -> Screen {
         Screen {
-            offscreen: Canvas::new(WIDTH, HEIGHT),
-            window: Canvas::new(WIDTH, HEIGHT),
+            offscreen: Canvas::scaled(WIDTH, HEIGHT, scale),
+            window: Canvas::scaled(WIDTH, HEIGHT, scale),
             serial: None,
-            bare: Canvas::new(WIDTH, HEIGHT),
+            bare: Canvas::scaled(WIDTH, HEIGHT, scale),
             before: Vec::new(),
             now: Vec::new(),
             saved: saved_backgrounds(),
@@ -535,6 +548,11 @@ impl Screen {
     /// After a frame of the core: its stamps, then the sprite pass and the
     /// status bar.
     pub fn update(&mut self, game: &Game, assets: &Assets) -> Result<()> {
+        // the scale changed (high-res packs switched on or off): the level
+        // drawn again at the new one
+        if self.window.scale != assets.scale {
+            *self = Screen::at(assets.scale);
+        }
         // a level entered outside a frame (New Game): no `Stamp::Level` then
         let entered = self.serial != Some(game.picture_serial);
         if entered && !game.stamps.contains(&Stamp::Level) {
@@ -568,18 +586,20 @@ impl Screen {
             return self.window.clone();
         }
         let mut out = self.bare.clone();
+        let k = out.scale as f32;
         for s in &game.sprites {
-            let mut s = *s;
+            // how far back towards the frame before, in pixels at the
+            // canvas' scale (at a scale above 1 in finer steps)
+            let mut shift = (0, 0);
             if let Some(&(_, b)) = self.before.iter().find(|(id, _)| *id == s.id) {
                 let (dx, dy) = (s.dest.left - b.left, s.dest.top - b.top);
                 let same_size = s.dest.right - s.dest.left == b.right - b.left && s.dest.bottom - s.dest.top == b.bottom - b.top;
                 if same_size && dx.abs() <= 32 && dy.abs() <= 32 {
-                    let back = |d: i16| ((1.0 - alpha) * d as f32).round() as i16;
-                    let (bx, by) = (back(dx), back(dy));
-                    s.dest = Rect::new(s.dest.top - by, s.dest.left - bx, s.dest.bottom - by, s.dest.right - bx);
+                    let back = |d: i16| ((1.0 - alpha) * d as f32 * k).round() as i32;
+                    shift = (-back(dx), -back(dy));
                 }
             }
-            draw_sprite(&mut out, &s, game.level.world.set, assets);
+            draw_sprite_shifted(&mut out, s, game.level.world.set, assets, shift);
         }
         out
     }
@@ -599,11 +619,15 @@ impl Screen {
             for sy in t..bo {
                 for sx in l..r {
                     let (x, y) = (b.dst.left + sx - b.src.left, b.dst.top + sy - b.src.top);
-                    if let Some(p) = fresh.get(x, y) {
-                        let i = y as usize * WIDTH + x as usize;
-                        self.offscreen.rgb[i] = p;
-                        self.window.rgb[i] = p;
-                        self.bare.rgb[i] = p;
+                    // the pixel's block at the canvas' scale
+                    let k = fresh.scale as i32;
+                    for (px, py) in (0..k * k).map(|n| (x as i32 * k + n % k, y as i32 * k + n / k)) {
+                        if let Some(p) = fresh.pixel(px, py) {
+                            let i = py as usize * fresh.width + px as usize;
+                            self.offscreen.rgb[i] = p;
+                            self.window.rgb[i] = p;
+                            self.bare.rgb[i] = p;
+                        }
                     }
                 }
             }
@@ -648,6 +672,7 @@ impl Screen {
             Stamp::Erase { to, rect } => {
                 let Some(p) = assets.patterns.get(&game.level.world.pattern) else { return Ok(()) };
                 let c = self.surface(to);
+                let rect = scaled_rect(rect, c.scale);
                 for y in rect.top.max(0)..rect.bottom.min(c.height as i16) {
                     for x in rect.left.max(0)..rect.right.min(c.width as i16) {
                         let (x, y) = (x as usize, y as usize);
@@ -663,20 +688,14 @@ impl Screen {
             Stamp::Mask { from, mask, to, src, mask_rect, dst } => {
                 let pixels = self.read(from, src, assets);
                 let m = mask_image(mask, assets);
+                let k = assets.scale as i32;
                 self.surface(to).put(dst, &pixels, |x, y| {
-                    let (mx, my) = (mask_rect.left as i32 + x, mask_rect.top as i32 + y);
+                    let (mx, my) = (mask_rect.left as i32 * k + x, mask_rect.top as i32 * k + y);
                     m.is_some_and(|m| mx >= 0 && my >= 0 && (mx as usize) < m.width && (my as usize) < m.height && m.rgba[(my as usize * m.width + mx as usize) * 4 + 3] != 0)
                 });
             }
             Stamp::Line { to, from, end, pen, color } => self.surface(to).line(from, end, pen, quickdraw_color(color)),
-            Stamp::Fill { to, rect } => {
-                let c = self.surface(to);
-                for y in rect.top.max(0)..rect.bottom.min(c.height as i16) {
-                    for x in rect.left.max(0)..rect.right.min(c.width as i16) {
-                        c.rgb[y as usize * c.width + x as usize] = [0, 0, 0];
-                    }
-                }
-            }
+            Stamp::Fill { to, rect } => self.surface(to).fill(rect, [0, 0, 0]),
         }
         Ok(())
     }
@@ -690,15 +709,21 @@ impl Screen {
         }
     }
 
-    /// The pixels of `r` in a source (None outside it).
+    /// The pixels of `r` in a source (None outside it), row by row at the
+    /// scale (what `Canvas::put` takes).
     fn read(&self, from: Source, r: Rect, assets: &Assets) -> Vec<Option<[u8; 3]>> {
+        match from {
+            Source::Offscreen => return self.offscreen.read(r),
+            Source::Window => return self.window.read(r),
+            Source::Saved(i) => return self.saved[i as usize].read(r),
+            _ => {}
+        }
+        let r = scaled_rect(r, assets.scale);
         let mut out = Vec::new();
         for y in r.top..r.bottom {
             for x in r.left..r.right {
                 out.push(match from {
-                    Source::Offscreen => self.offscreen.get(x, y),
-                    Source::Window => self.window.get(x, y),
-                    Source::Saved(i) => self.saved[i as usize].get(x, y),
+                    Source::Offscreen | Source::Window | Source::Saved(_) => unreachable!("read above"),
                     Source::Slot(_) | Source::Picture(_) | Source::Buffer(_) => None,
                     // a mask read as a picture: black where set, else white
                     Source::SmallMask | Source::EnemyMask(_) => mask_image(from, assets)
@@ -767,9 +792,10 @@ impl Screen {
                     draw_sprite(&mut buffer, s, game.level.world.set, assets);
                 }
             }
-            for y in r.top.max(0)..r.bottom.min(HEIGHT as i16) {
-                for x in r.left.max(0)..r.right.min(WIDTH as i16) {
-                    let o = y as usize * WIDTH + x as usize;
+            let (r, width) = (scaled_rect(r, buffer.scale), buffer.width);
+            for y in r.top.max(0)..r.bottom.min(buffer.height as i16) {
+                for x in r.left.max(0)..r.right.min(width as i16) {
+                    let o = y as usize * width + x as usize;
                     self.window.rgb[o] = buffer.rgb[o];
                     self.bare.rgb[o] = self.offscreen.rgb[o];
                 }
@@ -836,10 +862,11 @@ const BLACK: [u8; 3] = [0, 0, 0];
 /// deaths are counted (the count is text, `Screen::lines`).
 fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
     if let Some(bar) = assets.pictures.get(&BAR_PICTURE) {
-        for y in 0..bar.height.min(BAR_BOTTOM - BAR_TOP) {
+        let k = out.scale;
+        for y in 0..bar.height.min((BAR_BOTTOM - BAR_TOP) * k) {
             for x in 0..bar.width.min(out.width) {
                 let o = (y * bar.width + x) * 4;
-                out.rgb[(BAR_TOP + y) * out.width + x] = [bar.rgba[o], bar.rgba[o + 1], bar.rgba[o + 2]];
+                out.rgb[(BAR_TOP * k + y) * out.width + x] = [bar.rgba[o], bar.rgba[o + 1], bar.rgba[o + 2]];
             }
         }
     }
@@ -865,10 +892,16 @@ fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
 }
 
 fn draw_sprite(out: &mut Canvas, s: &Sprite, set: i16, assets: &Assets) {
+    draw_sprite_shifted(out, s, set, assets, (0, 0));
+}
+
+/// A sprite moved by `shift` pixels at the canvas' scale, not into the
+/// status bar's band.
+fn draw_sprite_shifted(out: &mut Canvas, s: &Sprite, set: i16, assets: &Assets, shift: (i32, i32)) {
     let Some(sheet) = assets.sheet(s.sheet, set) else { return };
     let b = Blit { sheet: 0, src: s.source, dst: s.dest };
-    out.blit_rows(sheet, &b, 0..BAR_TOP);
-    out.blit_rows(sheet, &b, BAR_BOTTOM..out.height);
+    out.blit_shifted(sheet, &b, 0..BAR_TOP, shift);
+    out.blit_shifted(sheet, &b, BAR_BOTTOM..out.logical().1, shift);
 }
 
 /// Continue and rewind keep the offscreen and the window (the saved
@@ -935,6 +968,96 @@ mod tests {
                 assert_eq!((large.width, large.height, large.scale), (WIDTH * scale, HEIGHT * scale, scale));
                 assert!(large.rgb == enlarged_canvas(&small, scale).rgb, "level {n} at scale {scale}");
             }
+        }
+    }
+
+    /// Played at scale 1 and 2 with the same input (the mouse wandering,
+    /// the button pressed now and then: the robot moves and throws,
+    /// enemies come, stamps copy and mask), every frame's window and
+    /// offscreen at 2 are those at 1 enlarged, and so is the picture
+    /// between two frames at 0 and 1; halfway a sprite that moved 1 px is
+    /// drawn half a pixel of the original (1 px at scale 2) back.
+    #[test]
+    fn play_at_scale_2_is_play_at_1_enlarged() {
+        let files = bundled();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let (one, two) = (Assets::load(&files).unwrap(), Assets::load_scaled(&files, 2, |_| 1).unwrap());
+        for level in [1, 2, 5, 9, 16] {
+            let mut game = Game::new(scripts.clone(), 1);
+            game.start_level(level, &Input::default());
+            let (mut small, mut large) = (Screen::new(), Screen::at(2));
+            small.started(&game, &one).unwrap();
+            large.started(&game, &two).unwrap();
+            let mut input = Input { ticks: 1000, ..Input::default() };
+            for frame in 0..400 {
+                input.ticks += 2;
+                input.mouse = ((frame * 7 % 480) as i16 + 16, (frame * 3 % 260) as i16 + 16);
+                input.button = frame % 40 < 3;
+                game.frame(&input);
+                small.update(&game, &one).unwrap();
+                large.update(&game, &two).unwrap();
+                if frame % 25 == 0 || frame > 390 {
+                    assert!(large.window.rgb == enlarged_canvas(&small.window, 2).rgb, "level {level} frame {frame}: window");
+                    assert!(large.offscreen.rgb == enlarged_canvas(&small.offscreen, 2).rgb, "level {level} frame {frame}: offscreen");
+                    for alpha in [0.0, 1.0] {
+                        let (a, b) = (small.between(alpha, &game, &one), large.between(alpha, &game, &two));
+                        assert!(b.rgb == enlarged_canvas(&a, 2).rgb, "level {level} frame {frame}: between at {alpha}");
+                    }
+                }
+            }
+        }
+        // level 2's lift, 1 px a frame
+        let mut game = Game::new(scripts, 1);
+        game.start_level(2, &Input::default());
+        let mut large = Screen::at(2);
+        let mut input = Input { ticks: 1000, ..Input::default() };
+        for _ in 0..60 {
+            input.ticks += 2;
+            game.frame(&input);
+            large.update(&game, &two).unwrap();
+        }
+        let lift = game.sprites.iter().find(|s| s.id == 11).copied().unwrap();
+        let before = large.before.iter().find(|(id, _)| *id == 11).unwrap().1;
+        let moved = ((lift.dest.left - before.left) as i32, (lift.dest.top - before.top) as i32);
+        assert_eq!(moved.0.abs() + moved.1.abs(), 1, "the lift moved 1 px: {moved:?}");
+        let half = large.between(0.5, &game, &two);
+        let mut expected = large.bare.clone();
+        for s in &game.sprites {
+            let shift = if s.id == 11 { (-moved.0, -moved.1) } else { (0, 0) };
+            draw_sprite_shifted(&mut expected, s, game.level.world.set, &two, shift);
+        }
+        assert!(half.rgb == expected.rgb, "halfway: 1 px back at scale 2");
+        assert!(half.rgb != large.window.rgb && half.rgb != large.between(0.0, &game, &two).rgb);
+    }
+
+    /// Every kind of stamp at scale 2 gives its scale-1 result enlarged,
+    /// also those a played level reaches only now and then (an item picked
+    /// up: Erase).
+    #[test]
+    fn stamps_at_scale_2() {
+        let files = bundled();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let (one, two) = (Assets::load(&files).unwrap(), Assets::load_scaled(&files, 2, |_| 1).unwrap());
+        let mut game = Game::new(scripts, 1);
+        game.start_level(3, &Input::default());
+        let (mut small, mut large) = (Screen::new(), Screen::at(2));
+        small.started(&game, &one).unwrap();
+        large.started(&game, &two).unwrap();
+        let stamps = [
+            Stamp::Fill { to: Surface::Window, rect: Rect::set(10, 10, 60, 40) },
+            Stamp::Erase { to: Surface::Window, rect: Rect::set(20, 20, 90, 70) },
+            Stamp::Erase { to: Surface::Offscreen, rect: Rect::set(100, 20, 150, 60) },
+            Stamp::Line { to: Surface::Window, from: (200, 10), end: (260, 80), pen: (2, 2), color: 69 },
+            Stamp::Copy { from: Source::Offscreen, to: Surface::Window, src: Rect::set(0, 100, 80, 160), dst: Rect::set(300, 100, 380, 160) },
+            Stamp::Copy { from: Source::Small, to: Surface::Window, src: Rect::set(4, 0, 29, 32), dst: Rect::set(400, 20, 425, 52) },
+            Stamp::Mask { from: Source::Small, mask: Source::SmallMask, to: Surface::Window, src: Rect::set(0, 0, 4, 4), mask_rect: Rect::set(0, 0, 4, 4), dst: Rect::set(450, 30, 454, 34) },
+            Stamp::Copy { from: Source::Window, to: Surface::Offscreen, src: Rect::set(0, 0, WIDTH as i16, HEIGHT as i16), dst: Rect::set(0, 0, WIDTH as i16, HEIGHT as i16) },
+        ];
+        for st in &stamps {
+            small.stamp(st, &game, &one).unwrap();
+            large.stamp(st, &game, &two).unwrap();
+            assert!(large.window.rgb == enlarged_canvas(&small.window, 2).rgb, "{st:?}: window");
+            assert!(large.offscreen.rgb == enlarged_canvas(&small.offscreen, 2).rgb, "{st:?}: offscreen");
         }
     }
 
@@ -1151,6 +1274,18 @@ mod tests {
         assets.set_edge(Edge::Original);
         s.refresh_edge(&g, &assets).unwrap();
         assert!(s.offscreen.rgb == off && s.window.rgb == win);
+        // at scale 2 each option's pictures are those at 1 enlarged
+        let mut large_assets = Assets::load_scaled(&files, 2, |_| 1).unwrap();
+        let mut large = Screen::at(2);
+        large.update(&g, &large_assets).unwrap();
+        for edge in [Edge::Fixed, Edge::Full, Edge::Original] {
+            assets.set_edge(edge);
+            large_assets.set_edge(edge);
+            s.refresh_edge(&g, &assets).unwrap();
+            large.refresh_edge(&g, &large_assets).unwrap();
+            assert!(large.offscreen.rgb == enlarged_canvas(&s.offscreen, 2).rgb, "{edge:?}");
+            assert!(large.window.rgb == enlarged_canvas(&s.window, 2).rgb, "{edge:?}");
+        }
     }
 
     /// Level 1's spikes coming up (the top 2 px higher a frame, the bottom
