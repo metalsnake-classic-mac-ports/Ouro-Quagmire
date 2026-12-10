@@ -16,7 +16,7 @@ into data packs (PNG, WAV and text). The gameplay should stay as close to
 the originals as possible, with optional modern extensions.
 
 Part of *MetalSnake's Classic Mac Ports*; "Ouro" (from Ouroboros) is the
-name of these ports: the old game in a new skin.
+name these ports share.
 
 Both games are playable, see [TODO.md](TODO.md) for what is still open
 and [NOTES.md](NOTES.md) / [NOTES-Sammy.md](NOTES-Sammy.md) for how the
