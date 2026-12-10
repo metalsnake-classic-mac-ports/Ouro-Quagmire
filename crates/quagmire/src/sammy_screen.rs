@@ -88,50 +88,57 @@ fn buffer_index(b: Buffer) -> usize {
     }
 }
 
-/// Pixels read from a picture: `width` x `height`, None outside it.
+/// Pixels read from a picture: `width` x `height` of the original's, at
+/// `scale` (`scale` x `scale` pixels each), None outside it.
 struct Grab {
     width: i32,
     height: i32,
+    scale: i32,
     pixels: Vec<Option<[u8; 3]>>,
 }
 
 impl Grab {
-    /// The pixel for (x, y) of a destination of (dw, dh): QuickDraw
-    /// stretches the source to the destination.
+    /// The pixel for (x, y) (pixels at the scale) of a destination of
+    /// (dw, dh) (the original's): QuickDraw stretches the source to the
+    /// destination; at a scale above 1 each of the original's pixels brings
+    /// its block (as `Canvas::blit`).
     fn at(&self, x: i32, y: i32, dw: i32, dh: i32) -> Option<[u8; 3]> {
         if self.width <= 0 || self.height <= 0 {
             return None;
         }
-        let (sx, sy) = (x * self.width / dw, y * self.height / dh);
-        self.pixels[(sy * self.width + sx) as usize]
+        let k = self.scale;
+        let (sx, sy) = ((x / k) * self.width / dw * k + x % k, (y / k) * self.height / dh * k + y % k);
+        self.pixels[(sy * self.width * k + sx) as usize]
     }
 }
 
 fn grab(c: &Canvas, r: Rect) -> Grab {
     let (w, h) = ((r.right - r.left).max(0) as i32, (r.bottom - r.top).max(0) as i32);
-    let mut pixels = Vec::with_capacity((w * h) as usize);
-    for y in r.top..r.top + h as i16 {
-        for x in r.left..r.left + w as i16 {
-            pixels.push(c.get(x, y));
-        }
-    }
-    Grab { width: w, height: h, pixels }
+    let pixels = c.read(Rect::new(r.top, r.left, r.top + h as i16, r.left + w as i16));
+    Grab { width: w, height: h, scale: c.scale as i32, pixels }
 }
 
 /// Pixels into `dst` (stretched from `src`), where the mask is black (no
 /// mask: everywhere).
 fn put(to: &mut Canvas, dst: Rect, src: &Grab, mask: Option<&Grab>) {
+    put_shifted(to, dst, src, mask, (0, 0));
+}
+
+/// [`put`] moved by `shift` pixels at the canvas' scale (a sprite between
+/// two game frames).
+fn put_shifted(to: &mut Canvas, dst: Rect, src: &Grab, mask: Option<&Grab>, shift: (i32, i32)) {
+    let k = to.scale as i32;
     let (dw, dh) = ((dst.right - dst.left) as i32, (dst.bottom - dst.top) as i32);
     if dw <= 0 || dh <= 0 {
         return;
     }
-    for y in 0..dh {
-        let dy = dst.top as i32 + y;
+    for y in 0..dh * k {
+        let dy = dst.top as i32 * k + y + shift.1;
         if dy < 0 || dy >= to.height as i32 {
             continue;
         }
-        for x in 0..dw {
-            let dx = dst.left as i32 + x;
+        for x in 0..dw * k {
+            let dx = dst.left as i32 * k + x + shift.0;
             if dx < 0 || dx >= to.width as i32 {
                 continue;
             }
@@ -149,6 +156,7 @@ fn put(to: &mut Canvas, dst: Rect, src: &Grab, mask: Option<&Grab>) {
 
 /// Copy `r` of `from` into the same place of `to`.
 fn copy_same(from: &Canvas, to: &mut Canvas, r: Rect) {
+    let r = crate::render::scaled_rect(r, from.scale);
     for y in r.top.max(0)..r.bottom.min(from.height.min(to.height) as i16) {
         for x in r.left.max(0)..r.right.min(from.width.min(to.width) as i16) {
             let o = y as usize * from.width + x as usize;
@@ -205,13 +213,18 @@ fn slot_sheet(game: &Game, i: u8) -> i16 {
 
 impl Screen {
     pub fn new() -> Screen {
-        let full = || Canvas::new(WIDTH, HEIGHT);
+        Screen::at(1)
+    }
+
+    /// A screen at `scale` (as `crate::render::Screen::at`).
+    pub fn at(scale: usize) -> Screen {
+        let full = || Canvas::scaled(WIDTH, HEIGHT, scale);
         Screen {
             offscreen: full(),
             window: full(),
             bare: full(),
             scratch: full(),
-            saved: (0..8).map(|_| Canvas::new(18, 32)).collect(),
+            saved: (0..8).map(|_| Canvas::scaled(18, 32, scale)).collect(),
             buffers: [full(), full(), full()],
             changed: BTreeMap::new(),
             pattern: 0,
@@ -229,6 +242,10 @@ impl Screen {
     /// After a frame of the core: the level drawn when one was entered,
     /// its stamps, the sprite pass, the status bar.
     pub fn update(&mut self, game: &Game, assets: &Assets) {
+        // the scale changed: the level drawn again at the new one
+        if self.window.scale != assets.scale {
+            *self = Screen::at(assets.scale);
+        }
         if self.serial != Some(game.picture_serial) && !game.stamps.contains(&Stamp::Level) {
             self.enter(game, assets);
         }
@@ -330,9 +347,11 @@ impl Screen {
             Stamp::Erase { to, rect } => {
                 let Some(p) = assets.patterns.get(&self.pattern) else { return };
                 let Some(c) = self.surface(to, game, assets) else { return };
+                let rect = crate::render::scaled_rect(rect, c.scale);
                 for y in rect.top.max(0)..rect.bottom.min(c.height as i16) {
                     for x in rect.left.max(0)..rect.right.min(c.width as i16) {
                         let (x, y) = (x as usize, y as usize);
+                        // (the pattern is loaded at the scale)
                         let o = ((y % p.height) * p.width + x % p.width) * 4;
                         c.rgb[y * c.width + x] = [p.rgba[o], p.rgba[o + 1], p.rgba[o + 2]];
                     }
@@ -366,12 +385,18 @@ impl Screen {
     /// A sprite through its mask; `keep_bar`: the status bar's rows stay
     /// as they were (drawn between game frames).
     fn draw_sprite(&self, out: &mut Canvas, s: &Sprite, game: &Game, assets: &Assets, keep_bar: bool) {
+        self.draw_sprite_shifted(out, s, game, assets, keep_bar, (0, 0));
+    }
+
+    /// [`Screen::draw_sprite`] moved by `shift` pixels at the canvas' scale.
+    fn draw_sprite_shifted(&self, out: &mut Canvas, s: &Sprite, game: &Game, assets: &Assets, keep_bar: bool, shift: (i32, i32)) {
         let (sheet, mask) = sheet_ids(s.sheet, game);
         let (Some(c), Some(m)) = (self.sheet(sheet, assets), assets.canvas(mask)) else { return };
         let (g, mg) = (grab(c, s.source), grab(m, s.source));
-        let band = (BAR_TOP as usize * out.width)..(BAR_BOTTOM as usize * out.width).min(out.rgb.len());
+        let rows = |y: i16| y as usize * out.scale * out.width;
+        let band = rows(BAR_TOP)..rows(BAR_BOTTOM).min(out.rgb.len());
         let kept = keep_bar.then(|| out.rgb[band.clone()].to_vec());
-        put(out, s.dest, &g, Some(&mg));
+        put_shifted(out, s.dest, &g, Some(&mg), shift);
         if let Some(rows) = kept {
             out.rgb[band].copy_from_slice(&rows);
         }
@@ -447,18 +472,19 @@ impl Screen {
             return self.window.clone();
         }
         let mut out = self.bare.clone();
+        let k = out.scale as f32;
         for s in &game.sprites {
-            let mut s = *s;
+            // how far back, in pixels at the canvas' scale
+            let mut shift = (0, 0);
             if let Some(&(_, b)) = self.before.iter().find(|(id, _)| *id == s.id) {
                 let (dx, dy) = (s.dest.left - b.left, s.dest.top - b.top);
                 let same_size = s.dest.right - s.dest.left == b.right - b.left && s.dest.bottom - s.dest.top == b.bottom - b.top;
                 if same_size && dx.abs() <= 32 && dy.abs() <= 32 {
-                    let back = |d: i16| ((1.0 - alpha) * d as f32).round() as i16;
-                    let (bx, by) = (back(dx), back(dy));
-                    s.dest = Rect::new(s.dest.top - by, s.dest.left - bx, s.dest.bottom - by, s.dest.right - bx);
+                    let back = |d: i16| ((1.0 - alpha) * d as f32 * k).round() as i32;
+                    shift = (-back(dx), -back(dy));
                 }
             }
-            self.draw_sprite(&mut out, &s, game, assets, true);
+            self.draw_sprite_shifted(&mut out, s, game, assets, true, shift);
         }
         out
     }
@@ -509,14 +535,19 @@ fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
         // 448), so QuickDraw stretches it by a column: one is doubled (MAME:
         // one of 431-458, all black there; the right part 1 px further
         // right, x 639 black)
-        let mut wide = Canvas::new(WIDTH, bar.height);
-        for y in 0..bar.height {
-            for x in 0..WIDTH {
-                let from = if x <= BAR_DOUBLED { x } else { x - 1 };
-                wide.rgb[y * WIDTH + x] = bar.rgb[y * bar.width + from.min(bar.width - 1)];
+        let k = bar.scale;
+        let (bar_width, bar_height) = bar.logical();
+        let mut wide = Canvas::scaled(WIDTH, bar_height, k);
+        for y in 0..wide.height {
+            for x in 0..wide.width {
+                // the original's column, the place in its block kept
+                let column = x / k;
+                let from = if column <= BAR_DOUBLED { column } else { column - 1 };
+                let from = (from.min(bar_width - 1)) * k + x % k;
+                wide.rgb[y * wide.width + x] = bar.rgb[y * bar.width + from];
             }
         }
-        put(out, Rect::set(0, BAR_TOP, WIDTH as i16, BAR_TOP + bar.height as i16), &grab(&wide, Rect::set(0, 0, WIDTH as i16, bar.height as i16)), None);
+        put(out, Rect::set(0, BAR_TOP, WIDTH as i16, BAR_TOP + bar_height as i16), &grab(&wide, Rect::set(0, 0, WIDTH as i16, bar_height as i16)), None);
         // the energy and fuel boxes with their arrows moved right, inside
         // the bar's frame (room for the level's name at the left)
         let boxes = Rect::set(BOXES_LEFT, 5, BOXES_RIGHT, 47);
@@ -1028,5 +1059,170 @@ mod tests {
         assert!(r.changed[&201].rgb == s.changed[&201].rgb);
         assert_eq!((r.pattern, r.serial), (s.pattern, s.serial));
         assert!(s.pattern != 0);
+    }
+
+    /// High-res (TODO.md "High-res graphics"): without a high-res pack, a
+    /// level of Sammy at scale 2 and 4 is exactly its picture at scale 1
+    /// enlarged.
+    #[test]
+    fn levels_at_scale_2_and_4_are_the_original_enlarged() {
+        use crate::render::tests::enlarged_canvas;
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let one = Assets::load(&files).unwrap();
+        for scale in [2, 4] {
+            let big = Assets::load_scaled(&files, scale, |_| 1).unwrap();
+            assert_eq!(big.scale, scale);
+            for n in [1, 2, 9, 30, 64, 100] {
+                let mut game = Game::sammy(scripts.clone(), 1);
+                game.start_level(n, &Input::default());
+                let small = crate::sammy::level_picture(&mut game.level.clone(), &one).unwrap();
+                let large = crate::sammy::level_picture(&mut game.level.clone(), &big).unwrap();
+                assert_eq!((large.width, large.height, large.scale), (WIDTH * scale, HEIGHT * scale, scale));
+                assert!(large.rgb == enlarged_canvas(&small, scale).rgb, "level {n} at scale {scale}");
+            }
+        }
+    }
+
+    /// Sammy played at scale 1 and 2 with the same keys (held for a while,
+    /// changed now and then, as `census`): every frame's window and
+    /// offscreen at 2 are those at 1 enlarged - the level's drawing, the
+    /// sprites, the stamps, the status bar with its doubled column -, and
+    /// so is the picture between two frames at 0 and 1.
+    #[test]
+    fn play_at_scale_2_is_play_at_1_enlarged() {
+        use crate::render::tests::enlarged_canvas;
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let (one, two) = (Assets::load(&files).unwrap(), Assets::load_scaled(&files, 2, |_| 1).unwrap());
+        for level in [1, 3, 9, 17, 30, 51, 77, 100] {
+            let mut game = Game::sammy(scripts.clone(), 1);
+            game.count_deaths = true;
+            game.ending_widths = one.ending_widths();
+            game.start_level(level, &Input::default());
+            if level == 100 {
+                // the ending: its lines and wipes
+                game.ending.dest = Rect::set(230, 248, 259, 295);
+                game.sequence = 20;
+            }
+            let (mut small, mut large) = (Screen::new(), Screen::at(2));
+            small.update(&game, &one);
+            large.update(&game, &two);
+            let mut rng = (level as u32).wrapping_mul(2654435761) | 1;
+            let mut held = [0u8; 16];
+            for frame in 0..600 {
+                rng ^= rng << 13;
+                rng ^= rng >> 17;
+                rng ^= rng << 5;
+                if frame % 20 == 0 {
+                    held = [0; 16];
+                    for (bit, byte, key) in [(2u32, 0usize, 0x04u8), (0, 0, 0x01), (1, 0, 0x02), (13, 1, 0x20), (27, 6, 0x02), (12, 1, 0x10)] {
+                        if rng >> (bit + 3) & 1 == 1 {
+                            held[byte] |= key;
+                        }
+                    }
+                }
+                game.frame(&Input { ticks: 1000 + 2 * frame, keymap: held, ..Input::default() });
+                small.update(&game, &one);
+                large.update(&game, &two);
+                if frame % 25 == 0 || frame > 590 {
+                    assert!(large.window.rgb == enlarged_canvas(&small.window, 2).rgb, "level {level} frame {frame}: window");
+                    assert!(large.offscreen.rgb == enlarged_canvas(&small.offscreen, 2).rgb, "level {level} frame {frame}: offscreen");
+                    for alpha in [0.0, 1.0] {
+                        let (a, b) = (small.between(alpha, &game, &one), large.between(alpha, &game, &two));
+                        assert!(b.rgb == enlarged_canvas(&a, 2).rgb, "level {level} frame {frame}: between at {alpha}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Stamps at scale 2: the Erase pattern (loaded at the scale) repeats
+    /// every 16 pixels, a copy stretches block by block.
+    #[test]
+    fn stamps_at_scale_2() {
+        use crate::render::tests::enlarged_canvas;
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let (one, two) = (Assets::load(&files).unwrap(), Assets::load_scaled(&files, 2, |_| 1).unwrap());
+        let mut game = Game::sammy(scripts, 1);
+        game.start_level(1, &Input::default());
+        let (mut small, mut large) = (Screen::new(), Screen::at(2));
+        small.update(&game, &one);
+        large.update(&game, &two);
+        assert!(small.pattern != 0);
+        let stamps = [
+            Stamp::Erase { to: Surface::Window, rect: Rect::set(13, 21, 101, 77) },
+            Stamp::Copy { from: Source::Window, to: Surface::Offscreen, src: Rect::set(0, 0, 40, 30), dst: Rect::set(200, 100, 260, 125) },
+        ];
+        for st in &stamps {
+            small.stamp(st, &game, &one);
+            large.stamp(st, &game, &two);
+        }
+        assert!(large.window.rgb == enlarged_canvas(&small.window, 2).rgb, "erase");
+        assert!(large.offscreen.rgb == enlarged_canvas(&small.offscreen, 2).rgb, "copy");
+    }
+
+    /// High-res pictures keep their detail on the screen: the robot's sheet
+    /// and the status bar at scale 2, every block's top left pixel one
+    /// colour and its other three another. Drawn at 2 (sprites, the bar
+    /// stretched by a column, the boxes cut from it), the first colour is
+    /// found only at the top left of a block: no copy takes a block's
+    /// pixel from the wrong place in it.
+    #[test]
+    fn high_res_detail_stays_in_its_block() {
+        let (corner, rest) = ([1u8, 2, 3], [4u8, 5, 6]);
+        let mut files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        // the frames would paste the robot back over its sheet
+        files.retain(|name, _| !name.starts_with("frames/"));
+        let mut detailed = Vec::new();
+        for id in [ROBOT, BAR_PICTURE] {
+            let name = format!("pictures/{id}.png");
+            let original = quagmire_data::pack::decode_png(&files[&name]).unwrap();
+            let (w, h) = (original.width * 2, original.height * 2);
+            let mut rgba = Vec::with_capacity(w * h * 4);
+            for y in 0..h {
+                for x in 0..w {
+                    let colour = if x % 2 == 0 && y % 2 == 0 { corner } else { rest };
+                    rgba.extend_from_slice(&[colour[0], colour[1], colour[2], 255]);
+                }
+            }
+            files.insert(name.clone(), quagmire_data::pack::encode_png(&quagmire_data::pack::Image { width: w, height: h, rgba }, true));
+            detailed.push(name);
+        }
+        let assets = Assets::load_scaled(&files, 2, |name| if detailed.iter().any(|d| d == name) { 2 } else { 1 }).unwrap();
+        let mut game = Game::sammy(scripts, 1);
+        game.count_deaths = true;
+        game.start_level(1, &Input::default());
+        let mut screen = Screen::at(2);
+        screen.update(&game, &assets);
+        for frame in 0..30 {
+            game.frame(&Input { ticks: 1000 + 2 * frame, ..Input::default() });
+            screen.update(&game, &assets);
+        }
+        let check = |c: &Canvas, what: &str| {
+            let (mut corners, mut rests) = (0, 0);
+            for y in 0..c.height {
+                for x in 0..c.width {
+                    let p = c.rgb[y * c.width + x];
+                    if p == corner {
+                        corners += 1;
+                        assert!(x % 2 == 0 && y % 2 == 0, "{what}: the corner's colour at ({x}, {y})");
+                    } else if p == rest {
+                        rests += 1;
+                        assert!(x % 2 == 1 || y % 2 == 1, "{what}: the other colour at ({x}, {y})");
+                    }
+                }
+            }
+            // the bar alone is 640 x 52 of the original's
+            assert!(corners > 20000 && rests > 3 * 20000, "{what}: drawn ({corners}, {rests})");
+        };
+        check(&screen.window, "window");
+        check(&screen.between(0.0, &game, &assets), "between");
+        // the robot is on the screen with its detail
+        let robot = game.sprites.iter().find(|s| s.id == 0).unwrap().dest;
+        let inside = |c: &Canvas| (robot.top as usize * 2..robot.bottom as usize * 2).any(|y| (robot.left as usize * 2..robot.right as usize * 2).any(|x| c.rgb[y * c.width + x] == corner));
+        assert!(inside(&screen.window), "the robot's detail");
     }
 }

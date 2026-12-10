@@ -11,7 +11,7 @@ use quagmire_core::rect::Rect;
 use quagmire_data::font::BitmapFont;
 use quagmire_data::pack::{Image, decode_png};
 
-use crate::render::{Canvas, quickdraw_color};
+use crate::render::{Canvas, enlarged, quickdraw_color};
 
 /// Sammy's screen and level offscreen.
 pub const WIDTH: usize = 640;
@@ -39,24 +39,33 @@ pub struct Assets {
     /// The notes' pages (`texts/notes.txt` and what draws them); none in a
     /// pack without them
     pub notes: Option<crate::sammy_note::Notes>,
+    /// The pictures' scale (as `crate::render::Assets::scale`)
+    pub scale: usize,
 }
 
 /// Each frame's file (`frames/GROUP/NAME.png`, quagmire_data::frames'
 /// Sammy list) over its place in its sheet, its alpha into the sheet's
 /// mask (black where drawn): the frames are the pack's unit a fan dataset
-/// replaces, the sheets only where they are cut from. A frame must have its
-/// size in the original (higher resolutions: not yet).
-fn paste_frames(pictures: &mut BTreeMap<i16, Image>, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+/// replaces, the sheets only where they are cut from. A frame has its size
+/// in the original times its file's scale; it is enlarged to `scale`, the
+/// sheets' (already enlarged).
+fn paste_frames(pictures: &mut BTreeMap<i16, Image>, files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: &impl Fn(&str) -> usize) -> Result<()> {
     for f in quagmire_data::frames::Frames::sammy_list().frames {
         let path = f.path();
         let Some(data) = files.get(&path) else { continue };
         let img = decode_png(data).with_context(|| path.clone())?;
+        let own = scale_of(&path).max(1);
         let r = f.rect;
         let (w, h) = ((r.right - r.left) as usize, (r.bottom - r.top) as usize);
-        if (img.width, img.height) != (w, h) {
-            return Err(anyhow!("{path}: {}x{}, the frame is {w}x{h}", img.width, img.height));
+        if (img.width, img.height) != (w * own, h * own) {
+            return Err(anyhow!("{path}: {}x{}, the frame is {}x{} (at scale {own})", img.width, img.height, w * own, h * own));
         }
-        let (left, top) = (r.left as usize, r.top as usize);
+        if !scale.is_multiple_of(own) {
+            return Err(anyhow!("{path}: at scale {own}, the game draws at {scale}"));
+        }
+        let img = enlarged(&img, scale / own);
+        let (w, h) = (w * scale, h * scale);
+        let (left, top) = (r.left as usize * scale, r.top as usize * scale);
         let sheet = pictures.get_mut(&f.sheet).ok_or_else(|| anyhow!("{path}: sheet {} missing", f.sheet))?;
         let sheet_width = sheet.width;
         for y in 0..h {
@@ -89,8 +98,23 @@ const ENDING_FONT: &str = "fonts/star-trek-18";
 const ENDING_BASELINE: i32 = 220;
 
 impl Assets {
+    /// The pictures at the original's size.
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
-        let mut a = Assets { pictures: BTreeMap::new(), patterns: BTreeMap::new(), canvases: BTreeMap::new(), ending_lines: Vec::new(), ending_font: None, notes: crate::sammy_note::Notes::load(files)? };
+        Assets::load_scaled(files, 1, |_| 1)
+    }
+
+    /// The pictures at `scale`, each file enlarged from its own
+    /// (`scale_of`), as `crate::render::Assets::load_scaled`.
+    pub fn load_scaled(files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: impl Fn(&str) -> usize) -> Result<Assets> {
+        let mut a = Assets {
+            pictures: BTreeMap::new(),
+            patterns: BTreeMap::new(),
+            canvases: BTreeMap::new(),
+            ending_lines: Vec::new(),
+            ending_font: None,
+            notes: crate::sammy_note::Notes::load(files)?,
+            scale,
+        };
         if let Some(t) = files.get("texts/ending.txt") {
             a.ending_lines = String::from_utf8_lossy(t).lines().map(str::to_string).collect();
         }
@@ -106,11 +130,15 @@ impl Assets {
                 "patterns" => &mut a.patterns,
                 _ => continue,
             };
-            map.insert(id, decode_png(data).with_context(|| name.clone())?);
+            let own = scale_of(name).max(1);
+            if !scale.is_multiple_of(own) {
+                return Err(anyhow!("{name}: at scale {own}, the game draws at {scale}"));
+            }
+            map.insert(id, enlarged(&decode_png(data).with_context(|| name.clone())?, scale / own));
         }
-        paste_frames(&mut a.pictures, files)?;
+        paste_frames(&mut a.pictures, files, scale, &scale_of)?;
         for (&id, img) in &a.pictures {
-            a.canvases.insert(id, to_canvas(img));
+            a.canvases.insert(id, to_canvas(img, scale));
         }
         a.robot_pictures();
         Ok(a)
@@ -138,10 +166,9 @@ impl Assets {
                     if f.image.rgba[(gy * f.image.width + g.x + gx) * 4 + 3] == 0 {
                         continue;
                     }
+                    // the font's pixel, a block at a scale above 1
                     let (x, y) = (pen + g.left + gx as i32, top + gy as i32);
-                    if x >= 0 && y >= 0 && (x as usize) < c.width && (y as usize) < c.height {
-                        c.rgb[y as usize * c.width + x as usize] = [255, 255, 255];
-                    }
+                    c.fill(Rect::set(x as i16, y as i16, x as i16 + 1, y as i16 + 1), [255, 255, 255]);
                 }
             }
             pen += g.advance;
@@ -158,9 +185,11 @@ impl Assets {
         use crate::sammy_screen::{BLINK_MASK, BLINK_MASK_LEFT, ROBOT, ROBOT_LEFT, ROBOT_MASK, ROBOT_MASK_LEFT};
         let (Some(sheet), Some(mask)) = (self.canvases.get(&ROBOT).cloned(), self.canvases.get(&ROBOT_MASK).cloned()) else { return };
         let mut blink = mask.clone();
+        let k = blink.scale;
         for y in 0..blink.height {
             for x in 0..blink.width {
-                if (x + y) % 2 == 1 {
+                // every other pixel of the original's (a block at a scale)
+                if (x / k + y / k) % 2 == 1 {
                     blink.rgb[y * blink.width + x] = [255, 255, 255];
                 }
             }
@@ -181,12 +210,10 @@ impl Assets {
     }
 }
 
-fn to_canvas(img: &Image) -> Canvas {
-    let mut c = Canvas::new(img.width, img.height);
-    for (k, p) in img.rgba.chunks_exact(4).enumerate() {
-        c.rgb[k] = [p[0], p[1], p[2]];
-    }
-    c
+/// A picture at `scale` as a canvas of that scale.
+fn to_canvas(img: &Image, scale: usize) -> Canvas {
+    let rgb = img.rgba.chunks_exact(4).map(|p| [p[0], p[1], p[2]]).collect();
+    Canvas { width: img.width, height: img.height, rgb, scale }
 }
 
 /// Left to right.
@@ -211,23 +238,30 @@ fn pixel(img: &Image, x: i32, y: i32) -> Option<[u8; 3]> {
 /// QuickDraw's CopyMask: for each pixel of `dst` the source pixel and the
 /// mask pixel (both rects stretched to `dst`, nearest), copied where the
 /// mask is black. Clipped to the canvas and the pictures.
+/// At a scale above 1 each of the original's pixels brings its block (as
+/// `Canvas::blit`).
 fn copy_mask(canvas: &mut Canvas, sheet: &Image, mask: &Image, src: Rect, mask_rect: Rect, dst: Rect) {
+    let k = canvas.scale as i32;
     let size = |r: Rect| ((r.right - r.left) as i32, (r.bottom - r.top) as i32);
     let ((sw, sh), (mw, mh), (dw, dh)) = (size(src), size(mask_rect), size(dst));
     if sw <= 0 || sh <= 0 || mw <= 0 || mh <= 0 || dw <= 0 || dh <= 0 {
         return;
     }
-    for y in 0..dh {
-        for x in 0..dw {
-            let (dx, dy) = (dst.left as i32 + x, dst.top as i32 + y);
+    // a pixel of a picture for the pixel (x, y) of the destination: the
+    // original's pixel stretched, the place in its block kept
+    let from = |r: Rect, w: i32, h: i32, x: i32, y: i32| ((r.left as i32 + (x / k) * w / dw) * k + x % k, (r.top as i32 + (y / k) * h / dh) * k + y % k);
+    for y in 0..dh * k {
+        for x in 0..dw * k {
+            let (dx, dy) = (dst.left as i32 * k + x, dst.top as i32 * k + y);
             if dx < 0 || dy < 0 || dx as usize >= canvas.width || dy as usize >= canvas.height {
                 continue;
             }
-            let m = pixel(mask, mask_rect.left as i32 + x * mw / dw, mask_rect.top as i32 + y * mh / dh);
-            if m != Some([0, 0, 0]) {
+            let (mx, my) = from(mask_rect, mw, mh, x, y);
+            if pixel(mask, mx, my) != Some([0, 0, 0]) {
                 continue;
             }
-            if let Some(c) = pixel(sheet, src.left as i32 + x * sw / dw, src.top as i32 + y * sh / dh) {
+            let (sx, sy) = from(src, sw, sh, x, y);
+            if let Some(c) = pixel(sheet, sx, sy) {
                 canvas.rgb[dy as usize * canvas.width + dx as usize] = c;
             }
         }
@@ -239,7 +273,7 @@ fn copy_mask(canvas: &mut Canvas, sheet: &Image, mask: &Image, src: Rect, mask_r
 /// name box (text, the frontend's) leave it as it is; the window gets the
 /// same picture.
 pub fn picture_of(paints: &[Paint], assets: &Assets) -> Result<Canvas> {
-    let mut canvas = Canvas::new(WIDTH, HEIGHT);
+    let mut canvas = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     let mut port = Port::Level;
     for p in paints {
         match *p {
@@ -304,6 +338,65 @@ mod tests {
         let small = Image { width: 1, height: 1, rgba: vec![0; 4] };
         changed.insert(f.path(), quagmire_data::pack::encode_png(&small, true));
         let err = Assets::load(&changed).err().unwrap().to_string();
+        assert!(err.contains(&f.path()), "{err}");
+    }
+
+    /// High-res: without a high-res pack every picture at scale 2 and 4 -
+    /// sheets, masks, the mirrored robot and its blink masks, patterns - is
+    /// the one at 1 enlarged.
+    #[test]
+    fn pictures_at_scale_2_and_4_are_the_original_enlarged() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let one = Assets::load(&files).unwrap();
+        for scale in [2, 4] {
+            let big = Assets::load_scaled(&files, scale, |_| 1).unwrap();
+            assert_eq!(big.canvases.keys().collect::<Vec<_>>(), one.canvases.keys().collect::<Vec<_>>());
+            for (id, c) in &one.canvases {
+                assert!(big.canvases[id].rgb == crate::render::tests::enlarged_canvas(c, scale).rgb, "picture {id} at {scale}");
+            }
+            for (id, p) in &one.patterns {
+                assert_eq!(big.patterns[id].rgba, enlarged(p, scale).rgba, "pattern {id} at {scale}");
+            }
+        }
+    }
+
+    /// High-res (TODO.md "High-res graphics"): a frame at scale 2 brings
+    /// its own detail into the sheet at 2 (and enlarged at 4), and its
+    /// alpha into the mask pixel for pixel; a frame at 2 cannot be drawn
+    /// at 1.
+    #[test]
+    fn high_res_frames() {
+        let mut files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let frames = quagmire_data::frames::Frames::sammy_list();
+        let f = frames.frames.iter().find(|f| f.sheet == 137 && f.rect.left == 78 && f.rect.top == 49).expect("the robot's frame");
+        let (w, h) = ((f.rect.right - f.rect.left) as usize * 2, (f.rect.bottom - f.rect.top) as usize * 2);
+        // a checkerboard of single pixels, every third row transparent:
+        // detail no enlarged original has
+        let mut rgba = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                let alpha = if y % 3 == 2 { 0 } else { 255 };
+                rgba.extend_from_slice(&if (x + y) % 2 == 0 { [255, 255, 255, alpha] } else { [0, 0, 255, alpha] });
+            }
+        }
+        files.insert(f.path(), quagmire_data::pack::encode_png(&Image { width: w, height: h, rgba }, true));
+        let path = f.path();
+        let scale_of = |name: &str| if name == path { 2 } else { 1 };
+        let at2 = Assets::load_scaled(&files, 2, scale_of).unwrap();
+        let (sheet, mask) = (&at2.pictures[&137], &at2.pictures[&138]);
+        let (left, top) = (f.rect.left as usize * 2, f.rect.top as usize * 2);
+        for (x, y) in [(0, 0), (1, 0), (3, 4), (2, 2), (5, 5)] {
+            let o = ((top + y) * sheet.width + left + x) * 4;
+            if y % 3 != 2 {
+                assert_eq!(&sheet.rgba[o..o + 3], if (x + y) % 2 == 0 { &[255, 255, 255] } else { &[0, 0, 255] }, "({x}, {y})");
+            }
+            let drawn: &[u8] = if y % 3 == 2 { &[255, 255, 255] } else { &[0, 0, 0] };
+            assert_eq!(&mask.rgba[o..o + 3], drawn, "mask ({x}, {y})");
+        }
+        let at4 = Assets::load_scaled(&files, 4, scale_of).unwrap();
+        assert_eq!(at4.pictures[&137].rgba, enlarged(&at2.pictures[&137], 2).rgba);
+        assert_eq!(at4.canvas(138).unwrap().scale, 4);
+        let err = Assets::load_scaled(&files, 1, scale_of).err().unwrap().to_string();
         assert!(err.contains(&f.path()), "{err}");
     }
     use quagmire_core::level::{Kept, Title};
