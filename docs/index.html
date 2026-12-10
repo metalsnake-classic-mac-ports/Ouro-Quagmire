@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ouro Quagmire</title>
-<meta name="description" content="Quagmire (1993) and Sammy the Cyclebot (1995), the Mac games by Tony Small, rewritten to run on macOS, Windows and Linux - the same robots, levels and rules as the originals.">
+<meta name="description" content="Quagmire (1993) and Sammy the Cyclebot (1995), the Mac games by Tony Small, rewritten for macOS, Windows and Linux, with the originals' robots, levels and rules.">
 <link rel="icon" type="image/png" href="site/robot.png">
 <link rel="stylesheet" href="site/style.css">
 </head>
@@ -27,8 +27,8 @@
        alt="Quagmire's start picture: the metal robot on its single wheel under the word QUAGMIRE, rendered in 3D">
   <div class="hero-text">
     <p class="lead">Quagmire and its sequel Sammy the Cyclebot, the Mac games by Tony Small from
-    1993 and 1995, rewritten to run on macOS, Windows and Linux. The same robots, the same levels -
-    and the same rules, taken from the originals' program code.</p>
+    1993 and 1995, rewritten to run on macOS, Windows and Linux. The robots and the levels are the originals',
+    and so are the rules, read from their program code.</p>
     <p class="actions">
       <a class="button" href="#play">Install and play</a>
       <a class="button" href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire">Source on GitHub</a>
@@ -64,9 +64,9 @@
   <h2 id="sammy">Sammy the Cyclebot</h2>
   <div class="split">
     <div>
-      <p>The sequel, on the same engine with twice as many levels - a hundred - and a larger
-      screen: the full 640 × 480 instead of Quagmire's 512 × 364. Sammy runs, jumps, ducks and fires up to five projectiles at once - and
-      now also flies with helicopter fuel, hooks onto coloured wires, reads notes, cracks
+      <p>The sequel, on the same engine, with a hundred levels and a larger screen: the full
+      640 × 480 instead of Quagmire's 512 × 364. Sammy runs, jumps, ducks and fires up to five
+      projectiles at once, and he also flies with helicopter fuel, hooks onto coloured wires, reads notes, cracks
       combination locks and takes teleporters.</p>
       <p>On the way: eyeballs, gophers, a cocker spaniel you had better not shoot, hoppers,
       cannons, mines, pelicans, a knight, falling ice, a bomber and a wizard who waits at the
@@ -87,17 +87,18 @@
 
 <section class="box" aria-labelledby="faithful">
   <h2 id="faithful">As in 1993 and 1995</h2>
-  <p>This is not a remake. The levels, pictures and sounds come from the original Mac games, and the
+  <p>The levels, pictures and sounds come from the original Mac games, and the
   rules were read from their 68k code and checked against it: the originals' routines run in an
   emulator next to this version, and both have to compute exactly the same, case by case.</p>
   <ul>
     <li>Both games in one program: the game library starts the one you choose, and remembers the
       one you played last.</li>
     <li>Bugs of the originals are written down. Where fixing one would change how the game plays,
-      it stays.</li>
-    <li>New: dying costs no game (the level starts again, and the status bar counts your deaths),
-      any level from the level selection with your best times, Continue where you left, and a
-      rewind button (Backspace) that shows the last minutes as a timeline to play on from.</li>
+      it stays; crashes and wrongly drawn pictures are fixed.</li>
+    <li>New: dying costs no game. The level starts again, and the status bar counts your deaths.</li>
+    <li>A level selection: start any level and see your best times.</li>
+    <li>Continue where you left off, and rewind (Backspace): the last minutes as a timeline to play
+      on from.</li>
     <li>Also new: keys you can change, a gamepad (the right stick aims; not tried with a real controller yet), letters that follow your
       keyboard layout, full screen, scaling by whole pixels, freely or not at all, and a pause
       when you switch to another window.</li>
@@ -105,7 +106,7 @@
   <figure>
     <img class="pixel" src="site/library.png" width="640" height="480" loading="lazy"
          alt="The game library: Quagmire and Sammy the Cyclebot in a list, Quagmire's title picture as the preview, and the buttons Play and Title and menu">
-    <figcaption>The game library: both games in one program.</figcaption>
+    <figcaption>The game library.</figcaption>
   </figure>
 </section>
 
@@ -153,14 +154,13 @@
 ouro-quagmire</code></pre>
   <p class="note">Ready to play at once on Macs with Apple silicon and macOS 15 or 26, and on
   64-bit Linux (Intel, AMD or ARM); on Intel Macs Homebrew builds the game first, which takes
-  a few minutes. The Linux versions are built and started by our tests, but nobody has played
-  them yet: if something does not work, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.</p>
+  a few minutes.</p>
   <p>On Windows (10 or newer, 64-bit), download
   <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/releases/latest/download/ouro-quagmire-windows-x64.zip">ouro-quagmire-windows-x64.zip</a>,
   unpack it and start <code>ouro-quagmire.exe</code>.</p>
   <p class="note">The program is not signed, so Windows warns the first time: click
-  <em>More info</em>, then <em>Run anyway</em>. The Windows version is built and started by
-  our tests, but nobody has played it yet: if something does not work, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.
+  <em>More info</em>, then <em>Run anyway</em>. The Windows and Linux versions are built and
+  started by our tests, but nobody has played them yet: if something does not work, please <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/issues">tell us</a>.
   No Homebrew on your Mac? Build the game from source, below.</p>
   <details class="build" id="build">
   <summary><h3 class="way">Build from source</h3></summary>
@@ -263,7 +263,6 @@ cd Ouro-Quagmire</code></pre></li>
   <p>Both games are playable; see
   <a href="https://github.com/metalsnake-classic-mac-ports/Ouro-Quagmire/blob/main/TODO.md">what is still to do</a>.</p>
 </section>
-
 
 <section class="box" aria-labelledby="keys">
   <h2 id="keys">Keys</h2>
