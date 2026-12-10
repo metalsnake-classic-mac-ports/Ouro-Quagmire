@@ -205,6 +205,24 @@ fn copy_rect(from: &Image, to: &mut Image, r: Rect, at: (i16, i16)) {
     }
 }
 
+/// The pixels of `r` (the original's coordinates) in `img` (a picture at
+/// `scale`), row by row at the scale, None outside it: what
+/// [`Canvas::put`] takes.
+pub(crate) fn read_image(img: &Image, r: Rect, scale: usize) -> Vec<Option<[u8; 3]>> {
+    let k = scale as i32;
+    let mut out = Vec::new();
+    for y in r.top as i32 * k..r.bottom as i32 * k {
+        for x in r.left as i32 * k..r.right as i32 * k {
+            let inside = x >= 0 && y >= 0 && (x as usize) < img.width && (y as usize) < img.height;
+            out.push(inside.then(|| {
+                let o = (y as usize * img.width + x as usize) * 4;
+                [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]]
+            }));
+        }
+    }
+    out
+}
+
 pub(crate) fn mirrored(img: &Image) -> Image {
     let mut rgba = Vec::with_capacity(img.rgba.len());
     for y in 0..img.height {
@@ -246,6 +264,38 @@ impl Canvas {
         (self.width / self.scale, self.height / self.scale)
     }
 
+    /// A picture as a canvas: `img` is at `scale` already (its pixels are
+    /// the canvas' own).
+    pub fn from_image(img: &Image, scale: usize) -> Canvas {
+        let rgb = img.rgba.as_chunks::<4>().0.iter().map(|p| [p[0], p[1], p[2]]).collect();
+        Canvas { width: img.width, height: img.height, rgb, scale }
+    }
+
+    /// A picture file (PNG) at `own` scale as a canvas at `scale`: enlarged
+    /// by `scale / own`; None when it cannot be read or `own` does not go
+    /// into `scale`.
+    pub fn from_png(data: &[u8], own: usize, scale: usize) -> Option<Canvas> {
+        let own = own.max(1);
+        if !scale.is_multiple_of(own) {
+            return None;
+        }
+        let img = quagmire_data::pack::decode_png(data).ok()?;
+        Some(Canvas::from_image(&enlarged(&img, scale / own), scale))
+    }
+
+    /// Set the original's pixel (x, y): its block at a scale above 1;
+    /// nothing outside the canvas.
+    pub fn dot(&mut self, x: i32, y: i32, colour: [u8; 3]) {
+        let k = self.scale as i32;
+        for py in y * k..(y + 1) * k {
+            for px in x * k..(x + 1) * k {
+                if px >= 0 && py >= 0 && (px as usize) < self.width && (py as usize) < self.height {
+                    self.rgb[py as usize * self.width + px as usize] = colour;
+                }
+            }
+        }
+    }
+
     /// Tile `img` from (0, 0) (`img` at the canvas' scale).
     pub fn tile(&mut self, img: &Image) {
         for y in 0..self.height {
@@ -258,6 +308,7 @@ impl Canvas {
 
     /// The pixel at (x, y) of the original's coordinates (at a scale above
     /// 1: the top left one of its block).
+    #[cfg(test)]
     pub fn get(&self, x: i16, y: i16) -> Option<[u8; 3]> {
         let k = self.scale as i32;
         self.pixel(x as i32 * k, y as i32 * k)
@@ -429,8 +480,8 @@ pub fn picture_of(level: &Level, parts: &[Blit], assets: &Assets) -> Result<Canv
 
 /// Sammy's saved backgrounds, one per enemy slot 0-7 (CODE 7 0x2f34 makes
 /// each 18 x 32 at its first use).
-fn saved_backgrounds() -> Vec<Canvas> {
-    (0..8).map(|_| Canvas::new(18, 32)).collect()
+fn saved_backgrounds(scale: usize) -> Vec<Canvas> {
+    (0..8).map(|_| Canvas::scaled(18, 32, scale)).collect()
 }
 
 /// The original's two pictures: the level's offscreen (`-0xd94`) and the
@@ -454,6 +505,7 @@ pub struct Screen {
 }
 
 impl Screen {
+    #[cfg(test)]
     pub fn new() -> Screen {
         Screen::at(1)
     }
@@ -468,13 +520,14 @@ impl Screen {
             bare: Canvas::scaled(WIDTH, HEIGHT, scale),
             before: Vec::new(),
             now: Vec::new(),
-            saved: saved_backgrounds(),
+            saved: saved_backgrounds(scale),
         }
     }
 
     /// A screen as saved: its pictures of the level `serial`.
     pub fn restored(offscreen: Canvas, window: Canvas, serial: u32) -> Screen {
-        Screen { bare: window.clone(), offscreen, window, serial: Some(serial), before: Vec::new(), now: Vec::new(), saved: saved_backgrounds() }
+        let saved = saved_backgrounds(window.scale);
+        Screen { bare: window.clone(), offscreen, window, serial: Some(serial), before: Vec::new(), now: Vec::new(), saved }
     }
 
     /// The status bar's texts by the ports' rules: where the original shows

@@ -112,7 +112,7 @@ impl Assets {
             canvases: BTreeMap::new(),
             ending_lines: Vec::new(),
             ending_font: None,
-            notes: crate::sammy_note::Notes::load(files)?,
+            notes: crate::sammy_note::Notes::load_scaled(files, scale, &scale_of)?,
             scale,
         };
         if let Some(t) = files.get("texts/ending.txt") {
@@ -138,7 +138,7 @@ impl Assets {
         }
         paste_frames(&mut a.pictures, files, scale, &scale_of)?;
         for (&id, img) in &a.pictures {
-            a.canvases.insert(id, to_canvas(img, scale));
+            a.canvases.insert(id, Canvas::from_image(img, scale));
         }
         a.robot_pictures();
         Ok(a)
@@ -208,12 +208,6 @@ impl Assets {
     fn picture(&self, id: i16) -> Result<&Image> {
         self.pictures.get(&id).ok_or_else(|| anyhow!("picture {id} missing"))
     }
-}
-
-/// A picture at `scale` as a canvas of that scale.
-fn to_canvas(img: &Image, scale: usize) -> Canvas {
-    let rgb = img.rgba.chunks_exact(4).map(|p| [p[0], p[1], p[2]]).collect();
-    Canvas { width: img.width, height: img.height, rgb, scale }
 }
 
 /// Left to right.

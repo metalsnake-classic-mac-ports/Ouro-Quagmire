@@ -82,7 +82,7 @@ pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: O
         let mut game = Game::sammy(scripts, 1);
         game.ending_widths = assets.ending_widths();
         start(&mut game, number);
-        let mut screen = Screen::new();
+        let mut screen = Screen::at(assets.scale);
         screen.update(&game, &assets);
         for k in 0..frames {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
@@ -122,7 +122,7 @@ pub fn play_from_library(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, open:
 /// the keys: Jump), with the default settings, into `out`.
 fn menu_shot(files: &BTreeMap<String, Vec<u8>>, scripts: &[quagmire_core::level::Script], assets: &Assets, page: &str, out: &str) -> Result<()> {
     let fonts = text::Fonts::load();
-    let look = Look::new(GameId::Sammy, files);
+    let look = Look::scaled(GameId::Sammy, files, assets.scale, |_| 1);
     let theme = Styled { look: &look, fonts: &fonts };
     let levels: Vec<i16> = scripts.iter().map(|s| s.number).filter(|&n| (1..=LEVELS).contains(&n)).collect();
     let names: BTreeMap<i16, String> = scripts.iter().map(|s| (s.number, s.name.clone())).collect();
@@ -154,8 +154,8 @@ fn menu_shot(files: &BTreeMap<String, Vec<u8>>, scripts: &[quagmire_core::level:
         }
         _ => return Err(anyhow!("--menu main|main-N|levels|options|controls")),
     }
-    let mut c = Canvas::new(WIDTH, HEIGHT);
-    let behind = (Canvas::new(WIDTH, HEIGHT), Vec::new());
+    let mut c = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
+    let behind = (Canvas::scaled(WIDTH, HEIGHT, assets.scale), Vec::new());
     let lines = draw_menus(&mut menus, &theme, &mut c, assets, &behind, &Settings::default(), &records::Records::default(), &levels, &names, Instant::now(), |n| {
         start_view(scripts, n, assets, &fonts)
     });
@@ -345,7 +345,7 @@ const KEY_NOTES: [&str; 2] = ["Aim: the mouse or the right stick, up and down; t
 fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets, fonts: &text::Fonts) -> Canvas {
     let mut game = Game::sammy(scripts.to_vec(), 1);
     start(&mut game, Some(n));
-    let mut screen = Screen::new();
+    let mut screen = Screen::at(assets.scale);
     screen.update(&game, assets);
     game.frame(&Input { ticks: 1000, ..Input::default() });
     screen.update(&game, assets);
@@ -363,7 +363,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
     let fonts = text::Fonts::load();
-    let look = Look::new(GameId::Sammy, files);
+    let look = Look::scaled(GameId::Sammy, files, assets.scale, |_| 1);
     let theme = Styled { look: &look, fonts: &fonts };
     let mut records = records::Records::load_file(records::SAMMY);
     let levels: Vec<i16> = scripts.iter().map(|s| s.number).filter(|&n| (1..=LEVELS).contains(&n)).collect();
@@ -395,14 +395,14 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         Open::NewGame => Some(Action::NewGame),
         Open::Level(n) => Some(Action::Level(n)),
     };
-    let mut screen = Screen::new();
-    let mut menu_canvas = Canvas::new(WIDTH, HEIGHT);
+    let mut screen = Screen::at(assets.scale);
+    let mut menu_canvas = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     // the help's fades: the menus' last picture, whether the help is shown
     let mut last_menu: Option<(Canvas, Vec<text::Line>)> = None;
     let mut in_help = false;
     let mut help_fade: Option<fade::Fade> = None;
     // the game behind the menu
-    let mut behind = (Canvas::new(WIDTH, HEIGHT), Vec::new());
+    let mut behind = (Canvas::scaled(WIDTH, HEIGHT, assets.scale), Vec::new());
     let speed = speed::Speed::default();
     let mut text_texture = None;
     let mut text_shown = None;
@@ -555,7 +555,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             Some(Action::NewGame) => {
                 timeline.clear();
                 start(&mut game, None);
-                screen = Screen::new();
+                screen = Screen::at(assets.scale);
                 screen.update(&game, assets);
                 in_menu = false;
                 next = Instant::now();
@@ -563,7 +563,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
             Some(Action::Level(n)) => {
                 timeline.clear();
                 start(&mut game, Some(n));
-                screen = Screen::new();
+                screen = Screen::at(assets.scale);
                 screen.update(&game, assets);
                 in_menu = false;
                 next = Instant::now();
@@ -582,8 +582,8 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
 
         if in_timeline {
             let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
-            if c.width != WIDTH || c.height != HEIGHT {
-                c = Canvas::new(WIDTH, HEIGHT);
+            if c.logical() != (WIDTH, HEIGHT) || c.scale != assets.scale {
+                c = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
             }
             let lines = timeline::screen::draw::<Screen>(&timeline_view, &mut timeline, &theme, &mut c, SCREEN);
             menu_canvas = c;
@@ -921,8 +921,8 @@ fn draw_menus(
     mut preview: impl FnMut(i16) -> Canvas,
 ) -> Vec<text::Line> {
     use ouro_ui::Theme;
-    if c.width != WIDTH || c.height != HEIGHT {
-        *c = Canvas::new(WIDTH, HEIGHT);
+    if c.logical() != (WIDTH, HEIGHT) || c.scale != assets.scale {
+        *c = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     }
     match &mut menus.page {
         Page::Help(help) => {
@@ -945,11 +945,16 @@ fn draw_menus(
             let mut lines = Vec::new();
             match (menus.game, assets.canvas(TITLE)) {
                 (true, _) => {
-                    c.rgb.copy_from_slice(&behind.0.rgb);
+                    // (the game's picture at another scale: fitted)
+                    if behind.0.width == c.width && behind.0.height == c.height {
+                        c.rgb.copy_from_slice(&behind.0.rgb);
+                    } else {
+                        scaled_into(c, SCREEN, &behind.0);
+                    }
                     // texts are drawn over the picture: none from under the box
                     lines.extend(behind.1.iter().filter(|l| !BOX.contains(l.x as i32, l.baseline as i32)).cloned());
                 }
-                (false, Some(t)) if t.width == WIDTH && t.height == HEIGHT => c.rgb.copy_from_slice(&t.rgb),
+                (false, Some(t)) if t.width == c.width && t.height == c.height => c.rgb.copy_from_slice(&t.rgb),
                 _ => c.fill(crate::games::qd(SCREEN), [0; 3]),
             }
             // the help's small Sammys left and right of the entries
@@ -1009,7 +1014,7 @@ mod tests {
         let assets = Assets::load(&files).unwrap();
         let mut game = Game::sammy(scripts, 1);
         start(&mut game, Some(1));
-        let mut screen = Screen::new();
+        let mut screen = Screen::at(assets.scale);
         screen.update(&game, &assets);
         let held = |action: usize, game: &Game| {
             let code = quagmire_core::input::char_to_key(game.keys[action]).unwrap();
@@ -1038,6 +1043,76 @@ mod tests {
         assert_ne!(view.rgb, screen.window.rgb);
         if let Some(out) = std::env::var_os("OURO_NOTE_SHOT") {
             write_bmp(&out.to_string_lossy(), &with_text(&view, &fonts, &lines)).unwrap();
+        }
+    }
+
+    /// High-res (TODO.md "High-res graphics"): without a high-res pack,
+    /// every page of Sammy's menus at scale 2 - the main menu over the
+    /// title and over the game, the levels (without a preview: a preview
+    /// is fitted at the scale's resolution and keeps more), the options,
+    /// the keys, the help's topics and a page being revealed - is the
+    /// scale-1 picture enlarged. The game with its texts as `with_text`
+    /// makes it is at scale 2 either way: the same picture.
+    #[test]
+    fn menus_at_scale_2_are_menus_at_1_enlarged() {
+        use crate::render::tests::enlarged_canvas;
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let fonts = text::Fonts::load();
+        let levels: Vec<i16> = scripts.iter().map(|s| s.number).filter(|&n| (1..=LEVELS).contains(&n)).collect();
+        let names: BTreeMap<i16, String> = scripts.iter().map(|s| (s.number, s.name.clone())).collect();
+        let shots = |scale: usize| -> Vec<(String, Canvas)> {
+            let assets = Assets::load_scaled(&files, scale, |_| 1).unwrap();
+            let look = Look::scaled(GameId::Sammy, &files, scale, |_| 1);
+            let theme = Styled { look: &look, fonts: &fonts };
+            let mut game = Game::sammy(scripts.clone(), 1);
+            start(&mut game, Some(1));
+            let mut screen = Screen::at(scale);
+            screen.update(&game, &assets);
+            game.frame(&Input { ticks: 1000, ..Input::default() });
+            screen.update(&game, &assets);
+            let behind = (screen.window.clone(), Vec::new());
+            let mut out = vec![("the game with its texts".to_string(), with_text(&screen.window, &fonts, &screen.lines(&game, &fonts)))];
+            let t0 = Instant::now();
+            for page in 0..7 {
+                let mut menus = Menus {
+                    page: Page::Main,
+                    game: page == 1,
+                    from_library: true,
+                    saved: false,
+                    main: main_menu(),
+                    levels: ouro_ui::levels::Levels::default(),
+                    options: ouro_ui::options::Options::default(),
+                    keys: ouro_ui::keys::Keys::default(),
+                };
+                menus.page = match page {
+                    2 => Page::Levels,
+                    3 => Page::Options,
+                    4 => Page::Keys,
+                    5 | 6 => Page::Help(Help::new()),
+                    _ => Page::Main,
+                };
+                let mut c = Canvas::new(0, 0);
+                let draw = |menus: &mut Menus, c: &mut Canvas, now: Instant| {
+                    draw_menus(menus, &theme, c, &assets, &behind, &Settings::default(), &records::Records::default(), &levels, &names, now, |_| Canvas::new(0, 0));
+                };
+                draw(&mut menus, &mut c, t0);
+                if page == 6 {
+                    // on to page 2: revealed from the right, halfway
+                    if let Page::Help(help) = &mut menus.page {
+                        help.key(Scancode::Right);
+                    }
+                    draw(&mut menus, &mut c, t0);
+                    draw(&mut menus, &mut c, t0 + crate::sammy_help::WIPE / 2);
+                }
+                out.push((format!("page {page}"), c));
+            }
+            out
+        };
+        let (one, two) = (shots(1), shots(2));
+        assert!(one[0].1.scale == 2 && one[0].1.rgb == two[0].1.rgb, "the game with its texts");
+        for ((what, a), (_, b)) in one.iter().zip(&two).skip(1) {
+            assert!(b.rgb == enlarged_canvas(a, 2).rgb, "{what}");
         }
     }
 }

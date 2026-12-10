@@ -243,7 +243,7 @@ fn main() -> Result<()> {
             m.key(Scancode::Return);
             m.key(Scancode::Up);
         }
-        let mut c = Canvas::new(WIDTH, HEIGHT);
+        let mut c = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
         let preview = match m.chosen() {
             Some(menu::Entry::Level(n)) => Some(start_view(&scripts, n, &assets, &fonts)?),
             Some(menu::Entry::Movie(name)) => movie::still(name, &movies, &assets),
@@ -259,7 +259,7 @@ fn main() -> Result<()> {
             at += Duration::from_millis(100);
         }
         credits.update(end);
-        let look = games::Look::new(games::GameId::Quagmire, &files);
+        let look = games::Look::scaled(games::GameId::Quagmire, &files, assets.scale, |_| 1);
         let theme = games::Styled { look: &look, fonts: &fonts };
         let lines = m.draw(&theme, &mut c, &assets, None, &records::Records::default(), preview.as_ref(), |c| credits.draw(c, end, &assets, &fonts));
         return write_bmp(out, &with_text(&c, &fonts, &lines));
@@ -272,7 +272,7 @@ fn main() -> Result<()> {
         let mut game = Game::new(scripts, 1);
         start(&mut game, number);
         let fonts = text::Fonts::load();
-        let mut screen = render::Screen::new();
+        let mut screen = render::Screen::at(assets.scale);
         for k in 0..n {
             game.frame(&Input { ticks: 1000 + 2 * k as i32, ..Input::default() });
             screen.update(&game, &assets)?;
@@ -543,20 +543,20 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     if let Some(n) = number {
         start(&mut game, Some(n));
     }
-    let mut menu_canvas = Canvas::new(WIDTH, HEIGHT);
+    let mut menu_canvas = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     // the game behind the menu
-    let mut behind = (Canvas::new(WIDTH, HEIGHT), Vec::new());
+    let mut behind = (Canvas::scaled(WIDTH, HEIGHT, assets.scale), Vec::new());
     let mut timeline = timeline::Timeline::default();
     let sender = sys.sdl.event()?;
     let mut in_timeline = false;
     // the timeline's screen (ouro-ui) in Quagmire's look
     let mut timeline_view = ouro_ui::timeline::Timeline::default();
-    let look = games::Look::new(games::GameId::Quagmire, files);
+    let look = games::Look::scaled(games::GameId::Quagmire, files, assets.scale, |_| 1);
 
     let mut speed = speed::Speed::default();
     let mut title_serial = None;
     let fonts = text::Fonts::load();
-    let mut screen = render::Screen::new();
+    let mut screen = render::Screen::at(assets.scale);
     // the texts at the window's resolution: k window pixels per picture pixel
     let mut text_texture: Option<(sdl3::render::Texture, usize)> = None;
     let mut text_shown: Option<(Vec<text::Line>, usize)> = None;
@@ -565,7 +565,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     let mut next = Instant::now();
     // the fades (fade.rs): from the picture last shown
     let mut fading: Option<fade::Fade> = None;
-    let mut last_view = Canvas::new(WIDTH, HEIGHT);
+    let mut last_view = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     let mut last_lines: Vec<text::Line> = Vec::new();
     // a story sequence playing (movie.rs), and what follows it
     let mut player: Option<movie::Player> = None;
@@ -767,7 +767,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                 last_view = c;
                 last_lines = l;
                 // the movie ended faded out: what follows fades in from black
-                let black = Canvas::new(WIDTH, HEIGHT);
+                let black = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
                 match after_movie {
                     AfterMovie::NewGame => {
                         start(&mut game, None);
@@ -783,8 +783,8 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
         }
         if in_timeline {
             let mut c = std::mem::replace(&mut menu_canvas, Canvas::new(0, 0));
-            if c.width != WIDTH || c.height != HEIGHT {
-                c = Canvas::new(WIDTH, HEIGHT);
+            if c.logical() != (WIDTH, HEIGHT) || c.scale != assets.scale {
+                c = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
             }
             let theme = games::Styled { look: &look, fonts: &fonts };
             let lines = timeline::screen::draw::<render::Screen>(&timeline_view, &mut timeline, &theme, &mut c, QUAGMIRE_SCREEN);
@@ -971,7 +971,7 @@ fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets,
     g.count_deaths = true;
     g.start_level(n, &Input::default());
     g.frame(&Input { ticks: 1000, ..Input::default() });
-    let mut s = render::Screen::new();
+    let mut s = render::Screen::at(assets.scale);
     s.update(&g, assets)?;
     // with the status bar's texts (the level's name), as in play
     Ok(with_text(&s.window, fonts, &s.lines(&g, fonts)))
@@ -992,17 +992,21 @@ fn quit(game: &Game, screen: &render::Screen, timeline: &mut timeline::Timeline)
     Ok(Exit::Quit)
 }
 
-/// A picture with its texts, at twice the size (for screenshots).
+/// A picture with its texts, at twice the original's size or at the
+/// picture's scale when that is more (for screenshots and the previews):
+/// the texts drawn at that resolution.
 pub(crate) fn with_text(w: &Canvas, fonts: &text::Fonts, lines: &[text::Line]) -> Canvas {
-    let (width, height) = (w.width, w.height);
-    let rgba = fonts.draw_sized(lines, 2, width, height);
-    let mut big = Canvas::new(width * 2, height * 2);
-    for y in 0..height * 2 {
-        for x in 0..width * 2 {
-            let p = w.rgb[(y / 2) * width + x / 2];
-            let t = &rgba[(y * width * 2 + x) * 4..][..4];
+    let (width, height) = w.logical();
+    let k = w.scale.max(2);
+    let rgba = fonts.draw_sized(lines, k, width, height);
+    let mut big = Canvas::scaled(width, height, k);
+    for y in 0..big.height {
+        for x in 0..big.width {
+            // the picture's pixel under (x, y): enlarged by k / its scale
+            let p = w.rgb[(y * w.scale / k) * w.width + x * w.scale / k];
+            let t = &rgba[(y * big.width + x) * 4..][..4];
             let a = t[3] as u32;
-            big.rgb[y * width * 2 + x] = std::array::from_fn(|i| ((t[i] as u32 * a + p[i] as u32 * (255 - a)) / 255) as u8);
+            big.rgb[y * big.width + x] = std::array::from_fn(|i| ((t[i] as u32 * a + p[i] as u32 * (255 - a)) / 255) as u8);
         }
     }
     big

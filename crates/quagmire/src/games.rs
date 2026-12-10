@@ -20,7 +20,7 @@ use std::time::Duration;
 use anyhow::Result;
 use ouro_ui::{Ink, Key, Mark, Rect, Role, Theme};
 use quagmire_core::rect::Rect as QdRect;
-use quagmire_data::pack::{decode_png, read_zip, read_zip_some};
+use quagmire_data::pack::{read_zip, read_zip_some};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::Scancode;
 
@@ -314,6 +314,8 @@ pub fn catalogue_text(id: &str) -> Result<String> {
 /// Sammys of its help's corners (`crate::sammy_style`).
 pub(crate) struct Look {
     game: GameId,
+    /// The scale its pictures are at (the game's: `crate::render::Assets::scale`)
+    pub scale: usize,
     pub title: Option<Canvas>,
     steel: Option<Canvas>,
     corners: Option<sammy_style::Corners>,
@@ -326,20 +328,18 @@ const BLACK: [u8; 3] = [0, 0, 0];
 
 impl Look {
     pub(crate) fn new(game: GameId, files: &BTreeMap<String, Vec<u8>>) -> Look {
-        let picture = |name: &str| {
-            files.get(name).and_then(|b| decode_png(b).ok()).map(|img| {
-                let mut c = Canvas::new(img.width, img.height);
-                for (k, p) in img.rgba.chunks_exact(4).enumerate() {
-                    c.rgb[k] = [p[0], p[1], p[2]];
-                }
-                c
-            })
-        };
+        Look::scaled(game, files, 1, |_| 1)
+    }
+
+    /// The look with its pictures at `scale`, each enlarged from its own
+    /// (`scale_of`, as `crate::render::Assets::load_scaled`).
+    pub(crate) fn scaled(game: GameId, files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: impl Fn(&str) -> usize) -> Look {
+        let picture = |name: &str| files.get(name).and_then(|data| Canvas::from_png(data, scale_of(name), scale));
         let (steel, corners) = match game {
             GameId::Quagmire => (picture("patterns/202.png"), None),
             GameId::Sammy => (None, picture("pictures/163.png").and_then(|frame| sammy_style::Corners::cut(&frame))),
         };
-        Look { game, title: picture("pictures/128.png"), steel, corners, tab_inset: std::cell::Cell::new(0) }
+        Look { game, scale, title: picture("pictures/128.png"), steel, corners, tab_inset: std::cell::Cell::new(0) }
     }
 
     /// Draw with `draw` Sammy's main menu in box `r`: its tabs narrower,
@@ -517,15 +517,18 @@ impl Theme for Styled<'_> {
 }
 
 /// `src` into `r`, as large as fits without changing its shape, centred;
-/// the rest black.
+/// the rest black. In pixels at both pictures' own scales: a picture of a
+/// higher scale keeps its detail.
 pub(crate) fn scaled_into(c: &mut Canvas, r: Rect, src: &Canvas) {
     c.fill(qd(r), BLACK);
     if src.width == 0 || src.height == 0 {
         return;
     }
-    let scale = (r.width() as f32 / src.width as f32).min(r.height() as f32 / src.height as f32);
+    let k = c.scale as i32;
+    let (rw, rh) = (r.width() * k, r.height() * k);
+    let scale = (rw as f32 / src.width as f32).min(rh as f32 / src.height as f32);
     let (w, h) = ((src.width as f32 * scale) as i32, (src.height as f32 * scale) as i32);
-    let (left, top) = (r.left + (r.width() - w) / 2, r.top + (r.height() - h) / 2);
+    let (left, top) = (r.left * k + (rw - w) / 2, r.top * k + (rh - h) / 2);
     for y in 0..h {
         let sy = (y as f32 / scale) as usize;
         for x in 0..w {
@@ -830,7 +833,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
         };
         let look = &looks[shown_game];
         let theme = Styled { look, fonts };
-        let mut c = Canvas::new(WIDTH, HEIGHT);
+        let mut c = Canvas::scaled(WIDTH, HEIGHT, look.scale);
         let texts = match (&mut browser, &mut get_packs) {
             (Some(b), _) => b.draw(&theme, &mut c, SCREEN),
             (None, Some(shop)) => shop.draw(&theme, &mut c, SCREEN),
@@ -982,5 +985,29 @@ mod tests {
         assert_eq!(c.rgb[0], BLACK, "a bar above");
         assert_eq!(c.rgb[135 * 640 + 180], [255, 0, 0]);
         assert_eq!(c.rgb[135 * 640 + 361], BLACK, "outside the box untouched");
+    }
+
+    /// High-res: a preview fitted into a box of a screen at scale 2 fills
+    /// the box's pixels at that scale, its detail kept (a picture at 2 into
+    /// a box of its size: pixel for pixel).
+    #[test]
+    fn scaled_into_a_screen_at_scale_2() {
+        // 40 x 30 of the original's at scale 2, a checkerboard of pixels
+        let mut src = Canvas::scaled(40, 30, 2);
+        for y in 0..src.height {
+            for x in 0..src.width {
+                src.rgb[y * src.width + x] = if (x + y) % 2 == 0 { [255, 0, 0] } else { [0, 0, 255] };
+            }
+        }
+        let mut c = Canvas::scaled(640, 480, 2);
+        c.rgb.fill([9; 3]);
+        scaled_into(&mut c, Rect::new(100, 50, 140, 80), &src);
+        for y in 0..60 {
+            for x in 0..80 {
+                assert_eq!(c.rgb[(100 + y) * c.width + 200 + x], src.rgb[y * src.width + x], "({x}, {y})");
+            }
+        }
+        assert_eq!(c.rgb[100 * c.width + 280], [9; 3], "outside the box untouched");
+        assert_eq!(c.rgb[99 * c.width + 200], [9; 3], "outside the box untouched");
     }
 }

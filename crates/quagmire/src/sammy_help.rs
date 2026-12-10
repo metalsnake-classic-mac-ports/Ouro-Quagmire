@@ -164,12 +164,17 @@ impl Help {
                 self.wipe = None;
             } else {
                 // the new page's columns so far, the old screen elsewhere
-                let shown = 2 * steps as usize;
-                let (left, right) = if *from_left { (0, shown) } else { (512 - shown, 512) };
-                for y in 0..342 {
-                    let row = (TOP as usize + y) * WIDTH + LEFT as usize;
-                    for x in (0..512).filter(|&x| x < left || x >= right) {
-                        c.rgb[row + x] = old.rgb[row + x];
+                // (in pixels at the canvas' scale: k for each of the
+                // original's)
+                let k = c.scale;
+                let shown = 2 * steps as usize * k;
+                let (left, right) = if *from_left { (0, shown) } else { (512 * k - shown, 512 * k) };
+                if old.width == c.width && old.height == c.height {
+                    for y in 0..342 * k {
+                        let row = (TOP as usize * k + y) * c.width + LEFT as usize * k;
+                        for x in (0..512 * k).filter(|&x| x < left || x >= right) {
+                            c.rgb[row + x] = old.rgb[row + x];
+                        }
                     }
                 }
             }
@@ -180,9 +185,10 @@ impl Help {
     /// The page as it is when revealed.
     fn page_picture(&self, c: &mut Canvas, assets: &Assets) {
         c.fill(Rect::set(0, 0, WIDTH as i16, HEIGHT as i16), [0; 3]);
+        let k = assets.scale;
         let mut put = |id: i16, at: Rect| {
             if let Some(p) = assets.pictures.get(&id) {
-                c.copy(p, Rect::set(0, 0, p.width as i16, p.height as i16), moved(at));
+                c.copy(p, Rect::set(0, 0, (p.width / k) as i16, (p.height / k) as i16), moved(at));
             }
         };
         put(FRAME, Rect::set(0, 0, 512, 342));

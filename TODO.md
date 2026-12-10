@@ -61,17 +61,20 @@ scaling, 3× with S = 2), SDL smooths the picture (linear filtering).
       platform-edge variants and the mirrored robot; the enlarged-picture test
 - [x] 2. Quagmire's play screen: stamps, sprite pass, status bar, `between`
 - [x] 3. Sammy: `sammy.rs` (its stretched masks), `sammy_screen.rs`, the saved backgrounds
-- [ ] 4. The other screens: menus, level selection and its thumbnails, timeline previews,
+- [x] 4. The other screens: menus, level selection and its thumbnails, timeline previews,
       story sequences (`movie.rs` reads pixels), help, notes, credits, fades, the game
       library's title pictures
 - [ ] 5. `present`: the texture at S, text and mouse by the logical size (now the
-      picture's); linear filtering where the factor is not whole
+      picture's); linear filtering where the factor is not whole; the steel texture of
+      Quagmire's headings (`text.rs` `steel`) read at its scale
 - [ ] 6. Continue and the timeline: pictures at their S; one of another S converted on
       loading
 - [ ] 7. Speed: copy only the rectangles that change (the sprite pass clones the whole
       offscreen per group, `between` the whole window); measure S = 2 and 4 in release
 - [ ] 8. Let packs with `scale` 2 and 4 in (`install`), S from the packs on; a synthetic
-      test pack, a live test; NOTES "Port improvements", README, CHANGELOG
+      test pack, a live test; NOTES "Port improvements", README, CHANGELOG. Each file's
+      own scale (`scale_of`, now `|_| 1`) into `Assets::load_scaled`, `Look::scaled`
+      (also the library's two looks, drawn at their S) and Sammy's notes
 
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared

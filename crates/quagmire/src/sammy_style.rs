@@ -39,16 +39,18 @@ const BESIDE_IN: i32 = 6;
 pub const TAB_INSET: i32 = 10;
 
 impl Corners {
-    /// Cut from the help's frame picture; none when it is missing or
-    /// smaller than the original's.
+    /// Cut from the help's frame picture (at its scale: the corners at
+    /// it too); none when it is missing or smaller than the original's.
     pub fn cut(frame: &Canvas) -> Option<Corners> {
+        let k = frame.scale;
         let cut = |(x0, y0): (usize, usize)| {
             let (w, h) = CORNER_SIZE;
-            (x0 + w <= frame.width && y0 + h <= frame.height).then(|| {
-                let mut c = Canvas::new(w, h);
-                for y in 0..h {
-                    for x in 0..w {
-                        c.rgb[y * w + x] = frame.rgb[(y0 + y) * frame.width + x0 + x];
+            let (x0, y0) = (x0 * k, y0 * k);
+            let mut c = Canvas::scaled(w, h, k);
+            (x0 + c.width <= frame.width && y0 + c.height <= frame.height).then(|| {
+                for y in 0..c.height {
+                    for x in 0..c.width {
+                        c.rgb[y * c.width + x] = frame.rgb[(y0 + y) * frame.width + x0 + x];
                     }
                 }
                 c
@@ -63,11 +65,15 @@ impl Corners {
         let (w, h) = CORNER_SIZE;
         let top = (r.top + r.bottom - h as i32) / 2;
         for (icon, x) in [(&self.left, r.left + BESIDE_IN), (&self.right, r.right - BESIDE_IN - w as i32)] {
+            // pixel for pixel at the canvas' scale (the icon's: both are
+            // the assets')
+            let k = c.scale as i32;
             for y in 0..icon.height {
                 for dx in 0..icon.width {
                     let p = icon.rgb[y * icon.width + dx];
-                    if p != [0, 0, 0] {
-                        put(c, x + dx as i32, top + y as i32, p);
+                    let (px, py) = (x * k + dx as i32, top * k + y as i32);
+                    if p != [0, 0, 0] && px >= 0 && py >= 0 && (px as usize) < c.width && (py as usize) < c.height {
+                        c.rgb[py as usize * c.width + px as usize] = p;
                     }
                 }
             }
@@ -75,10 +81,9 @@ impl Corners {
     }
 }
 
+/// The original's pixel (x, y): its block at a scale.
 fn put(c: &mut Canvas, x: i32, y: i32, colour: [u8; 3]) {
-    if x >= 0 && y >= 0 && (x as usize) < c.width && (y as usize) < c.height {
-        c.rgb[y as usize * c.width + x as usize] = colour;
-    }
+    c.dot(x, y, colour);
 }
 
 fn fill(c: &mut Canvas, r: Rect, colour: [u8; 3]) {

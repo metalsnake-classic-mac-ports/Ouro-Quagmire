@@ -452,7 +452,12 @@ impl Menu {
                 let mut lines = Vec::new();
                 match (game_picture, assets.pictures.get(&TITLE)) {
                     (Some((g, texts)), _) => {
-                        c.rgb.copy_from_slice(&g.rgb);
+                        // (the game's picture at another scale: fitted)
+                        if g.width == c.width && g.height == c.height {
+                            c.rgb.copy_from_slice(&g.rgb);
+                        } else {
+                            scaled_into(c, SCREEN, g);
+                        }
                         // texts are drawn over the picture: none from under the box
                         lines.extend(texts.iter().filter(|l| !area.contains(l.x as i32, l.baseline as i32)).cloned());
                     }
@@ -631,6 +636,60 @@ mod tests {
             assert!(r.top >= RAIL && r.bottom <= HEIGHT as i32, "{rows}: {r:?}");
             let r = main_area(rows + 1, false);
             assert!(r.top >= 0 && r.bottom <= HEIGHT as i32, "{rows}: {r:?}");
+        }
+    }
+
+    /// High-res (TODO.md "High-res graphics"): without a high-res pack,
+    /// every page of the menu - the main menu over the title and over the
+    /// game, the levels (without a preview: a preview is fitted at the
+    /// scale's resolution and keeps more), the options, the controls, the
+    /// four help pages - at scale 2 is the scale-1 picture enlarged, the
+    /// plates, rivets and steel of `crate::style` included; so is the
+    /// library's title picture.
+    #[test]
+    fn pages_at_scale_2_are_pages_at_1_enlarged() {
+        use crate::games::{GameId, Look};
+        use crate::render::tests::enlarged_canvas;
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let fonts = crate::text::Fonts::load();
+        let shots = |scale: usize| -> Vec<(String, Canvas)> {
+            let assets = Assets::load_scaled(&files, scale, |_| 1).unwrap();
+            let look = Look::scaled(GameId::Quagmire, &files, scale, |_| 1);
+            let theme = Styled { look: &look, fonts: &fonts };
+            // a picture of the game behind: the level's
+            let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+            let mut game = quagmire_core::game::Game::new(scripts, 1);
+            game.start_level(3, &quagmire_core::game::Input::default());
+            let window = crate::render::level_picture(&mut game.level.clone(), &assets).unwrap();
+            let mut out = vec![("the library's title".to_string(), look.title.clone().unwrap())];
+            for page in 0..10 {
+                let mut m = Menu::new((1..=50).map(|n| format!("Level {n}")).collect());
+                match page {
+                    2 => {
+                        m.choose(Item::Levels);
+                    }
+                    3 => {
+                        m.choose(Item::Options);
+                    }
+                    4 => m.page = Page::Controls,
+                    5..=8 => m.page = Page::Help(page - 5),
+                    9 => {
+                        m.choose(Item::Levels);
+                        m.key(Scancode::End);
+                    }
+                    _ => {}
+                }
+                let mut c = Canvas::scaled(WIDTH, HEIGHT, scale);
+                let behind = (page == 1).then_some((&window, &[][..]));
+                m.draw(&theme, &mut c, &assets, behind, &Records::default(), None, |_| {});
+                out.push((format!("page {page}"), c));
+            }
+            out
+        };
+        let (one, two) = (shots(1), shots(2));
+        for ((what, a), (_, b)) in one.iter().zip(&two) {
+            assert_eq!(b.scale, 2, "{what}");
+            assert!(b.rgb == enlarged_canvas(a, 2).rgb, "{what}");
         }
     }
 }

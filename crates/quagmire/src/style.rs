@@ -31,10 +31,9 @@ const RIVET: [[u8; 5]; 5] = [
 ];
 const RIVET_COLOURS: [[u8; 3]; 4] = [[255, 190, 140], [216, 131, 74], [106, 46, 18], [0, 0, 0]];
 
+/// The original's pixel (x, y): its block at a scale.
 fn put(c: &mut Canvas, x: i32, y: i32, colour: [u8; 3]) {
-    if x >= 0 && y >= 0 && (x as usize) < c.width && (y as usize) < c.height {
-        c.rgb[y as usize * c.width + x as usize] = colour;
-    }
+    c.dot(x, y, colour);
 }
 
 fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
@@ -99,21 +98,28 @@ pub fn small_plate(c: &mut Canvas, r: Rect) {
     bevel(c, r, 1, PLATE_LIGHT, PLATE_EDGE);
 }
 
-/// Steel: the texture `steel` (tiled from the screen's origin, so bars
-/// line up), brighter at the top and darker at the bottom like the lit
-/// letters, with raised edges.
+/// Steel: the texture `steel` (at the canvas' scale, tiled from the
+/// screen's origin, so bars line up), brighter at the top and darker at
+/// the bottom like the lit letters, with raised edges.
 pub fn steel(c: &mut Canvas, r: Rect, steel: Option<&Canvas>) {
+    let k = c.scale as i32;
     for y in r.top..r.bottom {
         // the light from above: the texture as it is at the top, a
-        // quarter darker at the bottom
+        // quarter darker at the bottom (by the original's rows)
         let t = (y - r.top) as f32 / r.height().max(1) as f32;
         let light = 1.0 - 0.25 * t;
-        for x in r.left..r.right {
-            let base = match steel {
-                Some(s) if s.width > 0 && s.height > 0 => s.rgb[(y.rem_euclid(s.height as i32) as usize) * s.width + x.rem_euclid(s.width as i32) as usize],
-                _ => [188, 188, 200],
-            };
-            put(c, x, y, base.map(|v| (v as f32 * light).min(255.0) as u8));
+        // the texture's own pixels in the block of each of the original's
+        for py in y * k..(y + 1) * k {
+            for px in r.left * k..r.right * k {
+                if px < 0 || py < 0 || px as usize >= c.width || py as usize >= c.height {
+                    continue;
+                }
+                let base = match steel {
+                    Some(s) if s.width > 0 && s.height > 0 => s.rgb[(py.rem_euclid(s.height as i32) as usize) * s.width + px.rem_euclid(s.width as i32) as usize],
+                    _ => [188, 188, 200],
+                };
+                c.rgb[py as usize * c.width + px as usize] = base.map(|v| (v as f32 * light).min(255.0) as u8);
+            }
         }
     }
     bevel(c, r, 1, STEEL_LIGHT, STEEL_DARK);

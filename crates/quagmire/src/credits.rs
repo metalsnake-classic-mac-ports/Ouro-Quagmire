@@ -168,12 +168,14 @@ impl Credits {
 /// A sign made as seg3:0x0 does: board, robot, text (inside the mask).
 fn picture(s: &Sign, assets: &Assets, fonts: &Fonts) -> Option<Image> {
     let sheet = assets.sheets.get(&SHEET)?;
-    let mut img = Image { width: W as usize, height: H as usize, rgba: vec![0; (W * H) as usize * 4] };
+    // all at the assets' scale: k x k pixels for each of the original's
+    let k = assets.scale;
+    let mut img = Image { width: W as usize * k, height: H as usize * k, rgba: vec![0; (W * H) as usize * k * k * 4] };
     let mut copy = |src: Rect, to: (i16, i16)| {
-        for y in 0..src.bottom - src.top {
-            for x in 0..src.right - src.left {
-                let (sx, sy) = ((src.left + x) as usize, (src.top + y) as usize);
-                let (dx, dy) = ((to.0 + x) as usize, (to.1 + y) as usize);
+        for y in 0..(src.bottom - src.top) as usize * k {
+            for x in 0..(src.right - src.left) as usize * k {
+                let (sx, sy) = (src.left as usize * k + x, src.top as usize * k + y);
+                let (dx, dy) = (to.0 as usize * k + x, to.1 as usize * k + y);
                 if sx < sheet.width && sy < sheet.height && dx < img.width && dy < img.height {
                     let o = (sy * sheet.width + sx) * 4;
                     let d = (dy * img.width + dx) * 4;
@@ -192,7 +194,7 @@ fn picture(s: &Sign, assets: &Assets, fonts: &Fonts) -> Option<Image> {
         copy(Rect::set(156, 0, 173, 44), (155, 8));
         9
     };
-    // the text at the picture's resolution, smoothed
+    // the text at the picture's resolution (the scale's), smoothed
     let color = quickdraw_color(s.color);
     let lines: Vec<Line> = s
         .lines
@@ -200,10 +202,10 @@ fn picture(s: &Sign, assets: &Assets, fonts: &Fonts) -> Option<Image> {
         .zip([19.0, 36.0])
         .map(|(t, y)| Line { x: text_x as f32, baseline: y, size: s.size, face: Face::named(s.font), color, text: t.to_string(), fill: Fill::Colour })
         .collect();
-    let text = fonts.draw(&lines, 1);
+    let text = fonts.draw(&lines, k);
     for y in 0..img.height {
         for x in 0..img.width {
-            let t = &text[(y * WIDTH + x) * 4..][..4];
+            let t = &text[(y * WIDTH * k + x) * 4..][..4];
             let d = (y * img.width + x) * 4;
             if t[3] != 0 && img.rgba[d + 3] != 0 {
                 let a = t[3] as u32;
@@ -213,7 +215,7 @@ fn picture(s: &Sign, assets: &Assets, fonts: &Fonts) -> Option<Image> {
             }
         }
     }
-    debug_assert!(img.height <= HEIGHT);
+    debug_assert!(img.height <= HEIGHT * k);
     Some(img)
 }
 
@@ -302,5 +304,30 @@ mod tests {
             let img = picture(s, &assets, &fonts).unwrap();
             assert!(img.rgba.chunks(4).filter(|p| p[3] != 0).count() > 155 * 40);
         }
+    }
+
+    /// High-res: a sign at scale 2 is the one at 1 enlarged, but for its
+    /// text, drawn at the scale's resolution (a sign without text: the
+    /// same picture).
+    #[test]
+    fn a_sign_at_scale_2() {
+        use crate::render::enlarged;
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let (one, two) = (Assets::load(&files).unwrap(), Assets::load_scaled(&files, 2, |_| 1).unwrap());
+        let fonts = Fonts::load();
+        for from_right in [false, true] {
+            let blank = Sign { lines: ["", ""], font: "Geneva", size: 10.0, from_right, color: 33 };
+            let (a, b) = (picture(&blank, &one, &fonts).unwrap(), picture(&blank, &two, &fonts).unwrap());
+            assert_eq!((b.width, b.height), (W as usize * 2, H as usize * 2));
+            assert!(b.rgba == enlarged(&a, 2).rgba, "from the right: {from_right}");
+        }
+        // with its text: the text's edges finer than the enlarged ones
+        let (a, b) = (picture(&SIGNS[0], &one, &fonts).unwrap(), picture(&SIGNS[0], &two, &fonts).unwrap());
+        let differ = b.rgba.as_chunks::<4>().0.iter().zip(enlarged(&a, 2).rgba.as_chunks::<4>().0).filter(|(p, q)| p != q).count();
+        assert!(differ > 100, "{differ}");
+        // drawn into the screen at its place
+        let mut c = Canvas::scaled(WIDTH, HEIGHT, 2);
+        c.blit(&b, &Blit { sheet: 0, src: Rect::set(0, 0, W, H), dst: Rect::set(10, TOP, 10 + W, TOP + H) });
+        assert_eq!(c.pixel(20 * 2 + 1, (TOP as i32 + 10) * 2 + 1).unwrap(), b.rgba[((10 * 2 + 1) * b.width + 10 * 2 + 1) * 4..][..3]);
     }
 }

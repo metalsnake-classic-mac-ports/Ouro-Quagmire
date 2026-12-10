@@ -86,7 +86,7 @@ pub fn unlocked(name: &str, done: impl Fn(i16) -> bool) -> bool {
 /// the white strip or the black around it), before the
 /// movie's last fade out.
 pub fn still(name: &str, movies: &BTreeMap<String, Script>, assets: &Assets) -> Option<Canvas> {
-    let blank = Canvas::new(WIDTH, HEIGHT);
+    let blank = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     let mut p = Player::new(&[name], movies, &blank, &[], Instant::now())?;
     let end = p.events.iter().rposition(|e| matches!(e, Event::FadeOut(_))).unwrap_or(p.events.len());
     let mut best: Option<(usize, Canvas)> = None;
@@ -308,30 +308,10 @@ impl Player {
 
     /// The pixels of `r` in a picture or sheet (None outside it).
     fn read(&mut self, p: Pic, r: Rect, assets: &Assets) -> Result<Vec<Option<[u8; 3]>>> {
-        let mut out = Vec::new();
-        match p {
-            Pic::O | Pic::B | Pic::W => {
-                let c = self.port(p)?;
-                for y in r.top..r.bottom {
-                    for x in r.left..r.right {
-                        out.push(c.get(x, y));
-                    }
-                }
-            }
-            _ => {
-                let img = self.sheet(p, assets)?;
-                for y in r.top..r.bottom {
-                    for x in r.left..r.right {
-                        let inside = x >= 0 && y >= 0 && (x as usize) < img.width && (y as usize) < img.height;
-                        out.push(inside.then(|| {
-                            let o = (y as usize * img.width + x as usize) * 4;
-                            [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]]
-                        }));
-                    }
-                }
-            }
-        }
-        Ok(out)
+        Ok(match p {
+            Pic::O | Pic::B | Pic::W => self.port(p)?.read(r),
+            _ => crate::render::read_image(self.sheet(p, assets)?, r, assets.scale),
+        })
     }
 }
 
@@ -397,6 +377,38 @@ mod tests {
                     _ => {}
                 }
             }
+        }
+    }
+
+    /// High-res: every movie played at scale 2 - copies between the
+    /// pictures, the sheets' masks, fills, frames - is the movie at 1
+    /// enlarged, all three pictures every few events; so is each still.
+    #[test]
+    fn movies_at_scale_2_are_movies_at_1_enlarged() {
+        use crate::render::tests::enlarged_canvas;
+        let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();
+        let movies = load(&files);
+        let (one, two) = (Assets::load(&files).unwrap(), Assets::load_scaled(&files, 2, |_| 1).unwrap());
+        for (name, _) in ALL {
+            let now = Instant::now();
+            let mut small = Player::new(&[name], &movies, &Canvas::new(WIDTH, HEIGHT), &[], now).unwrap();
+            let mut large = Player::new(&[name], &movies, &Canvas::scaled(WIDTH, HEIGHT, 2), &[], now).unwrap();
+            let events = small.events.clone();
+            for (k, e) in events.into_iter().enumerate() {
+                if matches!(e, Event::Wait(_) | Event::FadeOut(_) | Event::FadeIn(_) | Event::Sound { .. }) {
+                    continue;
+                }
+                small.draw(e.clone(), &one).unwrap();
+                large.draw(e, &two).unwrap();
+                if k % 10 == 0 {
+                    for (what, a, b) in [("window", &small.w, &large.w), ("offscreen", &small.o, &large.o), ("buffer", &small.b, &large.b)] {
+                        assert!(b.rgb == enlarged_canvas(a, 2).rgb, "{name}, event {k}: {what}");
+                    }
+                }
+            }
+            assert!(large.w.rgb == enlarged_canvas(&small.w, 2).rgb, "{name}: at the end");
+            let (a, b) = (still(name, &movies, &one).unwrap(), still(name, &movies, &two).unwrap());
+            assert!(b.rgb == enlarged_canvas(&a, 2).rgb, "{name}: still");
         }
     }
 }

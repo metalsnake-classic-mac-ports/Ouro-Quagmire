@@ -94,7 +94,14 @@ pub fn parse(text: &str) -> Result<NotesFile> {
 
 impl Notes {
     /// The notes from the pack; none in a pack without them.
+    #[cfg(test)]
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Option<Notes>> {
+        Notes::load_scaled(files, 1, |_| 1)
+    }
+
+    /// The same with the icons at `scale`, each enlarged from its own
+    /// (`scale_of`, as `crate::sammy::Assets::load_scaled`).
+    pub fn load_scaled(files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: impl Fn(&str) -> usize) -> Result<Option<Notes>> {
         let (Some(text), Some(metrics), Some(png)) = (files.get(FILE), files.get(&format!("{FONT}.txt")), files.get(&format!("{FONT}.png"))) else {
             return Ok(None);
         };
@@ -104,7 +111,11 @@ impl Notes {
         for id in pages.values().filter_map(|p| p.icon.map(|i| i.0)) {
             let name = format!("icons/{id}.png");
             let data = files.get(&name).ok_or_else(|| anyhow!("{name} missing"))?;
-            icons.insert(id, decode_png(data).with_context(|| name.clone())?);
+            let own = scale_of(&name).max(1);
+            if !scale.is_multiple_of(own) {
+                return Err(anyhow!("{name}: at scale {own}, the game draws at {scale}"));
+            }
+            icons.insert(id, crate::render::enlarged(&decode_png(data).with_context(|| name.clone())?, scale / own));
         }
         Ok(Some(Notes { click, colors, pages, font, icons }))
     }
@@ -124,15 +135,12 @@ impl Notes {
     pub fn draw(&self, number: i16, picture: i16, c: &mut Canvas, lines: &mut Vec<Line>) {
         let Some(page) = self.pages.get(&number) else { return };
         let (left, top, width, height, widest) = self.layout(page);
-        let mut put = |x: i32, y: i32, color: [u8; 3]| {
-            let (x, y) = (left + x, top + y);
-            if x >= 0 && y >= 0 && (x as usize) < c.width && (y as usize) < c.height {
-                c.rgb[y as usize * c.width + x as usize] = color;
-            }
-        };
+        // the original's pixel (x, y) of the page: its block at a scale
+        let k = c.scale as i32;
+        let put = |c: &mut Canvas, x: i32, y: i32, color: [u8; 3]| c.dot(left + x, top + y, color);
         for y in 0..height {
             for x in 0..width {
-                put(x, y, [255, 255, 255]);
+                put(c, x, y, [255, 255, 255]);
             }
         }
         // the text's colour (another picture keeps the port's: black)
@@ -149,7 +157,7 @@ impl Notes {
                 for gy in 0..font.image.height {
                     for gx in 0..g.width {
                         if font.image.rgba[(gy * font.image.width + g.x + gx) * 4 + 3] != 0 {
-                            put(pen + g.left + gx as i32, baseline - font.ascent + gy as i32, ink);
+                            put(c, pen + g.left + gx as i32, baseline - font.ascent + gy as i32, ink);
                         }
                     }
                 }
@@ -160,14 +168,16 @@ impl Notes {
         if let Some((id, corner)) = page.icon
             && let Some(icon) = self.icons.get(&id)
         {
+            // the icon at the canvas' scale: pixel for pixel
             let (w, h) = (icon.width as i32, icon.height as i32);
-            let x = if corner == 2 || corner == 4 { width - 5 - w } else { 5 };
-            let y = if corner >= 3 { height - 5 - h } else { 5 };
+            let x = if corner == 2 || corner == 4 { width - 5 - w / k } else { 5 };
+            let y = if corner >= 3 { height - 5 - h / k } else { 5 };
             for iy in 0..h {
                 for ix in 0..w {
                     let p = &icon.rgba[((iy * w + ix) * 4) as usize..][..4];
-                    if p[3] >= 128 {
-                        put(x + ix, y + iy, [p[0], p[1], p[2]]);
+                    let (px, py) = ((left + x) * k + ix, (top + y) * k + iy);
+                    if p[3] >= 128 && px >= 0 && py >= 0 && (px as usize) < c.width && (py as usize) < c.height {
+                        c.rgb[py as usize * c.width + px as usize] = [p[0], p[1], p[2]];
                     }
                 }
             }
@@ -175,12 +185,12 @@ impl Notes {
         // the frame, black, and inside it cyan
         for (inset, color) in [(0, [0, 0, 0]), (1, self.colors[3])] {
             for x in inset..width - inset {
-                put(x, inset, color);
-                put(x, height - 1 - inset, color);
+                put(c, x, inset, color);
+                put(c, x, height - 1 - inset, color);
             }
             for y in inset..height - inset {
-                put(inset, y, color);
-                put(width - 1 - inset, y, color);
+                put(c, inset, y, color);
+                put(c, width - 1 - inset, y, color);
             }
         }
         lines.push(Line {
@@ -234,5 +244,40 @@ mod tests {
         assert!(red > 100, "the lines in the note's colour");
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].baseline as i32, top + 20 + 22 * 3 + 8);
+    }
+
+    /// High-res: a page with an icon over the screen at scale 2 is the one
+    /// at 1 enlarged; an icon at scale 2 is drawn pixel for pixel.
+    #[test]
+    fn a_page_at_scale_2() {
+        let mut files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let page = |notes: &Notes, scale: usize| {
+            let mut c = Canvas::scaled(640, 480, scale);
+            c.rgb.fill([9, 9, 9]);
+            notes.draw(1, 1, &mut c, &mut Vec::new());
+            c
+        };
+        let one = Notes::load(&files).unwrap().unwrap();
+        let two = Notes::load_scaled(&files, 2, |_| 1).unwrap().unwrap();
+        assert!(page(&two, 2).rgb == crate::render::tests::enlarged_canvas(&page(&one, 1), 2).rgb);
+        // the icon (130, bottom right) at 2: a checkerboard of its pixels
+        let name = "icons/130.png".to_string();
+        let icon = decode_png(&files[&name]).unwrap();
+        let (w, h) = (icon.width * 2, icon.height * 2);
+        let mut rgba = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                rgba.extend_from_slice(if (x + y) % 2 == 0 { &[255, 0, 0, 255] } else { &[0, 0, 255, 255] });
+            }
+        }
+        files.insert(name.clone(), quagmire_data::pack::encode_png(&quagmire_data::pack::Image { width: w, height: h, rgba }, true));
+        let high = Notes::load_scaled(&files, 2, |n| if n == name { 2 } else { 1 }).unwrap().unwrap();
+        let c = page(&high, 2);
+        let (left, top, width, height, _) = high.layout(&high.pages[&1]);
+        // its bottom right pixel: 5 from the page's edges
+        let (x, y) = (((left + width - 5) * 2 - 1) as usize, ((top + height - 5) * 2 - 1) as usize);
+        assert_eq!(c.rgb[y * c.width + x], if (w - 1 + h - 1) % 2 == 0 { [255, 0, 0] } else { [0, 0, 255] });
+        assert_ne!(c.rgb[y * c.width + x], c.rgb[y * c.width + x - 1], "pixel for pixel");
+        assert!(Notes::load_scaled(&files, 1, |n| if n == name { 2 } else { 1 }).is_err());
     }
 }
