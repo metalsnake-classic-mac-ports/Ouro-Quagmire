@@ -5,7 +5,7 @@ Website: https://metalsnake-classic-mac-ports.github.io/Ouro-Quagmire/
 
 ![Level 9 of Quagmire in Ouro Quagmire](docs/site/quagmire-level9.png)
 
-# About this project
+## About this project
 
 Ouro Quagmire: a new implementation of Quagmire and Sammy the Cyclebot in
 Rust, for macOS, Windows and Linux. The rules come from the originals' 68k
@@ -37,6 +37,56 @@ The Windows and Linux versions are built and started by the tests, but
 nobody has played them yet, and the gamepad has not been tried with a
 real controller: please open an issue if something does not work.
 
+## Playing
+The program starts in the game library, which lists Quagmire and Sammy the
+Cyclebot, each drawn in its game's style. The game played last is chosen,
+and Return continues it. Play starts a new game; "Title and menu" opens the
+game's title with its menu: New Game, Levels (any level, with your times),
+Options (sound, scaling, full screen, the keys), the original's Help and
+Quit. Esc on a game's title goes back to the library.
+
+As in all Ouro ports, the deaths are counted instead of lives, leaving a
+game keeps it for Continue, and Backspace (a pad's Back) opens the timeline
+to rewind.
+
+Keys, the same for both games, as in the originals (they can be changed in
+the options, Set Controls):
+
+| Key | Action |
+|---|---|
+| A / D | Left / right |
+| W | Up (climb a ladder) |
+| S | Down, duck |
+| Space | Jump |
+| Q | Special: teleporters; Sammy also flies, hooks onto a wire, picks up and reads with it |
+| Mouse | Aim (up and down); the button throws |
+| Option S | Game speed (the original's hidden key) |
+| Backspace | Rewind: the timeline of snapshots |
+| Esc | The menu (the game is kept for Continue) |
+
+With a gamepad, the D-pad or the left stick moves, the right stick aims and
+the right trigger throws.
+
+An update of the port keeps Continue, the timeline and the level
+records. A saved game it cannot read (one from a newer version) is not
+overwritten: it is kept as `continue.unreadable` in the settings folder.
+
+### Packs and fan datasets
+Both games' data, `data/ouro-quagmire-data.zip` and
+`data/ouro-sammy-data.zip` (PNG, WAV, text), are built into the program.
+More packs are added in the library: drop an Ouro pack (a zip with its
+`pack.txt`) on the window, or choose "Add from a file..." (a file browser
+that works in full screen and with a gamepad). An added pack is a dataset
+of the game its `pack.txt` names (`game Sammy the Cyclebot`, else
+Quagmire; `name ...` for its name); when switched on (Space), its files are
+loaded over the game's pack. They are kept in the settings folder
+(`Ouro Quagmire/packs/`). The originals took no add-on files, so the
+library adds only Ouro packs.
+
+`OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in
+another folder instead of SDL's preference folder (for tests or a fresh
+start).
+
 ## Building
 
 You need Rust (via [rustup](https://rustup.rs)) and SDL3 (macOS:
@@ -66,54 +116,19 @@ website lists the packages):
 
       cargo run --release --bin ouro-quagmire --features sdl3/build-from-source-static
 
-The program starts in the game library: Quagmire and Sammy the Cyclebot,
-the one played last chosen (Return continues it), each drawn in its
-game's style. Esc on either game's title goes back to it.
-
-**Packs and fan datasets.** Both games' data,
-`data/ouro-quagmire-data.zip` and `data/ouro-sammy-data.zip` (PNG, WAV,
-text), are built into the program. More packs are added in the library:
-drop an Ouro pack (a zip with its `pack.txt`) on the window, or choose
-"Add from a file..." (a file browser that works in full screen and with
-a gamepad). An added pack is a dataset of the game its `pack.txt` names
-(`game Sammy the Cyclebot`, else Quagmire; `name ...` for its name); when
-switched on (Space), its files are loaded over the game's pack. They are
-kept in the settings folder (`Ouro Quagmire/packs/`). The originals
-took no add-on files, so the library adds only Ouro packs.
-`OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in
-another folder instead of SDL's preference folder (for tests or a fresh
-start).
-
 A pack on the command line, in `QUAGMIRE_DATA` or named
 `ouro-quagmire-data.zip` next to the program starts that pack directly,
-without the library (as do `--level N` and `--screenshot`). It is
-made from the original application (`re/tools/prepare_work.sh` puts it
-into `re/work/orig/`):
+without the library (as do `--level N` and `--screenshot`).
+
+`ouro-quagmire-extract` makes the packs from the original applications:
+Quagmire's (`re/tools/prepare_work.sh` puts it into `re/work/orig/`) and
+Sammy's (MacBinary or resource fork):
 
       cargo run --release --bin ouro-quagmire-extract -- re/work/orig/Quagmire.rsrc data/ouro-quagmire-data.zip
-
-The tests against the original are skipped when `re/work` is missing.
-
-## Sammy the Cyclebot
-
-Quagmire's sequel (Tony Small, 1995) is ported in the same workspace and
-chosen in the game library: Play starts a new game, "Title and menu" its
-menu over the title - New Game, Levels (any of the 100, with your times),
-Options (sound, scaling, full screen, the keys), the original's Help. In play Esc opens the menu. Its pack is made from Sammy's application
-(MacBinary or resource fork) by the same tool; with a pack on the command
-line the game plays it directly:
-
       cargo run --release --bin ouro-quagmire-extract -- re/work/sammy/files/Sammy.bin ouro-sammy-data.zip
       cargo run --release --bin ouro-quagmire -- ouro-sammy-data.zip [--level N]
 
-The keys are Quagmire's (one setting for both games); the mouse or a
-gamepad's right stick aims, its button fires. As in all Ouro ports the
-deaths are counted instead of lives; leaving the game keeps it for
-Continue, and Backspace (a pad's Back) opens the timeline to rewind.
-
-An update of the port keeps Continue, the timeline and the level
-records. A saved game it cannot read (one from a newer version) is not
-overwritten: it is kept as `continue.unreadable` in the settings folder.
+The tests against the original are skipped when `re/work` is missing.
 
 ## Working on it
 
