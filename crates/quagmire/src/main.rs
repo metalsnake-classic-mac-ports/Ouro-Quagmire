@@ -386,6 +386,7 @@ impl Sys {
     /// all (then placed by [`present`] each pass), full screen or not.
     pub fn display(&mut self, width: usize, height: usize, s: &settings::Settings) {
         ORIGINAL_SIZE.store(s.scaling == settings::Scaling::Original, std::sync::atomic::Ordering::Relaxed);
+        WHOLE.store(s.scaling == settings::Scaling::Whole, std::sync::atomic::Ordering::Relaxed);
         let mode = if s.scaling == settings::Scaling::Whole { SDL_LOGICAL_PRESENTATION_INTEGER_SCALE } else { SDL_LOGICAL_PRESENTATION_LETTERBOX };
         let _ = self.canvas.set_logical_size(width as u32, height as u32, mode);
         self.canvas.set_viewport(None);
@@ -1019,6 +1020,15 @@ static KEEP_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// `Sys::display`): [`present`] places it in the middle of the window.
 static ORIGINAL_SIZE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whole multiples (`Scaling::Whole`, set by `Sys::display`): of the
+/// picture's own pixels, so a high-res picture stays sharp too; [`present`]
+/// makes its size the logical size.
+static WHOLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Logical units per pixel of the original, for the mouse ([`play_mouse`]):
+/// the picture's scale under `WHOLE`, else 1.
+static MOUSE_SCALE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
+
 thread_local! {
     /// The picture and texts [`present`] showed last (only for a test shot).
     static SHOWN: std::cell::RefCell<Option<(Canvas, Vec<text::Line>)>> = const { std::cell::RefCell::new(None) };
@@ -1061,6 +1071,20 @@ pub(crate) fn present<'a>(
     // SDL then also takes the mouse relative to it. Each pass, as the
     // window's size can change.
     let original = ORIGINAL_SIZE.load(std::sync::atomic::Ordering::Relaxed);
+    // whole multiples: of the picture's own pixels (the logical size is
+    // its size; the mouse is divided by its scale)
+    let whole = !original && WHOLE.load(std::sync::atomic::Ordering::Relaxed);
+    MOUSE_SCALE.store(if whole { picture.scale } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+    if !original {
+        let wanted = if whole {
+            (picture.width as u32, picture.height as u32, SDL_LOGICAL_PRESENTATION_INTEGER_SCALE)
+        } else {
+            (width as u32, height as u32, SDL_LOGICAL_PRESENTATION_LETTERBOX)
+        };
+        if canvas.logical_size() != wanted {
+            let _ = canvas.set_logical_size(wanted.0, wanted.1, wanted.2);
+        }
+    }
     if original {
         let (ww, wh) = canvas.window().size();
         let _ = canvas.set_logical_size(ww.max(1), wh.max(1), SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -1154,7 +1178,14 @@ pub(crate) fn play_mouse(canvas: &sdl3::render::WindowCanvas, x: f32, y: f32) ->
     unsafe {
         sdl3::sys::render::SDL_RenderCoordinatesFromWindow(canvas.raw(), x, y, &mut fx, &mut fy);
     }
-    (fx.floor() as i16, fy.floor() as i16)
+    original_pixel((fx, fy), MOUSE_SCALE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// A point in logical units as a pixel of the original (`scale` units
+/// each, beyond the edges too).
+fn original_pixel((x, y): (f32, f32), scale: usize) -> (i16, i16) {
+    let scale = scale.max(1) as f32;
+    ((x / scale).floor() as i16, (y / scale).floor() as i16)
 }
 
 #[cfg(test)]
@@ -1226,5 +1257,15 @@ mod tests {
         assert!(super::smooth((1600.0, 1200.0), (1280, 960)));
         assert!(super::smooth((640.0, 480.0), (1280, 960)), "made smaller");
         assert!(super::smooth((1066.0, 758.0), (512, 364)), "Fill at scale 1");
+    }
+
+    /// Whole multiples at scale 2: the logical units are the picture's
+    /// pixels, two for each of the original's; beyond the edges the mouse
+    /// goes on (negative too).
+    #[test]
+    fn the_mouse_in_original_pixels() {
+        assert_eq!(super::original_pixel((101.0, 57.9), 2), (50, 28));
+        assert_eq!(super::original_pixel((-1.0, 0.0), 2), (-1, 0));
+        assert_eq!(super::original_pixel((101.5, 57.9), 1), (101, 57));
     }
 }

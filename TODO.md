@@ -74,7 +74,8 @@ scaling, 3× with S = 2), SDL smooths the picture (linear filtering).
 - [ ] 8. Let packs with `scale` 2 and 4 in (`install`), S from the packs on; a synthetic
       test pack, a live test; NOTES "Port improvements", README, CHANGELOG. Each file's
       own scale (`scale_of`, now `|_| 1`) into `Assets::load_scaled`, `Look::scaled`
-      (also the library's two looks, drawn at their S) and Sammy's notes
+      (also the library's two looks, drawn at their S) and Sammy's notes; README: Whole scaling
+      goes by the pack's pixels (coarser steps, always sharp), Fill smooths
 
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
