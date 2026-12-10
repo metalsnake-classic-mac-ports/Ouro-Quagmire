@@ -133,12 +133,14 @@ fn packs_dir() -> Option<PathBuf> {
     pref_dir().map(|d| d.join("packs"))
 }
 
-/// The game played last and the datasets switched on (`library.txt`:
-/// `last = sammy`, `on = file.zip` lines).
+/// The game played last, the datasets switched on and the packs installed
+/// from the pack library (`library.txt`: `last = sammy`, `on = file.zip`,
+/// `online = id` lines).
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Kept {
     last: Option<String>,
     on: Vec<String>,
+    online: Vec<String>,
 }
 
 impl Kept {
@@ -149,6 +151,7 @@ impl Kept {
             match name.trim() {
                 "last" => k.last = Some(value.trim().to_string()),
                 "on" => k.on.push(value.trim().to_string()),
+                "online" => k.online.push(value.trim().to_string()),
                 _ => {}
             }
         }
@@ -162,6 +165,9 @@ impl Kept {
         }
         for f in &self.on {
             s += &format!("on = {f}\n");
+        }
+        for id in &self.online {
+            s += &format!("online = {id}\n");
         }
         s
     }
@@ -605,9 +611,39 @@ pub(crate) fn ui_key(sc: Scancode) -> Option<Key> {
     })
 }
 
-/// The packs installed for `game`: their ids and versions.
-fn installed_versions(game: GameId) -> Vec<(String, ouro_pack::semver::Version)> {
-    installed().into_iter().filter(|s| s.info.game == game).map(|s| (s.info.id, s.info.version)).collect()
+/// The packs installed for `game`, for the pack library's screen.
+fn installed_here(game: GameId, kept: &Kept) -> Vec<crate::get_packs::Here> {
+    let Some(dir) = packs_dir() else { return Vec::new() };
+    installed_in(&dir)
+        .into_iter()
+        .filter(|s| s.info.game == game)
+        .map(|s| {
+            let path = dir.join(&s.file);
+            let manifest = std::fs::File::open(&path).ok().and_then(|file| ouro_pack::read_manifest(file).ok());
+            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            let entry = ouro_ui::online::Entry {
+                id: s.info.id.clone(),
+                name: s.info.name.clone(),
+                version: s.info.version.to_string(),
+                kind: match manifest.as_ref().map(|m| m.kind) {
+                    Some(ouro_pack::Kind::Levels) => "Level pack".to_string(),
+                    _ => "Mod".to_string(),
+                },
+                authors: manifest.as_ref().map(|m| m.authors.join(", ")).unwrap_or_default(),
+                licence: manifest.as_ref().map(|m| m.licence.clone()).unwrap_or_default(),
+                size: crate::get_packs::size_text(size),
+                description: manifest.map(|m| m.description).unwrap_or_default(),
+                installed: ouro_ui::online::Installed::Yes,
+            };
+            let from_library = kept.online.contains(&s.info.id);
+            let preview = from_library
+                .then(|| std::fs::read(&path).ok())
+                .flatten()
+                .and_then(|zip| read_zip_some(&zip, |name| name == ouro_pack::check::PREVIEW).ok())
+                .and_then(|mut files| files.remove(ouro_pack::check::PREVIEW));
+            crate::get_packs::Here { from_library, id: s.info.id, version: s.info.version, entry, preview }
+        })
+        .collect()
 }
 
 /// Install a pack downloaded from the library: the line for its screen.
@@ -616,6 +652,9 @@ fn install_downloaded(bytes: &[u8], packs: &Packs, kept: &mut Kept) -> String {
     let switch_on = crate::settings::Settings::load().packs_on;
     match install_bytes(bytes, "download", &dir, packs, kept, switch_on) {
         Ok(info) => {
+            if !kept.online.contains(&info.id) {
+                kept.online.push(info.id.clone());
+            }
             kept.save();
             format!("Installed: {} {}", info.name, info.version)
         }
@@ -728,9 +767,10 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
             }
         }
         if let Some(shop) = &mut get_packs {
-            if let Some(bytes) = shop.poll(&installed_versions(shop.game)) {
+            let game = shop.game;
+            if let Some(bytes) = shop.poll(|| installed_here(game, &kept)) {
                 shop.screen.message = Some(install_downloaded(&bytes, packs, &mut kept));
-                shop.refresh(&installed_versions(shop.game));
+                shop.refresh(&installed_here(game, &kept));
                 library = rebuilt(library, packs, &kept, &saved);
                 looks = looks_now();
             }
@@ -918,7 +958,7 @@ mod tests {
 
     #[test]
     fn kept_round_trip() {
-        let k = Kept { last: Some("sammy".into()), on: vec!["a.zip".into(), "b c.zip".into()] };
+        let k = Kept { last: Some("sammy".into()), on: vec!["a.zip".into(), "b c.zip".into()], online: vec!["smooth-sammy".into()] };
         assert_eq!(Kept::parse(&k.text()), k);
     }
 

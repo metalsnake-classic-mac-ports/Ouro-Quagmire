@@ -66,7 +66,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Game library (ouro-framework; decided 2026-11-19)
 - [ ] While a file is dragged over the window: the drop overlay of the mockup (SDL3's
       drop position events)
-- [ ] Installed packs the pack library no longer has: marked in the game library
 
 ## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)
 - [ ] Play it further in MAME (`re/tools/make_mame_disk.sh sammy`, NOTES-Sammy.md

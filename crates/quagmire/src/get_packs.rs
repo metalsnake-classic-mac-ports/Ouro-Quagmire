@@ -4,6 +4,8 @@
 //! opens, a pack's preview when it is first chosen, a pack when the player
 //! installs it (with progress; Escape stops it). The pack is then checked
 //! and installed as a file added by hand is (`games::install_bytes`).
+//! Packs installed from the library that it no longer has (the maintainer
+//! removed them) are listed as withdrawn; they stay installed.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -34,6 +36,8 @@ pub(crate) struct GetPacks {
     pub game: GameId,
     /// The packs the library offers for this game and this port
     offered: Vec<(Pack, Release)>,
+    /// The ids of all the library's packs for this game (any port version)
+    listed: Vec<String>,
     /// The previews by address: None while one is fetched or when it
     /// could not be
     previews: BTreeMap<String, Option<Canvas>>,
@@ -62,13 +66,33 @@ fn picture(png: &[u8]) -> Option<Canvas> {
     Some(canvas)
 }
 
+/// A pack installed for the game, as the screen needs it.
+pub(crate) struct Here {
+    pub id: String,
+    pub version: Version,
+    /// Installed from the pack library (not added by hand)
+    pub from_library: bool,
+    /// What its own manifest says, shown when the library no longer has it
+    pub entry: Entry,
+    /// Its own preview (packs from the library only: shown when the
+    /// library no longer has it)
+    pub preview: Option<Vec<u8>>,
+}
+
+/// The key of an installed pack's own preview among the previews (theirs
+/// are keyed by address).
+fn own_preview(id: &str) -> String {
+    format!("installed:{id}")
+}
+
 /// The library's entries for `offered`, marked by what is installed
-/// (`installed`: each pack's id and version); mods first, then by name.
-fn entries(offered: &[(Pack, Release)], installed: &[(String, Version)]) -> Vec<Entry> {
+/// (`here`), then the packs from the library it no longer lists
+/// (`listed`: the ids it has for the game); mods first, then by name.
+fn entries(offered: &[(Pack, Release)], listed: &[String], here: &[Here]) -> Vec<Entry> {
     let mut list: Vec<Entry> = offered
         .iter()
         .map(|(pack, release)| {
-            let here = installed.iter().find(|(id, _)| *id == pack.id).map(|(_, version)| version);
+            let here = here.iter().find(|pack_here| pack_here.id == pack.id).map(|pack_here| &pack_here.version);
             Entry {
                 id: pack.id.clone(),
                 name: pack.name.clone(),
@@ -90,7 +114,9 @@ fn entries(offered: &[(Pack, Release)], installed: &[(String, Version)]) -> Vec<
             }
         })
         .collect();
-    list.sort_by_key(|entry| (entry.kind != "Mod", entry.name.to_lowercase()));
+    let withdrawn = here.iter().filter(|pack_here| pack_here.from_library && !listed.contains(&pack_here.id));
+    list.extend(withdrawn.map(|pack_here| Entry { installed: Installed::Withdrawn, ..pack_here.entry.clone() }));
+    list.sort_by_key(|entry| (entry.installed == Installed::Withdrawn, entry.kind != "Mod", entry.name.to_lowercase()));
     list
 }
 
@@ -106,6 +132,7 @@ impl GetPacks {
             screen: Online::new(game_name, ouro_pack::online::SOURCE),
             game,
             offered: Vec::new(),
+            listed: Vec::new(),
             previews: BTreeMap::new(),
             news,
             sender,
@@ -115,16 +142,30 @@ impl GetPacks {
         }
     }
 
-    /// The marks again, after an install (`installed` as for [`entries`]).
-    pub(crate) fn refresh(&mut self, installed: &[(String, Version)]) {
+    /// The marks again, after an install (`here` as for [`entries`]).
+    pub(crate) fn refresh(&mut self, here: &[Here]) {
         if matches!(self.screen.contents, Contents::Packs(_)) {
-            self.screen.set_packs(entries(&self.offered, installed));
+            self.show(here);
         }
     }
 
+    /// The list made, with the withdrawn packs' own previews.
+    fn show(&mut self, here: &[Here]) {
+        let list = entries(&self.offered, &self.listed, here);
+        for entry in list.iter().filter(|entry| entry.installed == Installed::Withdrawn) {
+            let key = own_preview(&entry.id);
+            if !self.previews.contains_key(&key) {
+                let png = here.iter().find(|pack_here| pack_here.id == entry.id).and_then(|pack_here| pack_here.preview.as_deref());
+                self.previews.insert(key, png.and_then(picture));
+            }
+        }
+        self.screen.set_packs(list);
+    }
+
     /// What the threads have done since the last frame. Returns a pack
-    /// downloaded, to be installed.
-    pub(crate) fn poll(&mut self, installed: &[(String, Version)]) -> Option<Vec<u8>> {
+    /// downloaded, to be installed. `here` gives the packs installed, when
+    /// the list is made.
+    pub(crate) fn poll(&mut self, here: impl FnOnce() -> Vec<Here>) -> Option<Vec<u8>> {
         if let Some(bytes) = self.downloaded.take() {
             self.screen.busy = None;
             return Some(bytes);
@@ -134,7 +175,11 @@ impl GetPacks {
                 News::Index(Ok(index)) => {
                     let port = Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_else(|_| Version::new(0, 0, 0));
                     self.offered = index.offered(self.game.id(), &port).into_iter().map(|(pack, release)| (pack.clone(), release.clone())).collect();
-                    self.screen.set_packs(entries(&self.offered, installed));
+                    self.listed = index.packs.iter().filter(|pack| pack.game == self.game.id()).map(|pack| pack.id.clone()).collect();
+                    self.show(&here());
+                    // the index comes once, and `here` is used once: the
+                    // rest of the news waits for the next frame
+                    break;
                 }
                 News::Index(Err(error)) => {
                     eprintln!("pack library: {error}");
@@ -218,7 +263,11 @@ impl GetPacks {
     pub(crate) fn draw<T: ouro_ui::Theme<Surface = Canvas>>(&mut self, theme: &T, canvas: &mut Canvas, screen: Rect) -> Vec<T::Text> {
         let (offered, previews) = (&self.offered, &self.previews);
         self.screen.draw(theme, canvas, screen, |canvas, r, entry| {
-            let shown = entry.and_then(|entry| offered.iter().find(|(pack, _)| pack.id == entry.id)).and_then(|(_, release)| previews.get(&release.preview)?.as_ref());
+            let key = entry.map(|entry| match offered.iter().find(|(pack, _)| pack.id == entry.id) {
+                Some((_, release)) => release.preview.clone(),
+                None => own_preview(&entry.id),
+            });
+            let shown = key.and_then(|key| previews.get(&key)?.as_ref());
             match shown {
                 Some(picture) => scaled_into(canvas, r, picture),
                 None => scaled_into(canvas, r, &Canvas::new(0, 0)),
@@ -255,6 +304,21 @@ mod tests {
         (pack, release)
     }
 
+    fn here(id: &str, version: &str, from_library: bool) -> Here {
+        let entry = Entry {
+            id: id.into(),
+            name: id.into(),
+            version: version.into(),
+            kind: "Mod".into(),
+            authors: String::new(),
+            licence: String::new(),
+            size: String::new(),
+            description: String::new(),
+            installed: Installed::Yes,
+        };
+        Here { id: id.into(), version: version.parse().unwrap(), from_library, entry, preview: None }
+    }
+
     #[test]
     fn entries_marked_and_sorted() {
         let list = [
@@ -262,9 +326,20 @@ mod tests {
             offered("zeta", "Zeta", ouro_pack::Kind::Mod, "2.0.0"),
             offered("alpha", "alpha", ouro_pack::Kind::Mod, "1.0.0"),
         ];
-        let installed = [("zeta".to_string(), Version::new(1, 5, 0)), ("alpha".to_string(), Version::new(1, 0, 0))];
-        let shown = entries(&list, &installed);
-        assert_eq!(shown.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["alpha", "zeta", "levels"]);
+        let listed: Vec<String> = ["levels", "zeta", "alpha", "too-new"].map(String::from).to_vec();
+        let here = [
+            here("zeta", "1.5.0", true),
+            here("alpha", "1.0.0", false),
+            // removed from the library
+            here("gone", "1.0.0", true),
+            // added by hand, never in the library
+            here("own", "1.0.0", false),
+            // in the library, but not for this port version: not withdrawn
+            here("too-new", "1.0.0", true),
+        ];
+        let shown = entries(&list, &listed, &here);
+        assert_eq!(shown.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["alpha", "zeta", "levels", "gone"]);
+        assert_eq!(shown[3].installed, Installed::Withdrawn);
         assert_eq!(shown[0].installed, Installed::Yes);
         assert_eq!(shown[1].installed, Installed::Older("1.5.0".into()));
         assert_eq!(shown[2].installed, Installed::No);

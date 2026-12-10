@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - "Get packs online..." in the game library: the approved packs of the pack library for the
   game chosen, with preview, authors, licence, size and description; installs and updates
-  them with the same checks as a pack added by hand.
+  them with the same checks as a pack added by hand. Packs installed from the library that
+  it no longer has are listed as withdrawn.
 - Options → Packs Added: a pack added in the game library is switched on at once (as
   before), or left off.
 - `--catalogue quagmire|sammy` prints the list of the game's files and picture sizes that

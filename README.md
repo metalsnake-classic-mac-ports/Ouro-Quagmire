@@ -91,8 +91,10 @@ folder (`Ouro Quagmire/packs/`).
 checked and approved) for the game chosen: each with its preview,
 authors, licence, size and description, marked when installed or when a
 newer version is there (Update). Return or the button installs it, with
-the same checks as a pack added by hand. The game goes online only on
-this screen. Not yet: level packs and pictures at a larger size. The originals took no add-on files, so the library adds only
+the same checks as a pack added by hand. A pack installed from the
+library that it no longer has is listed as withdrawn; it stays installed
+(switch it off in the game library if you like). The game goes online
+only on this screen. Not yet: level packs and pictures at a larger size. The originals took no add-on files, so the library adds only
 Ouro packs.
 
 `OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in
