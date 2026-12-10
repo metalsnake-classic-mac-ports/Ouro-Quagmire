@@ -32,8 +32,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       ports. Done: every frame a file of its own
       (`frames.txt`, `frames/GROUP/NAME.png`), drawn from on loading; packs with a
       `pack.toml`, checked by `ouro-pack` when added (2026-12-10); "Get packs online..." installs from the
-      pack library (2026-12-10). Next: frames in a
-      whole multiple of their size (a renderer above 512 × 364); with it, datasets that
+      pack library (2026-12-10). Next: high-res graphics (section below); with it, datasets that
       bring whole sheets instead of frames (both games): `files()` in games.rs cuts a
       dataset's sheet into its frames by the frame list before laying it over the pack,
       so the game still reads only frames (a sheet alone now does nothing: the pack's
@@ -46,6 +45,33 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       game's (`roll-1+1.png`, `roll-1+2.png`... shown between game frames, rule 7; then in
       ouro-pack's catalogue too), a dataset folder; then the sheets can leave the pack.
       Packs with `scale` above 1 are refused until the renderer draws them
+
+## High-res graphics (decided 2026-12-10)
+Packs with `graphics.scale` 2 or 4 (ouro-pack allows 1, 2, 4). The game draws at the
+largest scale of the packs on and enlarges the others and the original's pictures pixel
+for pixel (nearest neighbour). The canvas gets the factor S: every coordinate stays the
+original's, every drawing operation writes S × S pixels per original pixel - the core and
+the stamps are unchanged, at S = 1 everything stays bit for bit as it is (all tests,
+the differential ones too). Test for every step: at S = 2 without a high-res pack the
+picture is exactly the S = 1 picture enlarged. All screens in one go before `scale` > 1
+is let in. Where the window is not a whole multiple of S × the screen (whole-multiple
+scaling, 3× with S = 2), SDL smooths the picture (linear filtering).
+- [ ] 1. `Canvas` with S (copy, blit, put, fill, tile, line, get, picture) and `Assets`
+      loaded at S: originals enlarged, a pack's pictures and frames at S, the
+      platform-edge variants and the mirrored robot; the enlarged-picture test
+- [ ] 2. Quagmire's play screen: stamps, sprite pass, status bar, `between`
+- [ ] 3. Sammy: `sammy.rs` (its stretched masks), `sammy_screen.rs`, the saved backgrounds
+- [ ] 4. The other screens: menus, level selection and its thumbnails, timeline previews,
+      story sequences (`movie.rs` reads pixels), help, notes, credits, fades, the game
+      library's title pictures
+- [ ] 5. `present`: the texture at S, text and mouse by the logical size (now the
+      picture's); linear filtering where the factor is not whole
+- [ ] 6. Continue and the timeline: pictures at their S; one of another S converted on
+      loading
+- [ ] 7. Speed: copy only the rectangles that change (the sprite pass clones the whole
+      offscreen per group, `between` the whole window); measure S = 2 and 4 in release
+- [ ] 8. Let packs with `scale` 2 and 4 in (`install`), S from the packs on; a synthetic
+      test pack, a live test; NOTES "Port improvements", README, CHANGELOG
 
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
