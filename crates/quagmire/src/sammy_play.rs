@@ -64,7 +64,7 @@ fn start(game: &mut Game, level: Option<i16>) {
 /// controls) a page of the menus; else the game.
 pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: Option<&str>, frames: Option<u32>, menu: Option<&str>) -> Result<()> {
     let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
-    let assets = Assets::load(files)?;
+    let assets = Assets::load_scaled(files, crate::render::draw_scale(), |_| 1)?;
     if let Some(n) = number
         && !scripts.iter().any(|s| s.number == n)
     {
@@ -114,7 +114,7 @@ pub enum Open {
 /// back to it.
 pub fn play_from_library(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, open: Open) -> Result<Exit> {
     let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
-    let assets = Assets::load(files)?;
+    let assets = Assets::load_scaled(files, crate::render::draw_scale(), |_| 1)?;
     play(sys, files, scripts, &assets, open, true)
 }
 

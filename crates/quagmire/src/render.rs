@@ -56,6 +56,7 @@ const EDGE_RECTS: [Rect; 4] = [Rect::set(0, 9, 28, 10), Rect::set(0, 17, 58, 18)
 
 impl Assets {
     /// The pictures at the original's size.
+    #[cfg(test)]
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
         Assets::load_scaled(files, 1, |_| 1)
     }
@@ -166,6 +167,12 @@ fn paste_frames(sheets: &mut BTreeMap<i16, Image>, files: &BTreeMap<String, Vec<
         copy_rect(&img, sheet, Rect::set(0, 0, img.width as i16, img.height as i16), (at.left, at.top));
     }
     Ok(())
+}
+
+/// The scale the game draws at: `OURO_SCALE` (2 or 4, for tests until
+/// the packs give it), else 1.
+pub(crate) fn draw_scale() -> usize {
+    std::env::var("OURO_SCALE").ok().and_then(|s| s.parse().ok()).filter(|scale| matches!(scale, 2 | 4)).unwrap_or(1)
 }
 
 /// `img` enlarged `k` times, pixel for pixel (nearest neighbour).

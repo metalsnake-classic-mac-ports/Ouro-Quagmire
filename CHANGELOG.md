@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- On high-resolution screens (Retina) the window is drawn at the screen's own pixels: the
+  picture and the texts are sharper, and whole-multiple scaling has finer steps.
+- Scaling to fill the window smooths the picture where it is not a whole multiple of its
+  size (it was blocky before).
+
 ## [0.2.0] - 2026-12-10
 
 Fan packs: the Ouro pack format and the pack library online. Built with

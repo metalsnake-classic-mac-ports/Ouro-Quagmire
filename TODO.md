@@ -64,9 +64,9 @@ scaling, 3× with S = 2), SDL smooths the picture (linear filtering).
 - [x] 4. The other screens: menus, level selection and its thumbnails, timeline previews,
       story sequences (`movie.rs` reads pixels), help, notes, credits, fades, the game
       library's title pictures
-- [ ] 5. `present`: the texture at S, text and mouse by the logical size (now the
-      picture's); linear filtering where the factor is not whole; the steel texture of
-      Quagmire's headings (`text.rs` `steel`) read at its scale
+- [x] 5. `present`: the texture at S, text and mouse by the logical size; linear
+      filtering where the factor is not whole; the window at the screen's pixels (high
+      pixel density); `OURO_SCALE=2|4` draws at S for tests until 8
 - [ ] 6. Continue and the timeline: pictures at their S; one of another S converted on
       loading
 - [ ] 7. Speed: copy only the rectangles that change (the sprite pass clones the whole

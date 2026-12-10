@@ -99,6 +99,7 @@ const ENDING_BASELINE: i32 = 220;
 
 impl Assets {
     /// The pictures at the original's size.
+    #[cfg(test)]
     pub fn load(files: &BTreeMap<String, Vec<u8>>) -> Result<Assets> {
         Assets::load_scaled(files, 1, |_| 1)
     }

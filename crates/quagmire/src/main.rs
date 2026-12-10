@@ -197,7 +197,7 @@ fn main() -> Result<()> {
         return sammy_play::run(&files, number, screenshot.as_deref(), frames, menu_page.as_deref());
     }
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
-    let mut assets = Assets::load(&files)?;
+    let mut assets = Assets::load_scaled(&files, crate::render::draw_scale(), |_| 1)?;
     // the game sets it from the settings; the screenshots from `--edge`
     assets.set_edge(edge.unwrap_or_default());
     let movies = movie::load(&files);
@@ -303,7 +303,7 @@ fn library(quagmire: &[u8], debug: bool) -> Result<()> {
             games::Choice::Quit => return Ok(()),
             games::Choice::Play(games::GameId::Quagmire, start) => {
                 let files = packs.files(games::GameId::Quagmire);
-                let mut assets = Assets::load(&files)?;
+                let mut assets = Assets::load_scaled(&files, crate::render::draw_scale(), |_| 1)?;
                 assets.set_edge(settings::Settings::load().edge);
                 let movies = movie::load(&files);
                 let open = match start {
@@ -370,7 +370,7 @@ impl Sys {
         sdl3::hint::set("SDL_MOUSE_RELATIVE_SYSTEM_SCALE", "1");
         let sdl = sdl3::init()?;
         let video = sdl.video()?;
-        let window = video.window("Ouro Quagmire", 2 * games::WIDTH as u32, 2 * games::HEIGHT as u32).resizable().position_centered().build()?;
+        let window = video.window("Ouro Quagmire", 2 * games::WIDTH as u32, 2 * games::HEIGHT as u32).resizable().high_pixel_density().position_centered().build()?;
         let canvas = window.into_canvas();
         // SAFETY: the renderer is alive
         let vsync = unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) };
@@ -1031,7 +1031,7 @@ thread_local! {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn present<'a>(
     canvas: &mut sdl3::render::WindowCanvas,
-    texture: &mut sdl3::render::Texture,
+    texture: &mut sdl3::render::Texture<'a>,
     creator: &'a sdl3::render::TextureCreator<sdl3::video::WindowContext>,
     picture: &Canvas,
     fonts: &text::Fonts,
@@ -1042,10 +1042,15 @@ pub(crate) fn present<'a>(
     if KEEP_SHOWN.load(std::sync::atomic::Ordering::Relaxed) {
         SHOWN.with(|s| *s.borrow_mut() = Some((picture.clone(), lines.clone())));
     }
-    // the picture's size: Quagmire's 512 x 364, Sammy's 640 x 480
-    let (width, height) = (picture.width, picture.height);
+    // the picture's size in the original's pixels (Quagmire's 512 x 364,
+    // Sammy's 640 x 480): the logical size, the texts' and the mouse's;
+    // the texture has the picture's own pixels (that size times its scale)
+    let (width, height) = picture.logical();
+    if (texture.width(), texture.height()) != (picture.width as u32, picture.height as u32) {
+        *texture = creator.create_texture_streaming(PixelFormat::RGB24, picture.width as u32, picture.height as u32)?;
+    }
     texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
-        for (y, line) in picture.rgb.chunks_exact(width).enumerate() {
+        for (y, line) in picture.rgb.chunks_exact(picture.width).enumerate() {
             for (x, p) in line.iter().enumerate() {
                 buf[y * pitch + x * 3..y * pitch + x * 3 + 3].copy_from_slice(p);
             }
@@ -1062,10 +1067,25 @@ pub(crate) fn present<'a>(
         let at = |window: u32, picture: usize| (window as i32 - picture as i32) / 2;
         canvas.set_viewport(sdl3::rect::Rect::new(at(ww, width), at(wh, height), width as u32, height as u32));
     }
+    // sharp pixels where the picture is shown at a whole multiple of its
+    // own size, else smoothed (linear)
+    let (ow, oh) = canvas.output_size()?;
+    let shown = if original {
+        let per_point = ow as f32 / canvas.window().size().0.max(1) as f32;
+        (width as f32 * per_point, height as f32 * per_point)
+    } else {
+        let mut r = sdl3::sys::rect::SDL_FRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 };
+        // SAFETY: the renderer is alive; the out pointer is valid
+        unsafe {
+            sdl3::sys::render::SDL_GetRenderLogicalPresentationRect(canvas.raw(), &mut r);
+        }
+        (r.w, r.h)
+    };
+    let mode = if smooth(shown, (picture.width, picture.height)) { ScaleMode::Linear } else { ScaleMode::Nearest };
+    texture.set_scale_mode(mode);
     canvas.set_draw_color(sdl3::pixels::Color::RGB(0, 0, 0));
     canvas.clear();
     canvas.copy(texture, None, None)?;
-    let (ow, oh) = canvas.output_size()?;
     let k = if original {
         // pixels per point (2 on a Retina screen)
         (ow as usize / canvas.window().size().0.max(1) as usize).max(1)
@@ -1088,6 +1108,17 @@ pub(crate) fn present<'a>(
         canvas.copy(t, None, None)?;
     }
     Ok(())
+}
+
+/// Whether a picture of `pixels` shown at `shown` (window pixels) is to be
+/// smoothed: when it is not a whole multiple of its size (Fill, or a
+/// high-res picture made smaller).
+fn smooth(shown: (f32, f32), pixels: (usize, usize)) -> bool {
+    let whole = |shown: f32, pixels: usize| {
+        let factor = shown / pixels.max(1) as f32;
+        factor >= 1.0 && (factor - factor.round()).abs() < 0.001
+    };
+    !(whole(shown.0, pixels.0) && whole(shown.1, pixels.1))
 }
 
 /// A line of text in a dark box at the top of the play window (SDL's
@@ -1182,5 +1213,18 @@ mod tests {
     fn every_aim_inside_the_window() {
         assert!(super::aim_mouse((0, 0)).1 < 28 - 50);
         assert!(super::aim_mouse((0, super::HEIGHT as i16 - 1)).1 >= 16 * 28 - 50);
+    }
+
+    /// Sharp pixels at a whole multiple of the picture's own size (Sammy's
+    /// 640 x 480 at scale 2 shown 1:1 or doubled), smoothed otherwise: in
+    /// between (Fill), or a picture at scale 2 shown at half its pixels.
+    #[test]
+    fn smoothed_where_not_a_whole_multiple() {
+        assert!(!super::smooth((1280.0, 960.0), (1280, 960)));
+        assert!(!super::smooth((2560.0, 1920.0), (1280, 960)));
+        assert!(!super::smooth((1024.0, 728.0), (512, 364)));
+        assert!(super::smooth((1600.0, 1200.0), (1280, 960)));
+        assert!(super::smooth((640.0, 480.0), (1280, 960)), "made smaller");
+        assert!(super::smooth((1066.0, 758.0), (512, 364)), "Fill at scale 1");
     }
 }

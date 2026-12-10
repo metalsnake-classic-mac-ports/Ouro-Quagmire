@@ -327,10 +327,6 @@ pub(crate) struct Look {
 const BLACK: [u8; 3] = [0, 0, 0];
 
 impl Look {
-    pub(crate) fn new(game: GameId, files: &BTreeMap<String, Vec<u8>>) -> Look {
-        Look::scaled(game, files, 1, |_| 1)
-    }
-
     /// The look with its pictures at `scale`, each enlarged from its own
     /// (`scale_of`, as `crate::render::Assets::load_scaled`).
     pub(crate) fn scaled(game: GameId, files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: impl Fn(&str) -> usize) -> Look {
@@ -693,7 +689,8 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
     let mut pad = crate::pad::Pad::new(&sys.sdl);
 
     // with the datasets switched on (one may replace the title picture)
-    let looks_now = || [Look::new(GameId::Quagmire, &packs.files(GameId::Quagmire)), Look::new(GameId::Sammy, &packs.files(GameId::Sammy))];
+    let scale = crate::render::draw_scale();
+    let looks_now = || GameId::ALL.map(|game| Look::scaled(game, &packs.files(game), scale, |_| 1));
     let mut looks = looks_now();
     // the mouse chooses only once it has moved: entering a screen sends a
     // motion event where the pointer happens to be
