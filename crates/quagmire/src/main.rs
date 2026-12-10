@@ -10,7 +10,9 @@
 //! `--screenshot FILE` writes level N's picture and quits, with
 //! `--frames F` the screen after F frames without input. Esc quits.
 //! `--debug` shows the Debug submenu in the main menu (the platform-edge
-//! and crawler options).
+//! and crawler options). `--catalogue quagmire|sammy` prints the
+//! catalogue fan packs for the game are checked against (ouro-pack) and
+//! quits: the pack library keeps these.
 
 mod audio;
 mod credits;
@@ -116,12 +118,14 @@ by Tony Small, for modern systems.
 
 usage: ouro-quagmire [PACK] [--level N]
        ouro-quagmire --version | --help
+       ouro-quagmire --catalogue quagmire|sammy
 
 Without arguments the game library opens: choose Quagmire or Sammy the
 Cyclebot. PACK (a data pack made by ouro-quagmire-extract; so do
 QUAGMIRE_DATA and ouro-quagmire-data.zip next to the program) or --level N
 start that game directly. OURO_PREFS=FOLDER keeps the settings, records,
-kept games and packs in FOLDER.
+kept games and packs in FOLDER. --catalogue prints the list of the game's
+files that fan packs are checked against (for the pack library).
 
 Esc opens the menu, Backspace the timeline to rewind; the keys and the
 gamepad's buttons can be changed in the options (Set Controls).";
@@ -134,6 +138,11 @@ fn main() -> Result<()> {
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("{HELP}");
+        return Ok(());
+    }
+    if let Some(at) = args.iter().position(|a| a == "--catalogue") {
+        let game = args.get(at + 1).ok_or_else(|| anyhow!("--catalogue quagmire|sammy"))?;
+        print!("{}", games::catalogue_text(game)?);
         return Ok(());
     }
     let mut pack_arg = None;

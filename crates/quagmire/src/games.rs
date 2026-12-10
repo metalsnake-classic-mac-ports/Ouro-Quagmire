@@ -288,6 +288,14 @@ impl Packs {
     }
 }
 
+/// The catalogue of a game by its id (`--catalogue`): the files and
+/// picture sizes its packs are checked against, as text.
+pub fn catalogue_text(id: &str) -> Result<String> {
+    let game = GameId::from_id(id).ok_or_else(|| anyhow::anyhow!("no game {id}: quagmire or sammy"))?;
+    let packs = Packs::load(crate::BUNDLED)?;
+    Ok(packs.catalogue(game).map_err(anyhow::Error::msg)?.to_text())
+}
+
 /// The look of one game: its colours, its title picture, for Quagmire
 /// the steel of its title's letters (`crate::style`), for Sammy the small
 /// Sammys of its help's corners (`crate::sammy_style`).
@@ -817,6 +825,11 @@ mod tests {
         let third = write("third.zip", pack(GameId::Sammy, "smooth", "1.2.0", "mod", &[("texts/ending.txt", inverted.clone())]));
         install(&third, &packs_dir, &packs, &mut kept, true).unwrap();
         let files = packs.files_with(GameId::Sammy, &packs_dir, &kept);
+        // the catalogue the library keeps is the one packs are checked against here
+        let text = catalogue_text("sammy").unwrap();
+        assert_eq!(ouro_pack::Catalogue::parse(&text).unwrap(), packs.catalogue(GameId::Sammy).unwrap());
+        assert!(text.contains("screen 640x480") && text.contains("picture 640x480 pictures/128.png"));
+        assert!(catalogue_text("harry").is_err());
         assert_eq!(files["texts/ending.txt"], inverted);
         assert!(!files.contains_key("pack.toml") && !files.contains_key("preview.png"));
         kept.on.clear();

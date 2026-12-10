@@ -1968,6 +1968,9 @@ Rust workspace (see README). What is ported and tested:
   (the renderer draws the original's size). Datasets with only a
   `pack.txt` (before 2026-12-10) are no longer read. The option Packs
   Added (`packs_on`, on at first) switches a new pack on at once.
+  `--catalogue quagmire|sammy` prints the catalogue a pack is checked
+  against; the pack library keeps these (ouro-packs'
+  `tools/catalogues.sh`, after each release).
 - **Continue only for a game this version can read**: a save from an
   older version may not load (the core's state changed: a save of
   2026-11-13 fails on an array that grew from 11 to 21); the menu and

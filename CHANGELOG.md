@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Options → Packs Added: a pack added in the game library is switched on at once (as
   before), or left off.
+- `--catalogue quagmire|sammy` prints the list of the game's files and picture sizes that
+  fan packs are checked against, for the pack library.
 
 ### Changed
 
