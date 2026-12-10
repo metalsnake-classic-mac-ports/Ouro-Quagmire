@@ -9,7 +9,9 @@
 //! the format is ouro-packs' FORMAT.md) of the game its `pack.toml`
 //! names, checked by `ouro-pack` when it is added: when on, its files are
 //! loaded over the game's pack, file by file. `library.txt` there keeps
-//! the game played last and the datasets switched on.
+//! the game played last and the datasets switched on. "Get packs
+//! online..." fetches packs from the pack library (`crate::get_packs`) and
+//! installs them the same way.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -201,7 +203,12 @@ fn installed_in(dir: &Path) -> Vec<Installed> {
 /// (the option "Packs Added"). Err: why it was not added.
 fn install(path: &Path, dir: &Path, packs: &Packs, kept: &mut Kept, switch_on: bool) -> std::result::Result<PackInfo, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let manifest = ouro_pack::read_manifest(std::io::Cursor::new(&bytes)).map_err(|problems| problems.join("; "))?;
+    install_bytes(&bytes, &path.display().to_string(), dir, packs, kept, switch_on)
+}
+
+/// [`install`] for a pack's bytes (`label` names it in the log).
+fn install_bytes(bytes: &[u8], label: &str, dir: &Path, packs: &Packs, kept: &mut Kept, switch_on: bool) -> std::result::Result<PackInfo, String> {
+    let manifest = ouro_pack::read_manifest(std::io::Cursor::new(bytes)).map_err(|problems| problems.join("; "))?;
     let Some(game) = GameId::from_id(&manifest.game) else { return Err(format!("a pack for {}, not for Quagmire or Sammy", manifest.game)) };
     if manifest.kind == ouro_pack::Kind::Levels {
         return Err("level packs cannot be played yet".to_string());
@@ -211,10 +218,10 @@ fn install(path: &Path, dir: &Path, packs: &Packs, kept: &mut Kept, switch_on: b
     if manifest.scale != 1 {
         return Err(format!("pictures at {} times the size cannot be shown yet", manifest.scale));
     }
-    let report = ouro_pack::check(&bytes, &packs.catalogue(game)?);
+    let report = ouro_pack::check(bytes, &packs.catalogue(game)?);
     if !report.ok() {
         for problem in &report.problems {
-            eprintln!("{}: {problem}", path.display());
+            eprintln!("{label}: {problem}");
         }
         return Err(report.problems[0].clone());
     }
@@ -228,7 +235,7 @@ fn install(path: &Path, dir: &Path, packs: &Packs, kept: &mut Kept, switch_on: b
         let _ = std::fs::remove_file(dir.join(&old.file));
     }
     let file = info.file();
-    std::fs::write(dir.join(&file), &bytes).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(&file), bytes).map_err(|e| e.to_string())?;
     if (was_on || switch_on) && !kept.on.contains(&file) {
         kept.on.push(file);
     }
@@ -598,6 +605,24 @@ pub(crate) fn ui_key(sc: Scancode) -> Option<Key> {
     })
 }
 
+/// The packs installed for `game`: their ids and versions.
+fn installed_versions(game: GameId) -> Vec<(String, ouro_pack::semver::Version)> {
+    installed().into_iter().filter(|s| s.info.game == game).map(|s| (s.info.id, s.info.version)).collect()
+}
+
+/// Install a pack downloaded from the library: the line for its screen.
+fn install_downloaded(bytes: &[u8], packs: &Packs, kept: &mut Kept) -> String {
+    let Some(dir) = packs_dir() else { return "No folder for packs".to_string() };
+    let switch_on = crate::settings::Settings::load().packs_on;
+    match install_bytes(bytes, "download", &dir, packs, kept, switch_on) {
+        Ok(info) => {
+            kept.save();
+            format!("Installed: {} {}", info.name, info.version)
+        }
+        Err(e) => format!("Not installed: {e}"),
+    }
+}
+
 /// Add the pack at `path`: the line for the library's message.
 fn add(path: &Path, packs: &Packs, kept: &mut Kept) -> String {
     let Some(dir) = packs_dir() else { return "No folder for packs".to_string() };
@@ -638,7 +663,9 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
     let mut kept = Kept::load();
     let saved = saved_games(fonts);
     let mut library = ouro_ui::library::Library::new(games(packs, &kept, &saved), kept.last.as_deref());
+    library.online = true;
     let mut browser: Option<ouro_ui::browser::Browser> = None;
+    let mut get_packs: Option<crate::get_packs::GetPacks> = None;
     let what = |p: &Path| note(p);
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
     // back from a game: the mouse free again
@@ -650,6 +677,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
         let mut keys = Vec::new();
         let mut action = None;
         let mut picked = None;
+        let mut shop_action = None;
         for e in sys.events.poll_iter() {
             pad.device(&e);
             if let Event::GamepadButtonDown { button: sdl3::gamepad::Button::West, .. } = e {
@@ -663,6 +691,9 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
                 Event::DropFile { filename, .. } => {
                     library.message = Some(add(Path::new(&filename), packs, &mut kept));
                     browser = None;
+                    if let Some(shop) = get_packs.take() {
+                        shop.close();
+                    }
                     library = rebuilt(library, packs, &kept, &saved);
                     looks = looks_now();
                 }
@@ -671,26 +702,45 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
                     mouse_moved = true;
                     let click = matches!(e, Event::MouseButtonDown { .. });
                     let (h, v) = play_mouse(&sys.canvas, x, y);
-                    match &mut browser {
-                        Some(b) => {
+                    match (&mut browser, &mut get_packs) {
+                        (Some(b), _) => {
                             let width = |s: &str| fonts.width(Face::Chicago, role_size(Role::Small), s);
                             picked = picked.or(b.mouse(h as i32, v as i32, click, SCREEN, &width, &what));
                         }
-                        None => action = action.or(library.mouse(h as i32, v as i32, click, SCREEN)),
+                        (None, Some(shop)) => shop_action = shop_action.or(shop.screen.mouse(h as i32, v as i32, click, SCREEN)),
+                        (None, None) => action = action.or(library.mouse(h as i32, v as i32, click, SCREEN)),
                     }
                 }
-                Event::MouseWheel { y, .. } => match &mut browser {
-                    Some(b) => b.wheel(y.round() as i32, SCREEN),
-                    None => library.wheel(y.round() as i32, SCREEN),
+                Event::MouseWheel { y, .. } => match (&mut browser, &mut get_packs) {
+                    (Some(b), _) => b.wheel(y.round() as i32, SCREEN),
+                    (None, Some(shop)) => shop.screen.wheel(y.round() as i32, SCREEN),
+                    (None, None) => library.wheel(y.round() as i32, SCREEN),
                 },
                 Event::Window { win_event: WindowEvent::FocusLost, .. } => {}
                 _ => {}
             }
         }
         for k in keys {
-            match &mut browser {
-                Some(b) => picked = picked.or(b.key(k, SCREEN, &what)),
-                None => action = action.or(library.key(k, SCREEN)),
+            match (&mut browser, &mut get_packs) {
+                (Some(b), _) => picked = picked.or(b.key(k, SCREEN, &what)),
+                (None, Some(shop)) => shop_action = shop_action.or(shop.screen.key(k, SCREEN)),
+                (None, None) => action = action.or(library.key(k, SCREEN)),
+            }
+        }
+        if let Some(shop) = &mut get_packs {
+            if let Some(bytes) = shop.poll(&installed_versions(shop.game)) {
+                shop.screen.message = Some(install_downloaded(&bytes, packs, &mut kept));
+                shop.refresh(&installed_versions(shop.game));
+                library = rebuilt(library, packs, &kept, &saved);
+                looks = looks_now();
+            }
+            match shop_action {
+                Some(ouro_ui::online::Action::Install(id)) => shop.download(&id),
+                Some(ouro_ui::online::Action::Close) => {
+                    shop.close();
+                    get_packs = None;
+                }
+                None => {}
             }
         }
         match picked {
@@ -727,18 +777,24 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
                 looks = looks_now();
             }
             Some(Action::Add) => browser = Some(ouro_ui::browser::Browser::new(ouro_ui::browser::places(&home), &what)),
+            Some(Action::Online) => {
+                let game = GameId::ALL[library.game().min(1)];
+                get_packs = Some(crate::get_packs::GetPacks::open(game, game.name()));
+            }
             _ => {}
         }
 
-        let look = &looks[match library.game() {
-            1 => 1,
-            _ => 0,
-        }];
+        let shown_game = match &get_packs {
+            Some(shop) => shop.game as usize,
+            None => library.game().min(1),
+        };
+        let look = &looks[shown_game];
         let theme = Styled { look, fonts };
         let mut c = Canvas::new(WIDTH, HEIGHT);
-        let texts = match &mut browser {
-            Some(b) => b.draw(&theme, &mut c, SCREEN),
-            None => library.draw(&theme, &mut c, SCREEN, true, |c, r, g| {
+        let texts = match (&mut browser, &mut get_packs) {
+            (Some(b), _) => b.draw(&theme, &mut c, SCREEN),
+            (None, Some(shop)) => shop.draw(&theme, &mut c, SCREEN),
+            (None, None) => library.draw(&theme, &mut c, SCREEN, true, |c, r, g| {
                 let g = g.min(1);
                 let picture = saved[g].as_ref().map(|s| &s.0).or(looks[g].title.as_ref());
                 match picture {
@@ -758,6 +814,7 @@ fn rebuilt(old: ouro_ui::library::Library, packs: &Packs, kept: &Kept, saved: &S
     let id = old.games[old.game()].id.clone();
     let mut l = ouro_ui::library::Library::new(games(packs, kept, saved), Some(&id));
     l.message = old.message;
+    l.online = old.online;
     l
 }
 

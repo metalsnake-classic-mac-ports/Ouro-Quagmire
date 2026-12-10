@@ -29,9 +29,10 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] Fan datasets (CLAUDE.md rule 8): graphics in higher resolution and with more
       animation steps, sounds, levels with higher limits (10 platforms, 7 enemies, 6 items,
       5 movers, 3 teleporters, 50 levels...), a config file in the format shared by the
-      ports; loading from the pack library later. Done: every frame a file of its own
+      ports. Done: every frame a file of its own
       (`frames.txt`, `frames/GROUP/NAME.png`), drawn from on loading; packs with a
-      `pack.toml`, checked by `ouro-pack` when added (2026-12-10). Next: frames in a
+      `pack.toml`, checked by `ouro-pack` when added (2026-12-10); "Get packs online..." installs from the
+      pack library (2026-12-10). Next: frames in a
       whole multiple of their size (a renderer above 512 × 364); with it, datasets that
       bring whole sheets instead of frames (both games): `files()` in games.rs cuts a
       dataset's sheet into its frames by the frame list before laying it over the pack,
@@ -65,7 +66,7 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 ## Game library (ouro-framework; decided 2026-11-19)
 - [ ] While a file is dragged over the window: the drop overlay of the mockup (SDL3's
       drop position events)
-- [ ] The pack library (server) behind "Get packs online..."
+- [ ] Installed packs the pack library no longer has: marked in the game library
 
 ## Sammy the Cyclebot (decided 2026-11-13: in this repository; NOTES-Sammy.md)
 - [ ] Play it further in MAME (`re/tools/make_mame_disk.sh sammy`, NOTES-Sammy.md

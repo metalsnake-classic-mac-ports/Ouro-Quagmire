@@ -18,6 +18,7 @@ mod audio;
 mod credits;
 mod fade;
 mod games;
+mod get_packs;
 mod keys;
 mod menu;
 mod movie;

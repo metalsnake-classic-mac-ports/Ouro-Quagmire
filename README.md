@@ -84,13 +84,23 @@ texts), and the library says what is wrong if it does not. When switched
 on (Space), its files are loaded over the game's pack; a pack added is
 switched on at once, unless Options → Packs Added says Left Off. A newer
 version of a pack replaces the older one. Packs are kept in the settings
-folder (`Ouro Quagmire/packs/`). Not yet: level packs and pictures at a
-larger size. The originals took no add-on files, so the library adds only
+folder (`Ouro Quagmire/packs/`).
+
+"Get packs online..." shows the packs of the pack library
+(github.com/metalsnake-classic-mac-ports/ouro-packs; every pack there was
+checked and approved) for the game chosen: each with its preview,
+authors, licence, size and description, marked when installed or when a
+newer version is there (Update). Return or the button installs it, with
+the same checks as a pack added by hand. The game goes online only on
+this screen. Not yet: level packs and pictures at a larger size. The originals took no add-on files, so the library adds only
 Ouro packs.
 
 `OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in
 another folder instead of SDL's preference folder (for tests or a fresh
 start).
+`OURO_PACKS_INDEX=<url>` reads the pack library's index from another
+address (for tests with a library of one's own; plain HTTP only from this
+computer).
 
 ## Building
 
