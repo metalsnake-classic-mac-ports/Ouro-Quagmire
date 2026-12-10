@@ -4,20 +4,21 @@
 //! dropped on the window or chosen in the file browser.
 //!
 //! The packs: both games' packs are built into the program; packs added
-//! by the player are kept in SDL's pref folder (`Ouro Quagmire/packs/`).
-//! Each is a dataset of the game its `pack.txt` names (rule 8 of the
-//! ports): when on, its files are loaded over the game's pack, file by
-//! file. `library.txt` there keeps the game played last and the datasets
-//! switched on.
+//! by the player are kept in SDL's pref folder (`Ouro Quagmire/packs/`,
+//! as `<id>-<version>.zip`). Each is a fan dataset (rule 8 of the ports;
+//! the format is ouro-packs' FORMAT.md) of the game its `pack.toml`
+//! names, checked by `ouro-pack` when it is added: when on, its files are
+//! loaded over the game's pack, file by file. `library.txt` there keeps
+//! the game played last and the datasets switched on.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use ouro_ui::{Ink, Key, Mark, Rect, Role, Theme};
 use quagmire_core::rect::Rect as QdRect;
-use quagmire_data::pack::{decode_png, pack_txt, read_zip};
+use quagmire_data::pack::{decode_png, read_zip, read_zip_some};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::Scancode;
 
@@ -86,26 +87,27 @@ pub enum Choice {
     Play(GameId, Start),
 }
 
-/// What a pack's `pack.txt` says: its game and name.
+/// What a pack's `pack.toml` says that the library needs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PackInfo {
     game: GameId,
+    id: String,
+    version: ouro_pack::semver::Version,
     name: String,
 }
 
-/// The game and name in a `pack.txt` (`game Sammy the Cyclebot`: Sammy,
-/// else Quagmire; `name ...`, else `fallback`).
-fn pack_info(text: &str, fallback: &str) -> PackInfo {
-    let mut info = PackInfo { game: GameId::Quagmire, name: fallback.to_string() };
-    for line in text.lines().skip(1) {
-        if line == crate::sammy::MARK {
-            info.game = GameId::Sammy;
-        }
-        if let Some(name) = line.strip_prefix("name ") {
-            info.name = name.trim().to_string();
-        }
+impl PackInfo {
+    /// The file it is kept as in the packs folder.
+    fn file(&self) -> String {
+        format!("{}-{}.zip", self.id, self.version)
     }
-    info
+}
+
+/// What the manifest in a pack's zip says, if it is a pack for one of the
+/// two games.
+fn pack_info(zip_file: impl std::io::Read + std::io::Seek) -> Option<PackInfo> {
+    let manifest = ouro_pack::read_manifest(zip_file).ok()?;
+    Some(PackInfo { game: GameId::from_id(&manifest.game)?, id: manifest.id, version: manifest.version, name: manifest.name })
 }
 
 /// What a file is, for adding: an Ouro pack and its game.
@@ -114,9 +116,7 @@ fn what_file(path: &Path) -> Option<PackInfo> {
     if !is_zip {
         return None;
     }
-    let text = pack_txt(std::fs::File::open(path).ok()?)?;
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    Some(pack_info(&text, &stem))
+    pack_info(std::fs::File::open(path).ok()?)
 }
 
 fn note(path: &Path) -> Option<String> {
@@ -183,25 +183,55 @@ struct Installed {
 }
 
 fn installed() -> Vec<Installed> {
-    let Some(dir) = packs_dir() else { return Vec::new() };
-    let Ok(entries) = std::fs::read_dir(&dir) else { return Vec::new() };
+    packs_dir().map(|dir| installed_in(&dir)).unwrap_or_default()
+}
+
+/// The packs in `dir`; files that are not packs (older datasets with only
+/// a `pack.txt`) are passed over.
+fn installed_in(dir: &Path) -> Vec<Installed> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<Installed> =
         entries.flatten().filter_map(|e| Some(Installed { file: e.file_name().to_string_lossy().into_owned(), info: what_file(&e.path())? })).collect();
     v.sort_by_key(|s| s.info.name.to_lowercase());
     v
 }
 
-/// Copy a pack into the packs folder and switch it on; returns its info.
-fn install(path: &Path, kept: &mut Kept) -> Result<PackInfo> {
-    let info = what_file(path).with_context(|| format!("not an Ouro pack: {}", path.display()))?;
-    let dir = packs_dir().context("no pref folder")?;
-    std::fs::create_dir_all(&dir)?;
-    let file = path.file_name().context("no file name")?.to_string_lossy().into_owned();
-    std::fs::copy(path, dir.join(&file)).with_context(|| path.display().to_string())?;
-    if !kept.on.contains(&file) {
+/// Check the pack at `path` and copy it into `dir` (an older version of it
+/// is replaced, on if it was); a new pack is switched on if `switch_on`
+/// (the option "Packs Added"). Err: why it was not added.
+fn install(path: &Path, dir: &Path, packs: &Packs, kept: &mut Kept, switch_on: bool) -> std::result::Result<PackInfo, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let manifest = ouro_pack::read_manifest(std::io::Cursor::new(&bytes)).map_err(|problems| problems.join("; "))?;
+    let Some(game) = GameId::from_id(&manifest.game) else { return Err(format!("a pack for {}, not for Quagmire or Sammy", manifest.game)) };
+    if manifest.kind == ouro_pack::Kind::Levels {
+        return Err("level packs cannot be played yet".to_string());
+    }
+    // the renderer draws the original's size only (TODO.md: frames in a
+    // whole multiple of their size)
+    if manifest.scale != 1 {
+        return Err(format!("pictures at {} times the size cannot be shown yet", manifest.scale));
+    }
+    let report = ouro_pack::check(&bytes, &packs.catalogue(game)?);
+    if !report.ok() {
+        for problem in &report.problems {
+            eprintln!("{}: {problem}", path.display());
+        }
+        return Err(report.problems[0].clone());
+    }
+    let info = PackInfo { game, id: manifest.id, version: manifest.version, name: manifest.name };
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    // the versions of it already here go; the new one is on if one of them was
+    let mut was_on = false;
+    for old in installed_in(dir).into_iter().filter(|s| s.info.id == info.id) {
+        was_on |= kept.on.contains(&old.file);
+        kept.on.retain(|f| *f != old.file);
+        let _ = std::fs::remove_file(dir.join(&old.file));
+    }
+    let file = info.file();
+    std::fs::write(dir.join(&file), &bytes).map_err(|e| e.to_string())?;
+    if (was_on || switch_on) && !kept.on.contains(&file) {
         kept.on.push(file);
     }
-    kept.save();
     Ok(info)
 }
 
@@ -224,18 +254,37 @@ impl Packs {
     }
 
     /// The game's files: its pack with the datasets switched on over it
-    /// (their `pack.txt` aside).
+    /// (their manifest and preview aside).
     pub fn files(&self, game: GameId) -> BTreeMap<String, Vec<u8>> {
+        match packs_dir() {
+            Some(dir) => self.files_with(game, &dir, &Kept::load()),
+            None => self.base(game).clone(),
+        }
+    }
+
+    /// The game's files with the packs in `dir` that `kept` has on.
+    fn files_with(&self, game: GameId, dir: &Path, kept: &Kept) -> BTreeMap<String, Vec<u8>> {
         let mut files = self.base(game).clone();
-        let kept = Kept::load();
-        let Some(dir) = packs_dir() else { return files };
-        for set in installed().into_iter().filter(|s| s.info.game == game && kept.on.contains(&s.file)) {
-            match std::fs::read(dir.join(&set.file)).map_err(anyhow::Error::from).and_then(|b| Ok(read_zip(&b)?)) {
-                Ok(over) => files.extend(over.into_iter().filter(|(name, _)| name != "pack.txt")),
+        let game_file = |name: &str| name != ouro_pack::manifest::FILE && name != ouro_pack::check::PREVIEW;
+        for set in installed_in(dir).into_iter().filter(|s| s.info.game == game && kept.on.contains(&s.file)) {
+            match std::fs::read(dir.join(&set.file)).map_err(anyhow::Error::from).and_then(|b| Ok(read_zip_some(&b, game_file)?)) {
+                Ok(over) => files.extend(over),
                 Err(e) => eprintln!("{}: {e:#}", set.file),
             }
         }
         files
+    }
+
+    /// The catalogue a pack for `game` is checked against: its built-in
+    /// pack, this port's version, its screen.
+    fn catalogue(&self, game: GameId) -> std::result::Result<ouro_pack::Catalogue, String> {
+        let port = ouro_pack::semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())?;
+        let screen = match game {
+            GameId::Quagmire => (crate::render::WIDTH as u32, crate::render::HEIGHT as u32),
+            GameId::Sammy => (crate::sammy::WIDTH as u32, crate::sammy::HEIGHT as u32),
+        };
+        let files = self.base(game).iter().map(|(path, bytes)| (path.as_str(), bytes.as_slice()));
+        ouro_pack::Catalogue::from_files(files, game.id(), port, screen)
     }
 }
 
@@ -542,13 +591,17 @@ pub(crate) fn ui_key(sc: Scancode) -> Option<Key> {
 }
 
 /// Add the pack at `path`: the line for the library's message.
-fn add(path: &Path, kept: &mut Kept) -> String {
-    match install(path, kept) {
-        Ok(info) => format!("Added for {}: {}", info.game.name(), info.name),
+fn add(path: &Path, packs: &Packs, kept: &mut Kept) -> String {
+    let Some(dir) = packs_dir() else { return "No folder for packs".to_string() };
+    let switch_on = crate::settings::Settings::load().packs_on;
+    match install(path, &dir, packs, kept, switch_on) {
+        Ok(info) => {
+            kept.save();
+            format!("Added for {}: {} {}", info.game.name(), info.name, info.version)
+        }
         Err(e) => {
-            eprintln!("adding {}: {e:#}", path.display());
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            format!("Not an Ouro pack: {name}")
+            eprintln!("adding {}: {e}", path.display());
+            format!("Not added: {e}")
         }
     }
 }
@@ -600,7 +653,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
                 Event::Quit { .. } => return Ok(Choice::Quit),
                 Event::KeyDown { scancode: Some(sc), .. } => keys.extend(ui_key(sc)),
                 Event::DropFile { filename, .. } => {
-                    library.message = Some(add(Path::new(&filename), &mut kept));
+                    library.message = Some(add(Path::new(&filename), packs, &mut kept));
                     browser = None;
                     library = rebuilt(library, packs, &kept, &saved);
                     looks = looks_now();
@@ -635,7 +688,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
         match picked {
             Some(ouro_ui::browser::Action::Pick(path)) => {
                 browser = None;
-                let message = add(&path, &mut kept);
+                let message = add(&path, packs, &mut kept);
                 library = rebuilt(library, packs, &kept, &saved);
                 library.message = Some(message);
                 looks = looks_now();
@@ -703,31 +756,92 @@ fn rebuilt(old: ouro_ui::library::Library, packs: &Packs, kept: &Kept, saved: &S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quagmire_data::pack::FORMAT;
 
-    #[test]
-    fn pack_txt_names_game_and_name() {
-        let q = pack_info(&format!("{FORMAT}\n"), "file");
-        assert_eq!(q, PackInfo { game: GameId::Quagmire, name: "file".into() });
-        let s = pack_info(&format!("{FORMAT}\n{}\nname Smooth Sammy\n", crate::sammy::MARK), "file");
-        assert_eq!(s, PackInfo { game: GameId::Sammy, name: "Smooth Sammy".into() });
+    /// A pack for `game` made of `files` with a manifest of `id`,
+    /// `version` and `kind`, and a preview of the game's screen size.
+    fn pack(game: GameId, id: &str, version: &str, kind: &str, files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+        pack_scaled(game, id, version, kind, 1, files)
     }
 
-    /// Files: a Sammy dataset is Sammy's, a zip without a pack's
-    /// `pack.txt` and other files are not packs.
+    fn pack_scaled(game: GameId, id: &str, version: &str, kind: &str, scale: usize, files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+        let manifest = format!(
+            "format = 1\nid = \"{id}\"\nname = \"Pack {id}\"\nversion = \"{version}\"\nkind = \"{kind}\"\nauthors = [\"Test\"]\n\
+             licence = \"CC0-1.0\"\ndescription = \"A test.\"\n[game]\nid = \"{}\"\nport = \"*\"\n[graphics]\nscale = {scale}\n",
+            game.id()
+        );
+        let (width, height) = match game {
+            GameId::Quagmire => (crate::render::WIDTH, crate::render::HEIGHT),
+            GameId::Sammy => (crate::sammy::WIDTH, crate::sammy::HEIGHT),
+        };
+        let (width, height) = (width * scale, height * scale);
+        let preview = quagmire_data::pack::Image { width, height, rgba: vec![255; width * height * 4] };
+        let mut all = BTreeMap::new();
+        all.insert("pack.toml".to_string(), manifest.into_bytes());
+        all.insert("preview.png".to_string(), quagmire_data::pack::encode_png(&preview, false));
+        for (path, bytes) in files {
+            all.insert(path.to_string(), bytes.clone());
+        }
+        quagmire_data::pack::write_zip(&all)
+    }
+
+    /// Adding packs: checked, kept as id-version, a newer version replaces
+    /// the older (on if it was), level packs and broken packs refused.
     #[test]
-    fn what_a_file_is() {
-        let dir = std::env::temp_dir().join(format!("ouro-quagmire-games-{}", std::process::id()));
+    fn adding_packs() {
+        let packs = Packs::load(crate::BUNDLED).unwrap();
+        let dir = std::env::temp_dir().join(format!("ouro-quagmire-packs-{}", std::process::id()));
+        let packs_dir = dir.join("packs");
         std::fs::create_dir_all(&dir).unwrap();
-        let mut files = BTreeMap::new();
-        files.insert("pack.txt".to_string(), format!("{FORMAT}\n{}\n", crate::sammy::MARK).into_bytes());
-        std::fs::write(dir.join("smooth.zip"), quagmire_data::pack::write_zip(&files)).unwrap();
-        files.insert("pack.txt".to_string(), b"a zip of something else\n".to_vec());
-        std::fs::write(dir.join("other.zip"), quagmire_data::pack::write_zip(&files)).unwrap();
+        let picture = "pictures/128.png";
+        let frame = packs.sammy[picture].clone();
+        let write = |name: &str, bytes: Vec<u8>| {
+            std::fs::write(dir.join(name), bytes).unwrap();
+            dir.join(name)
+        };
+        let mut kept = Kept::default();
+
+        let first = write("first.zip", pack(GameId::Sammy, "smooth", "1.0.0", "mod", &[(picture, frame.clone())]));
+        assert_eq!(what_file(&first).map(|i| i.game), Some(GameId::Sammy));
+        assert_eq!(note(&first).as_deref(), Some("Ouro pack for Sammy the Cyclebot"));
+        let info = install(&first, &packs_dir, &packs, &mut kept, true).unwrap();
+        assert_eq!(info.file(), "smooth-1.0.0.zip");
+        assert_eq!(kept.on, ["smooth-1.0.0.zip"]);
+
+        let second = write("second.zip", pack(GameId::Sammy, "smooth", "1.1.0", "mod", &[(picture, frame.clone())]));
+        install(&second, &packs_dir, &packs, &mut kept, false).unwrap();
+        let here: Vec<String> = installed_in(&packs_dir).into_iter().map(|s| s.file).collect();
+        assert_eq!(here, ["smooth-1.1.0.zip"], "the older version goes");
+        assert_eq!(kept.on, ["smooth-1.1.0.zip"], "on, as the older one was");
+        // the pack's file is played, its manifest and preview are not game files
+        let inverted = b"The end, as a fan wrote it.\n".to_vec();
+        let third = write("third.zip", pack(GameId::Sammy, "smooth", "1.2.0", "mod", &[("texts/ending.txt", inverted.clone())]));
+        install(&third, &packs_dir, &packs, &mut kept, true).unwrap();
+        let files = packs.files_with(GameId::Sammy, &packs_dir, &kept);
+        assert_eq!(files["texts/ending.txt"], inverted);
+        assert!(!files.contains_key("pack.toml") && !files.contains_key("preview.png"));
+        kept.on.clear();
+        assert_eq!(packs.files_with(GameId::Sammy, &packs_dir, &kept)["texts/ending.txt"], packs.sammy["texts/ending.txt"], "off: the game's own");
+        kept.on.push("smooth-1.2.0.zip".into());
+
+        let off = write("off.zip", pack(GameId::Quagmire, "other", "1.0.0", "mod", &[]));
+        install(&off, &packs_dir, &packs, &mut kept, false).unwrap();
+        assert_eq!(kept.on.len(), 1, "a new pack stays off with the option off");
+
+        let levels = write("levels.zip", pack(GameId::Sammy, "more", "1.0.0", "levels", &[]));
+        assert!(install(&levels, &packs_dir, &packs, &mut kept, true).unwrap_err().contains("level packs"));
+        let high = write("high.zip", pack_scaled(GameId::Quagmire, "high", "1.0.0", "mod", 2, &[]));
+        assert!(install(&high, &packs_dir, &packs, &mut kept, true).unwrap_err().contains("2 times"));
+        // a frame of the wrong size
+        let small = quagmire_data::pack::encode_png(&quagmire_data::pack::Image { width: 1, height: 1, rgba: vec![0; 4] }, true);
+        let broken = write("broken.zip", pack(GameId::Sammy, "broken", "1.0.0", "mod", &[(picture, small)]));
+        assert!(install(&broken, &packs_dir, &packs, &mut kept, true).unwrap_err().contains("pictures/128.png"));
+        // an old dataset with only a pack.txt is not a pack any more
+        let mut old = BTreeMap::new();
+        old.insert("pack.txt".to_string(), format!("{}\n{}\n", quagmire_data::pack::FORMAT, crate::sammy::MARK).into_bytes());
+        let old = write("old.zip", quagmire_data::pack::write_zip(&old));
+        assert_eq!(what_file(&old), None);
+        assert!(install(&old, &packs_dir, &packs, &mut kept, true).is_err());
         std::fs::write(dir.join("notes.txt"), b"text").unwrap();
-        assert_eq!(what_file(&dir.join("smooth.zip")), Some(PackInfo { game: GameId::Sammy, name: "smooth".into() }));
-        assert_eq!(note(&dir.join("smooth.zip")).as_deref(), Some("Ouro pack for Sammy the Cyclebot"));
-        assert_eq!(what_file(&dir.join("other.zip")), None);
         assert_eq!(what_file(&dir.join("notes.txt")), None);
         std::fs::remove_dir_all(&dir).unwrap();
     }

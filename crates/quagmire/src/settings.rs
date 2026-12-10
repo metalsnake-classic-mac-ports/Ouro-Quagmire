@@ -52,6 +52,9 @@ pub struct Settings {
     /// whole | fill | original`)
     pub scaling: Scaling,
     pub fullscreen: bool,
+    /// A pack added in the game library is switched on at once (the
+    /// port's; `packs_on = on | off`)
+    pub packs_on: bool,
 }
 
 /// How the picture is scaled to the window or the screen.
@@ -128,7 +131,7 @@ pub const DEFAULT_KEYS: [Scancode; KEYS] = [Scancode::A, Scancode::D, Scancode::
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full, fix_crawler: true, sound: true, scaling: Scaling::Whole, fullscreen: false }
+        Settings { keys: DEFAULT_KEYS, pad: DEFAULT_PAD, edge: Edge::Full, fix_crawler: true, sound: true, scaling: Scaling::Whole, fullscreen: false, packs_on: true }
     }
 }
 
@@ -194,6 +197,7 @@ impl Settings {
                 ("sound", v) => s.sound = v != "off",
                 ("scaling", v) => s.scaling = Scaling::ALL.into_iter().find(|sc| sc.word() == v).unwrap_or(Scaling::Whole),
                 ("fullscreen", v) => s.fullscreen = v == "on",
+                ("packs_on", v) => s.packs_on = v != "off",
                 _ => {}
             }
         }
@@ -212,7 +216,13 @@ impl Settings {
         let mut text: String = KEY_NAMES.iter().zip(self.keys).map(|(n, k)| format!("{n} = {}\n", k.name())).collect();
         text.extend(PAD_NAMES.iter().zip(self.pad).map(|(n, p)| format!("{n} = {}\n", p.id())));
         let on = |b: bool| if b { "on" } else { "off" };
-        text.push_str(&format!("sound = {}\nscaling = {}\nfullscreen = {}\n", on(self.sound), self.scaling.word(), on(self.fullscreen)));
+        text.push_str(&format!(
+            "sound = {}\nscaling = {}\nfullscreen = {}\npacks_on = {}\n",
+            on(self.sound),
+            self.scaling.word(),
+            on(self.fullscreen),
+            on(self.packs_on)
+        ));
         if self.edge != Edge::default() {
             text.push_str(&format!("debug_platform_edge = {}\n", self.edge.id()));
         }
@@ -246,7 +256,7 @@ mod tests {
 
     #[test]
     fn round_trip_through_the_file() {
-        let mut s = Settings { sound: false, scaling: Scaling::Original, fullscreen: true, edge: Edge::Original, fix_crawler: false, ..Settings::default() };
+        let mut s = Settings { sound: false, scaling: Scaling::Original, fullscreen: true, packs_on: false, edge: Edge::Original, fix_crawler: false, ..Settings::default() };
         s.set_key(0, Scancode::J);
         assert_eq!(Settings::parse(&s.text()), s);
         assert_eq!(Settings::parse(""), Settings::default());

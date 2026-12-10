@@ -42,7 +42,7 @@ The program starts in the game library, which lists Quagmire and Sammy the
 Cyclebot, each drawn in its game's style. The game played last is chosen,
 and Return continues it. Play starts a new game; "Title and menu" opens the
 game's title with its menu: New Game, Levels (any level, with your times),
-Options (sound, scaling, full screen, the keys), the original's Help and
+Options (sound, scaling, full screen, packs added on or off, the keys), the original's Help and
 Quit. Esc on a game's title goes back to the library.
 
 As in all Ouro ports, the deaths are counted instead of lives, leaving a
@@ -74,14 +74,19 @@ overwritten: it is kept as `continue.unreadable` in the settings folder.
 ### Packs and fan datasets
 Both games' data, `data/ouro-quagmire-data.zip` and
 `data/ouro-sammy-data.zip` (PNG, WAV, text), are built into the program.
-More packs are added in the library: drop an Ouro pack (a zip with its
-`pack.txt`) on the window, or choose "Add from a file..." (a file browser
-that works in full screen and with a gamepad). An added pack is a dataset
-of the game its `pack.txt` names (`game Sammy the Cyclebot`, else
-Quagmire; `name ...` for its name); when switched on (Space), its files are
-loaded over the game's pack. They are kept in the settings folder
-(`Ouro Quagmire/packs/`). The originals took no add-on files, so the
-library adds only Ouro packs.
+More packs are added in the library: drop an Ouro pack on the window, or
+choose "Add from a file..." (a file browser that works in full screen and
+with a gamepad). An Ouro pack is a zip with a `pack.toml` that names its
+game, its name, version, authors and licence (the format of the Ouro
+ports, described in ouro-packs' FORMAT.md). It is checked when added: it
+may only replace the game's own files (pictures at their size, sounds,
+texts), and the library says what is wrong if it does not. When switched
+on (Space), its files are loaded over the game's pack; a pack added is
+switched on at once, unless Options → Packs Added says Left Off. A newer
+version of a pack replaces the older one. Packs are kept in the settings
+folder (`Ouro Quagmire/packs/`). Not yet: level packs and pictures at a
+larger size. The originals took no add-on files, so the library adds only
+Ouro packs.
 
 `OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in
 another folder instead of SDL's preference folder (for tests or a fresh

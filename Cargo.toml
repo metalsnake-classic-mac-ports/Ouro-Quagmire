@@ -13,6 +13,8 @@ quagmire-core = { path = "crates/quagmire-core" }
 quagmire-data = { path = "crates/quagmire-data" }
 # the screens shared by the Ouro ports (the repository next to this one)
 ouro-ui = { path = "../ouro-framework/crates/ouro-ui" }
+# fan datasets: their manifest and checks (rule 8)
+ouro-pack = { path = "../ouro-framework/crates/ouro-pack" }
 thiserror = "2"
 anyhow = "1"
 sdl3 = "0.20"

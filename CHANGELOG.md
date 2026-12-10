@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Options → Packs Added: a pack added in the game library is switched on at once (as
+  before), or left off.
+
+### Changed
+
+- Packs are now Ouro packs with a `pack.toml` (name, version, authors, licence, game), the
+  format shared by all Ouro ports. They are checked when added; the library says what is
+  wrong with a pack it refuses. A newer version of a pack replaces the older one.
+
+### Removed
+
+- Packs with only a `pack.txt` (made before) are no longer read.
+
 ## [0.1.0] - 2026-12-02
 
 The first release: Quagmire (1993) and Sammy the Cyclebot (1995) in one program.

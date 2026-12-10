@@ -1955,14 +1955,19 @@ Rust workspace (see README). What is ported and tested:
   the game played last (`library.txt`: `last = ...`), so Return is
   Continue; Esc on Quagmire's title (from the library) and in Sammy go
   back to it. Both packs are built in.
-- **Fan datasets loaded over the pack** (rule 8, first step): a pack
-  dropped on the library or chosen in its file browser (full screen,
-  gamepad) is copied into `Ouro Quagmire/packs/`; it belongs to the game
-  its `pack.txt` names (`game Sammy the Cyclebot`, else Quagmire) and has
-  the name of its `name` line. Switched on (`on = file.zip` in
-  `library.txt`), its files replace the pack's of the same name; its
-  `pack.txt` does not. The dataset's own config file (licence, version,
-  limits) is still to come.
+- **Fan datasets loaded over the pack** (rule 8): a pack dropped on the
+  library or chosen in its file browser (full screen, gamepad) is checked
+  by `ouro-pack` (ouro-framework; the format in ouro-packs' FORMAT.md)
+  against a catalogue made from the game's built-in pack, this port's
+  version and the game's screen (Quagmire 512 × 364, Sammy 640 × 480), and
+  copied into `Ouro Quagmire/packs/` as `<id>-<version>.zip`; an older
+  version of it goes (on if it was). Its `pack.toml` names the game
+  (`quagmire` or `sammy`). Switched on (`on = file.zip` in `library.txt`),
+  its files replace the pack's of the same path; its `pack.toml` and
+  `preview.png` do not. Refused for now: level packs, and `scale` above 1
+  (the renderer draws the original's size). Datasets with only a
+  `pack.txt` (before 2026-12-10) are no longer read. The option Packs
+  Added (`packs_on`, on at first) switches a new pack on at once.
 - **Continue only for a game this version can read**: a save from an
   older version may not load (the core's state changed: a save of
   2026-11-13 fails on an array that grew from 11 to 21); the menu and

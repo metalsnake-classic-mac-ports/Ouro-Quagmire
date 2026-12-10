@@ -30,7 +30,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       animation steps, sounds, levels with higher limits (10 platforms, 7 enemies, 6 items,
       5 movers, 3 teleporters, 50 levels...), a config file in the format shared by the
       ports; loading from the pack library later. Done: every frame a file of its own
-      (`frames.txt`, `frames/GROUP/NAME.png`), drawn from on loading. Next: frames in a
+      (`frames.txt`, `frames/GROUP/NAME.png`), drawn from on loading; packs with a
+      `pack.toml`, checked by `ouro-pack` when added (2026-12-10). Next: frames in a
       whole multiple of their size (a renderer above 512 × 364); with it, datasets that
       bring whole sheets instead of frames (both games): `files()` in games.rs cuts a
       dataset's sheet into its frames by the frame list before laying it over the pack,
@@ -41,10 +42,9 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       dataset's `133-full.png` as the extract tool does. The cutting moves from
       quagmire-original's pack.rs into quagmire-data, shared by both. Frames for facing left
       (`robot/stand-left.png`, else mirrored), more animation steps between two of the
-      game's (`roll-1+1.png`, `roll-1+2.png`... shown between game frames, rule 7), the
-      dataset's config file (name, author, licence, version, limits), a dataset folder
-      (a zip is loaded over the pack since 2026-11-19: the game library); then the sheets
-      can leave the pack
+      game's (`roll-1+1.png`, `roll-1+2.png`... shown between game frames, rule 7; then in
+      ouro-pack's catalogue too), a dataset folder; then the sheets can leave the pack.
+      Packs with `scale` above 1 are refused until the renderer draws them
 
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared

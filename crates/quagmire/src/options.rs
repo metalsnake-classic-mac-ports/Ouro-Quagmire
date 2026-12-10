@@ -1,6 +1,7 @@
 //! The options page of both games' menus (ouro-ui's `options`, the Ouro
 //! ports' rule 9): the sound (the original's Game → Sound), the picture's
-//! scaling and full screen (the port's), the keys page, and with `--debug`
+//! scaling, full screen and whether a pack added is switched on (the
+//! port's), the keys page, and with `--debug`
 //! the options for comparing with the original (the platform edges, the
 //! crawler's frames; BUGS.md). One setting for both games.
 
@@ -13,6 +14,8 @@ pub enum Item {
     Sound,
     Scaling,
     Fullscreen,
+    /// A pack added in the game library switched on at once
+    PacksOn,
     /// The keys page
     Keys,
     Edge,
@@ -23,7 +26,7 @@ pub enum Item {
 
 /// The rows; the debug options only with `--debug`.
 pub fn items(debug: bool) -> Vec<Item> {
-    let mut v = vec![Item::Sound, Item::Scaling, Item::Fullscreen, Item::Keys];
+    let mut v = vec![Item::Sound, Item::Scaling, Item::Fullscreen, Item::PacksOn, Item::Keys];
     if debug {
         v.extend([Item::Edge, Item::Crawler]);
     }
@@ -42,13 +45,14 @@ pub fn rows(items: &[Item], s: &Settings) -> Vec<Row> {
                 "The picture by whole multiples, as large as the window allows, or not scaled",
             ),
             Item::Fullscreen => Row::setting("Full Screen", on_off(s.fullscreen), "The whole screen, or a window"),
+            Item::PacksOn => Row::setting("Packs Added", if s.packs_on { "Switched On" } else { "Left Off" }, "A pack added in the game library is used at once, or left off"),
             Item::Keys => Row::action("Set Controls...", "The keys and gamepad buttons of both games"),
             // BUGS.md: the original leaves the red platforms' right ends
             // with a white top edge
             Item::Edge => Row::setting("Platform Edges", s.edge.name(), "Debug: the red platforms' edges as the original draws them, or fixed"),
             // BUGS.md: the original never shows the crawler's middle frame
             Item::Crawler => Row::setting("Crawler Frames", if s.fix_crawler { "Fixed" } else { "Original" }, "Debug: the crawler's middle frame shown, or never as in the original"),
-            Item::Defaults => Row::action("Defaults", "Sound, scaling and full screen as at first (the keys stay)"),
+            Item::Defaults => Row::action("Defaults", "Sound, scaling, full screen and packs as at first (the keys stay)"),
         })
         .collect()
 }
@@ -63,6 +67,7 @@ pub fn change(s: &mut Settings, item: Item, step: i32) {
             s.scaling = all[(k + step).rem_euclid(all.len() as i32) as usize];
         }
         Item::Fullscreen => s.fullscreen = !s.fullscreen,
+        Item::PacksOn => s.packs_on = !s.packs_on,
         Item::Edge => {
             let all = crate::settings::Edge::ALL;
             let k = all.iter().position(|&e| e == s.edge).unwrap_or(0) as i32;
@@ -71,7 +76,7 @@ pub fn change(s: &mut Settings, item: Item, step: i32) {
         Item::Crawler => s.fix_crawler = !s.fix_crawler,
         Item::Defaults => {
             let d = Settings::default();
-            *s = Settings { sound: d.sound, scaling: d.scaling, fullscreen: d.fullscreen, ..*s };
+            *s = Settings { sound: d.sound, scaling: d.scaling, fullscreen: d.fullscreen, packs_on: d.packs_on, ..*s };
         }
         Item::Keys => {}
     }
@@ -99,6 +104,6 @@ mod tests {
         assert!(s.scaling == crate::settings::Scaling::Whole && s.sound);
         assert_eq!(s.keys[0], sdl3::keyboard::Scancode::J, "the keys stay");
         assert!(!items(false).contains(&Item::Edge));
-        assert_eq!(rows(&items(true), &s).len(), 7);
+        assert_eq!(rows(&items(true), &s).len(), 8);
     }
 }
