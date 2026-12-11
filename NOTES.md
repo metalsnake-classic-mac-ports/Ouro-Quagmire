@@ -2183,6 +2183,17 @@ Rust workspace (see README). What is ported and tested:
   replaces the old one). Tested: forks, lanes, the keys, an exact restore, saving and loading
   (`forks_and_restores`); checked in the running window (OURO_KEYS /
   OURO_SHOT, a test aid in `main.rs`).
+  Pictures are kept at the scale they were drawn at (high-res packs,
+  2026-12-11): a PNG at scale 2 is twice the original's size. The
+  window's width over the original's (512 Quagmire, 640 Sammy) tells
+  the scale on loading (1, 2 or 4, else the save is not read; every
+  picture's size must go by it). A game kept at another scale than the
+  packs give now is converted: enlarged pixel for pixel, or made smaller
+  by each block's mean (`timeline::at_scale`); a game of the original's
+  pictures comes back exactly either way. Tested: kept at 1, 2, 4 and
+  loaded at another, then played on, against the game at scale 1
+  enlarged (`kept_at_one_scale_and_loaded_at_another`, Sammy's
+  `a_restored_game_plays_on_the_same`).
 - **The test aid's shot** (`main.rs`, `Sys::step`; 2026-11-19): runs
   with OURO_KEYS sometimes seemed to lose keys - the same keys gave the
   menu in one run, the help in the next. Checked one guess at a time:

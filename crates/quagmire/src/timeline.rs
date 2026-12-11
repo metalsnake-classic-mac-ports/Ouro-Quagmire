@@ -41,6 +41,9 @@ const BASE: &str = "offscreen";
 /// (`offscreen` and `window` at least; the window is what the timeline
 /// shows) and the rest as JSON.
 pub trait Kept: Sized {
+    /// The window's width in the original's pixels: a kept window's width
+    /// tells the scale its pictures were kept at.
+    const WIDTH: usize;
     fn pictures(&self) -> Vec<(String, &Canvas)>;
     fn rest(&self) -> serde_json::Value {
         serde_json::Value::Null
@@ -49,7 +52,7 @@ pub trait Kept: Sized {
     /// for the previews of a saved or kept window.
     fn texts(game: &Game, fonts: &crate::text::Fonts) -> Vec<crate::text::Line>;
     /// The screen from its pictures and rest, for `game` (its level's
-    /// pictures).
+    /// pictures); the pictures are all at one scale ([`rescaled`]).
     fn restored(pictures: BTreeMap<String, Canvas>, rest: serde_json::Value, game: &Game) -> Result<Self>;
 }
 
@@ -105,6 +108,62 @@ pub fn unpng(data: &[u8]) -> Result<Canvas> {
     Ok(c)
 }
 
+/// The scales a picture is kept at.
+const SCALES: [usize; 3] = [1, 2, 4];
+
+/// Kept pictures (read at scale 1, their pixels as they are) marked with
+/// the scale they were kept at: the window's width over the original's
+/// `width`; an error when it is none of 1, 2, 4 or a picture's size does
+/// not go by it.
+pub fn marked(mut pictures: BTreeMap<String, Canvas>, width: usize) -> Result<BTreeMap<String, Canvas>> {
+    let window = pictures.get(WINDOW).ok_or_else(|| anyhow!("no {WINDOW} picture"))?;
+    let own = SCALES.into_iter().find(|&k| window.width == width * k).ok_or_else(|| anyhow!("{WINDOW}: {} wide, not {width} at a scale", window.width))?;
+    for (name, c) in pictures.iter_mut() {
+        if !c.width.is_multiple_of(own) || !c.height.is_multiple_of(own) {
+            return Err(anyhow!("{name}: {} x {} is not at scale {own}", c.width, c.height));
+        }
+        c.scale = own;
+    }
+    Ok(pictures)
+}
+
+/// A picture at another scale: enlarged pixel for pixel, or made smaller
+/// by the mean of each block (a game kept with a high-res pack played on
+/// without it).
+pub fn at_scale(c: Canvas, scale: usize) -> Canvas {
+    let (width, height) = c.logical();
+    let mut out = Canvas::scaled(width, height, scale);
+    if scale >= c.scale {
+        let k = scale / c.scale;
+        for y in 0..out.height {
+            for x in 0..out.width {
+                out.rgb[y * out.width + x] = c.rgb[(y / k) * c.width + x / k];
+            }
+        }
+    } else {
+        let k = c.scale / scale;
+        for y in 0..out.height {
+            for x in 0..out.width {
+                // the mean of the k x k block under the new pixel
+                let mut sum = [0u32; 3];
+                for by in 0..k {
+                    for bx in 0..k {
+                        let p = c.rgb[(y * k + by) * c.width + x * k + bx];
+                        (0..3).for_each(|i| sum[i] += p[i] as u32);
+                    }
+                }
+                out.rgb[y * out.width + x] = sum.map(|v| ((v + (k * k / 2) as u32) / (k * k) as u32) as u8);
+            }
+        }
+    }
+    out
+}
+
+/// Kept pictures, [`marked`] with their scale, at `scale`.
+pub fn rescaled(pictures: BTreeMap<String, Canvas>, scale: usize) -> BTreeMap<String, Canvas> {
+    pictures.into_iter().map(|(name, c)| (name, if c.scale == scale { c } else { at_scale(c, scale) })).collect()
+}
+
 fn xor(a: &Canvas, b: &Canvas) -> Canvas {
     let mut c = a.clone();
     for (p, q) in c.rgb.iter_mut().zip(&b.rgb) {
@@ -126,8 +185,9 @@ fn diffed<'a>(pictures: &'a [(String, &'a Canvas)]) -> Vec<(String, std::borrow:
         .collect()
 }
 
-/// A snapshot's pictures by name, the window as it was.
-fn pictures(n: &Node) -> Result<BTreeMap<String, Canvas>> {
+/// A snapshot's pictures by name, the window as it was, at the scale they
+/// were kept at (the original's window `width` tells it).
+fn pictures(n: &Node, width: usize) -> Result<BTreeMap<String, Canvas>> {
     let mut out = BTreeMap::new();
     for p in &n.pictures {
         out.insert(p.name.clone(), unpng(&p.png)?);
@@ -139,7 +199,7 @@ fn pictures(n: &Node) -> Result<BTreeMap<String, Canvas>> {
         let w = xor(w, b);
         out.insert(WINDOW.into(), w);
     }
-    Ok(out)
+    marked(out, width)
 }
 
 impl Timeline {
@@ -193,12 +253,13 @@ impl Timeline {
         }
     }
 
-    /// The game and screen of snapshot `k`; the game goes on from it.
-    pub fn restore<S: Kept>(&mut self, k: usize, scripts: &[Script]) -> Result<(Game, S)> {
+    /// The game and screen of snapshot `k`, its pictures at `scale` (the
+    /// assets' now); the game goes on from it.
+    pub fn restore<S: Kept>(&mut self, k: usize, scripts: &[Script], scale: usize) -> Result<(Game, S)> {
         let n = self.nodes.get(k).filter(|n| !n.gone).ok_or_else(|| anyhow!("no snapshot {k}"))?;
         let mut game = n.game.clone();
         game.scripts = scripts.to_vec();
-        let screen = S::restored(pictures(n)?, n.rest.clone(), &game)?;
+        let screen = S::restored(rescaled(pictures(n, S::WIDTH)?, scale), n.rest.clone(), &game)?;
         self.current = Some(k);
         self.next_at = game.frames + EVERY;
         self.last.clear();
@@ -228,7 +289,7 @@ impl Timeline {
     pub fn window<S: Kept>(&mut self, k: usize, fonts: &crate::text::Fonts) -> Option<&Canvas> {
         if self.preview.as_ref().is_none_or(|p| p.0 != k) {
             let n = self.nodes.get(k).filter(|n| !n.gone)?;
-            let w = pictures(n).ok()?.remove(WINDOW)?;
+            let w = pictures(n, S::WIDTH).ok()?.remove(WINDOW)?;
             self.preview = Some((k, crate::with_text(&w, fonts, &S::texts(&n.game, fonts))));
         }
         self.preview.as_ref().map(|p| &p.1)
@@ -343,7 +404,7 @@ fn local_hms(unix: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render::Screen;
+    use crate::render::{Screen, WIDTH};
     use quagmire_core::game::Input;
 
     /// Four snapshots, back to the second, two more: a fork in a second
@@ -371,7 +432,7 @@ mod tests {
             }
         }
         assert_eq!(t.nodes.len(), 4);
-        let (g2, s2): (Game, Screen) = t.restore(1, &scripts).unwrap();
+        let (g2, s2): (Game, Screen) = t.restore(1, &scripts, 1).unwrap();
         assert_eq!(format!("{:?}{:?}{:?}", g2.robot, g2.level, g2.rng), kept[1].0);
         assert!(s2.window.rgb == kept[1].1);
         g = g2;
@@ -397,9 +458,9 @@ mod tests {
         assert_eq!(u.tree(), t.tree());
         for k in 0..6 {
             assert_eq!(serde_json::to_string(&u.nodes[k].game).unwrap(), serde_json::to_string(&t.nodes[k].game).unwrap());
-            assert!(pictures(&u.nodes[k]).unwrap()[WINDOW].rgb == pictures(&t.nodes[k]).unwrap()[WINDOW].rgb);
+            assert!(pictures(&u.nodes[k], WIDTH).unwrap()[WINDOW].rgb == pictures(&t.nodes[k], WIDTH).unwrap()[WINDOW].rgb);
         }
-        let (g3, s3): (Game, Screen) = u.restore(1, &scripts).unwrap();
+        let (g3, s3): (Game, Screen) = u.restore(1, &scripts, 1).unwrap();
         assert_eq!(format!("{:?}{:?}{:?}", g3.robot, g3.level, g3.rng), kept[1].0);
         assert!(s3.window.rgb == kept[1].1);
         u.snapshot(&g3, &s3);
@@ -418,6 +479,40 @@ mod tests {
 
     /// The oldest snapshots' pictures go beyond `MAX`; on disk only the
     /// pictures no snapshot shares any more are removed.
+    /// A picture enlarged and made smaller again is itself; made smaller,
+    /// each pixel is the mean of its block.
+    #[test]
+    fn pictures_at_another_scale() {
+        let mut c = Canvas::scaled(3, 2, 1);
+        for (k, p) in c.rgb.iter_mut().enumerate() {
+            *p = [k as u8 * 40, 255 - k as u8, 7];
+        }
+        for k in [2, 4] {
+            let big = at_scale(c.clone(), k);
+            assert_eq!((big.width, big.height, big.scale), (3 * k, 2 * k, k));
+            assert_eq!(big.rgb[(k + k - 1) * big.width + 2 * k], c.rgb[3 + 2], "scale {k}: the block of (2, 1)");
+            let back = at_scale(big, 1);
+            assert!(back.rgb == c.rgb && back.scale == 1, "scale {k} and back");
+        }
+        let mut detail = Canvas::scaled(1, 1, 2);
+        detail.rgb = vec![[0, 0, 0], [100, 10, 1], [200, 20, 2], [100, 11, 0]];
+        assert_eq!(at_scale(detail, 1).rgb, vec![[100, 10, 1]]);
+    }
+
+    /// Kept pictures tell their scale by the window's width; a size that
+    /// does not go by one is an error.
+    #[test]
+    fn kept_pictures_marked_with_their_scale() {
+        let picture = |w, h| Canvas::new(w, h);
+        let kept = BTreeMap::from([("window".to_string(), picture(1024, 728)), ("saved0".to_string(), picture(36, 64))]);
+        let marked = marked(kept, 512).unwrap();
+        assert!(marked.values().all(|c| c.scale == 2));
+        assert_eq!(marked["saved0"].logical(), (18, 32));
+        assert!(super::marked(BTreeMap::from([("window".to_string(), picture(1536, 1092))]), 512).is_err(), "scale 3");
+        assert!(super::marked(BTreeMap::from([("window".to_string(), picture(1024, 728)), ("odd".to_string(), picture(5, 4))]), 512).is_err());
+        assert!(super::marked(BTreeMap::from([("offscreen".to_string(), picture(512, 364))]), 512).is_err(), "no window");
+    }
+
     #[test]
     fn dropped_pictures_leave_the_disk() {
         let files = quagmire_data::pack::read_zip(crate::BUNDLED).unwrap();

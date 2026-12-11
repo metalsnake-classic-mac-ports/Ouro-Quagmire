@@ -529,7 +529,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 in_timeline = true;
                 in_menu = false;
             }
-            Some(Action::Rewind(k)) => match timeline.restore(k, &scripts) {
+            Some(Action::Rewind(k)) => match timeline.restore(k, &scripts, assets.scale) {
                 Ok((g, s)) => {
                     game = g;
                     screen = s;
@@ -538,7 +538,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
                 }
                 Err(e) => eprintln!("rewind: {e:#}"),
             },
-            Some(Action::Continue) => match save::load(save::SAMMY, &scripts) {
+            Some(Action::Continue) => match save::load(save::SAMMY, &scripts, assets.scale) {
                 Ok((g, s, t)) => {
                     game = g;
                     screen = s;

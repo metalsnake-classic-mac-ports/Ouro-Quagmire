@@ -967,6 +967,8 @@ fn draw_sprite_shifted(out: &mut Canvas, s: &Sprite, set: i16, assets: &Assets, 
 /// Continue and rewind keep the offscreen and the window (the saved
 /// backgrounds are not kept: they are made again).
 impl crate::timeline::Kept for Screen {
+    const WIDTH: usize = WIDTH;
+
     fn pictures(&self) -> Vec<(String, &Canvas)> {
         vec![("offscreen".into(), &self.offscreen), ("window".into(), &self.window)]
     }
@@ -978,13 +980,16 @@ impl crate::timeline::Kept for Screen {
     fn restored(mut pictures: std::collections::BTreeMap<String, Canvas>, _rest: serde_json::Value, game: &Game) -> Result<Screen> {
         let mut take = |name: &str| {
             let c = pictures.remove(name).ok_or_else(|| anyhow::anyhow!("no {name} picture"))?;
-            if (c.width, c.height) != (WIDTH, HEIGHT) {
-                return Err(anyhow::anyhow!("{name}: picture of {} x {}", c.width, c.height));
+            if c.logical() != (WIDTH, HEIGHT) {
+                return Err(anyhow::anyhow!("{name}: picture of {} x {} at scale {}", c.width, c.height, c.scale));
             }
             Ok(c)
         };
         let offscreen = take("offscreen")?;
         let window = take("window")?;
+        if offscreen.scale != window.scale {
+            return Err(anyhow::anyhow!("offscreen at scale {}, window at {}", offscreen.scale, window.scale));
+        }
         Ok(Screen::restored(offscreen, window, game.picture_serial))
     }
 }
@@ -1037,6 +1042,49 @@ pub(crate) mod tests {
     /// offscreen at 2 are those at 1 enlarged, and so is the picture
     /// between two frames at 0 and 1; halfway a sprite that moved 1 px is
     /// drawn half a pixel of the original (1 px at scale 2) back.
+    /// A game kept for Continue at one scale and loaded at another (a
+    /// high-res pack switched on or off since) comes back enlarged or made
+    /// smaller and plays on as the game at scale 1 does, enlarged.
+    #[test]
+    fn kept_at_one_scale_and_loaded_at_another() {
+        let files = bundled();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let assets: BTreeMap<usize, Assets> = [1, 2, 4].into_iter().map(|k| (k, Assets::load_scaled(&files, k, |_| 1).unwrap())).collect();
+        let input = |frame: i32| Input {
+            ticks: 1000 + 2 * frame,
+            mouse: ((frame * 7 % 480) as i16 + 16, (frame * 3 % 260) as i16 + 16),
+            button: frame % 40 < 3,
+            ..Input::default()
+        };
+        for (kept, loaded) in [(1, 2), (2, 1), (2, 4), (4, 2), (2, 2)] {
+            let mut game = Game::new(scripts.clone(), 1);
+            game.start_level(5, &Input::default());
+            // the game at scale 1 to compare with, and the one kept
+            let (mut reference, mut screen) = (Screen::new(), Screen::at(kept));
+            reference.started(&game, &assets[&1]).unwrap();
+            screen.started(&game, &assets[&kept]).unwrap();
+            for frame in 0..150 {
+                game.frame(&input(frame));
+                reference.update(&game, &assets[&1]).unwrap();
+                screen.update(&game, &assets[&kept]).unwrap();
+            }
+            let dir = std::env::temp_dir().join(format!("ouro-scale-continue-{}-{kept}-{loaded}", std::process::id()));
+            crate::save::save_in(&dir, &game, &screen, &mut crate::timeline::Timeline::default()).unwrap();
+            let (mut restored_game, mut restored, _) = crate::save::load_from::<Screen>(&dir, &scripts, loaded).unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(restored.window.scale, loaded);
+            assert!(restored.window.rgb == enlarged_canvas(&reference.window, loaded).rgb, "{kept} -> {loaded}: the window");
+            assert!(restored.offscreen.rgb == enlarged_canvas(&reference.offscreen, loaded).rgb, "{kept} -> {loaded}: the offscreen");
+            for frame in 150..300 {
+                game.frame(&input(frame));
+                restored_game.frame(&input(frame));
+                reference.update(&game, &assets[&1]).unwrap();
+                restored.update(&restored_game, &assets[&loaded]).unwrap();
+                assert!(restored.window.rgb == enlarged_canvas(&reference.window, loaded).rgb, "{kept} -> {loaded}, frame {frame}: the window");
+            }
+        }
+    }
+
     #[test]
     fn play_at_scale_2_is_play_at_1_enlarged() {
         let files = bundled();

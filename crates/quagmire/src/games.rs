@@ -544,10 +544,17 @@ type Saved = [Option<(Canvas, String)>; 2];
 /// The window as left with its texts (the status bar's) drawn in.
 fn saved_games(fonts: &Fonts) -> Saved {
     GameId::ALL.map(|g| {
-        let (game, window) = crate::save::peek(g.save_folder())?;
-        let texts = match g {
-            GameId::Quagmire => crate::render::Screen::texts(&game, fonts),
-            GameId::Sammy => crate::sammy_screen::Screen::texts(&game, fonts),
+        let (game, window, texts) = match g {
+            GameId::Quagmire => {
+                let (game, window) = crate::save::peek::<crate::render::Screen>(g.save_folder())?;
+                let texts = crate::render::Screen::texts(&game, fonts);
+                (game, window, texts)
+            }
+            GameId::Sammy => {
+                let (game, window) = crate::save::peek::<crate::sammy_screen::Screen>(g.save_folder())?;
+                let texts = crate::sammy_screen::Screen::texts(&game, fonts);
+                (game, window, texts)
+            }
         };
         let screen = crate::with_text(&window, fonts, &texts);
         let deaths = if game.deaths == 1 { "1 death".to_string() } else { format!("{} deaths", game.deaths) };

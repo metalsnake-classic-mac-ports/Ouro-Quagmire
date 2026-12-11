@@ -28,7 +28,7 @@ use quagmire_core::game::Game;
 use quagmire_core::level::Script;
 
 use crate::render::Canvas;
-use crate::timeline::{Kept, Timeline, png, unpng};
+use crate::timeline::{Kept, Timeline, marked, png, rescaled, unpng};
 
 /// The games' folders in the pref folder.
 pub const QUAGMIRE: &str = "continue";
@@ -107,7 +107,7 @@ pub fn save<S: Kept>(game_folder: &str, game: &Game, screen: &S, timeline: &mut 
     save_in(&d, game, screen, timeline)
 }
 
-fn save_in<S: Kept>(d: &std::path::Path, game: &Game, screen: &S, timeline: &mut Timeline) -> Result<()> {
+pub(crate) fn save_in<S: Kept>(d: &std::path::Path, game: &Game, screen: &S, timeline: &mut Timeline) -> Result<()> {
     let d = d.to_path_buf();
     keep_unreadable(&d);
     std::fs::create_dir_all(&d).with_context(|| d.display().to_string())?;
@@ -142,14 +142,15 @@ fn save_in<S: Kept>(d: &std::path::Path, game: &Game, screen: &S, timeline: &mut
     Ok(())
 }
 
-/// The saved game (with the level scripts of the pack), its screen and its
-/// timeline (empty if it cannot be read).
-pub fn load<S: Kept>(game_folder: &str, scripts: &[Script]) -> Result<(Game, S, Timeline)> {
+/// The saved game (with the level scripts of the pack), its screen with
+/// its pictures at `scale` (the assets' now) and its timeline (empty if it
+/// cannot be read).
+pub fn load<S: Kept>(game_folder: &str, scripts: &[Script], scale: usize) -> Result<(Game, S, Timeline)> {
     let d = dir(game_folder).ok_or_else(|| anyhow!("no pref folder"))?;
-    load_from(&d, scripts)
+    load_from(&d, scripts, scale)
 }
 
-fn load_from<S: Kept>(d: &std::path::Path, scripts: &[Script]) -> Result<(Game, S, Timeline)> {
+pub(crate) fn load_from<S: Kept>(d: &std::path::Path, scripts: &[Script], scale: usize) -> Result<(Game, S, Timeline)> {
     let mut game = read_game(d)?;
     game.scripts = scripts.to_vec();
     let mut pictures = BTreeMap::new();
@@ -163,7 +164,7 @@ fn load_from<S: Kept>(d: &std::path::Path, scripts: &[Script]) -> Result<(Game, 
         Ok(b) => serde_json::from_slice(&b)?,
         Err(_) => serde_json::Value::Null,
     };
-    let screen = S::restored(pictures, rest, &game)?;
+    let screen = S::restored(rescaled(marked(pictures, S::WIDTH)?, scale), rest, &game)?;
     let timeline = Timeline::load(&d.join("timeline")).unwrap_or_else(|e| {
         eprintln!("loading the timeline: {e:#}");
         Timeline::default()
@@ -171,12 +172,14 @@ fn load_from<S: Kept>(d: &std::path::Path, scripts: &[Script]) -> Result<(Game, 
     Ok((game, screen, timeline))
 }
 
-/// The saved game without its scripts and the window as it was left, for
-/// the library's preview; `None` when there is none.
-pub fn peek(game_folder: &str) -> Option<(Game, Canvas)> {
+/// The saved game without its scripts and the window as it was left (at
+/// the scale it was kept at), for the library's preview; `None` when there
+/// is none.
+pub fn peek<S: Kept>(game_folder: &str) -> Option<(Game, Canvas)> {
     let d = dir(game_folder)?;
     let game = read_game(&d).ok()?;
     let window = unpng(&std::fs::read(d.join("window.png")).ok()?).ok()?;
+    let window = marked(BTreeMap::from([("window".to_string(), window)]), S::WIDTH).ok()?.remove("window")?;
     Some((game, window))
 }
 
@@ -242,7 +245,7 @@ mod tests {
         let mut timeline = crate::timeline::Timeline::default();
         super::save_in(&d, &game, &screen, &mut timeline).unwrap();
         assert!(std::fs::read_to_string(root.join("continue.unreadable/game.json")).unwrap().contains("99"));
-        let (g, _, _) = super::load_from::<crate::render::Screen>(&d, &[]).unwrap();
+        let (g, _, _) = super::load_from::<crate::render::Screen>(&d, &[], 1).unwrap();
         assert_eq!(g.frames, game.frames);
         let _ = std::fs::remove_dir_all(&root);
     }

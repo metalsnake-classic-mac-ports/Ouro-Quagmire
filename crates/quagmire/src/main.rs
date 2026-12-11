@@ -622,7 +622,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
             match e {
                 Event::Quit { .. } => return quit(&game, &screen, &mut timeline),
                 Event::KeyDown { scancode: Some(sc), .. } if in_timeline => match timeline::screen::key(&mut timeline_view, &timeline, sc) {
-                    Some(ouro_ui::timeline::Choice::Play(k)) => match timeline.restore(k, &all_scripts) {
+                    Some(ouro_ui::timeline::Choice::Play(k)) => match timeline.restore(k, &all_scripts, assets.scale) {
                         Ok((g, s)) => {
                             game = g;
                             screen = s;
@@ -635,7 +635,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
                 },
                 Event::MouseButtonDown { x, y, .. } if in_timeline => {
                     if let Some(ouro_ui::timeline::Choice::Play(k)) = timeline::screen::mouse(&mut timeline_view, &timeline, play_mouse(&sys.canvas, x, y), true, QUAGMIRE_SCREEN) {
-                        match timeline.restore(k, &all_scripts) {
+                        match timeline.restore(k, &all_scripts, assets.scale) {
                             Ok((g, s)) => {
                                 game = g;
                                 screen = s;
@@ -739,7 +739,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
             }
             Some(menu::Action::Quit) => return quit(&game, &screen, &mut timeline),
             Some(menu::Action::Games) => return Ok(Exit::Library),
-            Some(menu::Action::Continue) => match save::load(save::QUAGMIRE, &all_scripts) {
+            Some(menu::Action::Continue) => match save::load(save::QUAGMIRE, &all_scripts, assets.scale) {
                 Ok((g, s, t)) => {
                     game = g;
                     screen = s;

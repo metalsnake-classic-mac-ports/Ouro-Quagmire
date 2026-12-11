@@ -212,6 +212,7 @@ fn slot_sheet(game: &Game, i: u8) -> i16 {
 }
 
 impl Screen {
+    #[cfg(test)]
     pub fn new() -> Screen {
         Screen::at(1)
     }
@@ -594,6 +595,8 @@ pub(crate) struct Rest {
 /// before are not kept: after a restore the first picture is the window
 /// itself (no sprites drawn in between until the next game frame).
 impl crate::timeline::Kept for Screen {
+    const WIDTH: usize = WIDTH;
+
     fn pictures(&self) -> Vec<(String, &Canvas)> {
         let mut v = vec![("offscreen".to_string(), &self.offscreen), ("window".to_string(), &self.window)];
         for (k, b) in self.buffers.iter().enumerate() {
@@ -618,10 +621,11 @@ impl crate::timeline::Kept for Screen {
 
     fn restored(mut pictures: BTreeMap<String, Canvas>, rest: serde_json::Value, _game: &Game) -> anyhow::Result<Screen> {
         let rest: Rest = serde_json::from_value(rest)?;
-        let mut s = Screen::new();
+        let scale = pictures.get("window").map_or(1, |w| w.scale);
+        let mut s = Screen::at(scale);
         let mut take = |name: &str, into: &mut Canvas| -> anyhow::Result<()> {
             let c = pictures.remove(name).ok_or_else(|| anyhow::anyhow!("no {name} picture"))?;
-            if (c.width, c.height) != (into.width, into.height) {
+            if (c.width, c.height, c.scale) != (into.width, into.height, into.scale) {
                 return Err(anyhow::anyhow!("{name}: picture of {} x {}", c.width, c.height));
             }
             *into = c;
@@ -955,13 +959,17 @@ mod tests {
     /// as the timeline keeps it (PNG pictures, JSON state, through its
     /// files on disk) and restored, plays on exactly as the one that went
     /// on - the core's state, the sounds and every picture shown - in
-    /// levels with items, enemies, trap doors and hoppers.
+    /// levels with items, enemies, trap doors and hoppers. Restored at
+    /// scale 2 (a high-res pack switched on since), it plays on as the
+    /// game at scale 1 enlarged.
     #[test]
     fn a_restored_game_plays_on_the_same() {
+        use crate::render::tests::enlarged_canvas;
         use crate::timeline::Timeline;
         let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
         let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
         let assets = Assets::load(&files).unwrap();
+        let twice = Assets::load_scaled(&files, 2, |_| 1).unwrap();
         let fonts = Fonts::load();
         // roll right and left, jump now and then, fire at the mouse
         let input = |k: i32| {
@@ -995,14 +1003,20 @@ mod tests {
             t.save(&dir).unwrap();
             let mut u = Timeline::load(&dir).unwrap();
             std::fs::remove_dir_all(&dir).unwrap();
-            let (mut b, mut sb): (Game, Screen) = u.restore(0, &scripts).unwrap();
+            let (mut b, mut sb): (Game, Screen) = u.restore(0, &scripts, 1).unwrap();
             b.fix_witch_dodge = true;
             assert!(sb.window.rgb == sa.window.rgb, "level {level}: the window as kept");
+            let (mut c, mut sc): (Game, Screen) = u.restore(0, &scripts, 2).unwrap();
+            c.fix_witch_dodge = true;
+            assert!(sc.window.rgb == enlarged_canvas(&sa.window, 2).rgb, "level {level}: the window at scale 2");
             for k in 300..700 {
                 a.frame(&input(k));
                 b.frame(&input(k));
+                c.frame(&input(k));
                 sa.update(&a, &assets);
                 sb.update(&b, &assets);
+                sc.update(&c, &twice);
+                assert!(sc.window.rgb == enlarged_canvas(&sa.window, 2).rgb, "level {level}, frame {k}: the window at scale 2");
                 assert_eq!(format!("{:?}{:?}{:?}", a.robot, a.level, a.rng), format!("{:?}{:?}{:?}", b.robot, b.level, b.rng), "level {level}, frame {k}");
                 assert_eq!(a.sounds, b.sounds, "level {level}, frame {k}");
                 assert!(sa.window.rgb == sb.window.rgb, "level {level}, frame {k}: the window");
