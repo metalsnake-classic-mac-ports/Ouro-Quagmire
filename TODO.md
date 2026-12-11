@@ -69,7 +69,7 @@ scaling, 3× with S = 2), SDL smooths the picture (linear filtering).
       pixel density); `OURO_SCALE=2|4` draws at S for tests until 8
 - [x] 6. Continue and the timeline: pictures at their S; one of another S converted on
       loading (the window's width tells it; enlarged, or each block's mean)
-- [ ] 7. Speed: copy only the rectangles that change (the sprite pass clones the whole
+- [x] 7. Speed: copy only the rectangles that change (the sprite pass clones the whole
       offscreen per group, `between` the whole window); measure S = 2 and 4 in release
 - [ ] 8. Let packs with `scale` 2 and 4 in (`install`), S from the packs on; a synthetic
       test pack, a live test; NOTES "Port improvements", README, CHANGELOG. Each file's

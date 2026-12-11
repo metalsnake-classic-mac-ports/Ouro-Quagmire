@@ -155,16 +155,6 @@ fn put_shifted(to: &mut Canvas, dst: Rect, src: &Grab, mask: Option<&Grab>, shif
 }
 
 /// Copy `r` of `from` into the same place of `to`.
-fn copy_same(from: &Canvas, to: &mut Canvas, r: Rect) {
-    let r = crate::render::scaled_rect(r, from.scale);
-    for y in r.top.max(0)..r.bottom.min(from.height.min(to.height) as i16) {
-        for x in r.left.max(0)..r.right.min(from.width.min(to.width) as i16) {
-            let o = y as usize * from.width + x as usize;
-            to.rgb[o] = from.rgb[o];
-        }
-    }
-}
-
 fn empty(r: Rect) -> bool {
     r.top >= r.bottom || r.left >= r.right
 }
@@ -255,7 +245,7 @@ impl Screen {
         }
         let moved_on = self.serial == Some(game.picture_serial);
         self.serial = Some(game.picture_serial);
-        self.bare = self.window.clone();
+        self.bare.clone_from(&self.window);
         self.sprite_pass(game, assets);
         self.before = if moved_on { std::mem::take(&mut self.now) } else { Vec::new() };
         self.now = game.sprites.iter().map(|s| (s.id, s.dest)).collect();
@@ -294,7 +284,7 @@ impl Screen {
                 // the ports' rules: the status bar names the level (as
                 // Quagmire's port); the box is not drawn
                 Paint::NameBox => {}
-                Paint::Present => self.window = self.offscreen.clone(),
+                Paint::Present => self.window.clone_from(&self.offscreen),
             }
         }
     }
@@ -446,7 +436,7 @@ impl Screen {
                     continue;
                 }
             }
-            copy_same(&self.offscreen, &mut self.scratch, r);
+            self.scratch.copy_rect_from(&self.offscreen, r);
             let mut scratch = std::mem::replace(&mut self.scratch, Canvas::new(0, 0));
             for (s, _) in q.iter().zip(&group).filter(|(_, g)| **g) {
                 self.draw_sprite(&mut scratch, s, game, assets, false);
@@ -457,8 +447,8 @@ impl Screen {
                 vec![r]
             };
             for p in parts {
-                copy_same(&scratch, &mut self.window, p);
-                copy_same(&self.offscreen, &mut self.bare, p);
+                self.window.copy_rect_from(&scratch, p);
+                self.bare.copy_rect_from(&self.offscreen, p);
             }
             self.scratch = scratch;
         }
@@ -468,11 +458,20 @@ impl Screen {
     /// the next: the sprites over the bare window between where they were
     /// the frame before and where they are now (as Quagmire's
     /// `render::Screen::between`).
+    #[cfg(test)]
     pub fn between(&self, alpha: f32, game: &Game, assets: &Assets) -> Canvas {
+        let mut out = Canvas::new(0, 0);
+        self.between_into(alpha, game, assets, &mut out);
+        out
+    }
+
+    /// [`Screen::between`] into `out` (its memory used again).
+    pub fn between_into(&self, alpha: f32, game: &Game, assets: &Assets, out: &mut Canvas) {
         if alpha >= 1.0 || self.before.is_empty() {
-            return self.window.clone();
+            out.clone_from(&self.window);
+            return;
         }
-        let mut out = self.bare.clone();
+        out.clone_from(&self.bare);
         let k = out.scale as f32;
         for s in &game.sprites {
             // how far back, in pixels at the canvas' scale
@@ -485,9 +484,8 @@ impl Screen {
                     shift = (-back(dx), -back(dy));
                 }
             }
-            self.draw_sprite_shifted(&mut out, s, game, assets, true, shift);
+            self.draw_sprite_shifted(out, s, game, assets, true, shift);
         }
-        out
     }
 
     /// The texts in the status bar by the ports' rules (as Quagmire's
@@ -530,25 +528,30 @@ impl Screen {
 /// up to fuel / 10 (0x5564); one robot card (the deaths are text; the
 /// original shows a card per life, 0x54ac); a dot per projectile, four
 /// rows of five (0x5946, 0x5a0a: rows at y 414, 424, 404, 434).
-fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
-    if let Some(bar) = assets.canvas(BAR_PICTURE) {
-        // CODE 2 0x53e0: CopyBits of the 639 px picture into (0, 396)-(640,
-        // 448), so QuickDraw stretches it by a column: one is doubled (MAME:
-        // one of 431-458, all black there; the right part 1 px further
-        // right, x 639 black)
-        let k = bar.scale;
-        let (bar_width, bar_height) = bar.logical();
-        let mut wide = Canvas::scaled(WIDTH, bar_height, k);
-        for y in 0..wide.height {
-            for x in 0..wide.width {
-                // the original's column, the place in its block kept
-                let column = x / k;
-                let from = if column <= BAR_DOUBLED { column } else { column - 1 };
-                let from = (from.min(bar_width - 1)) * k + x % k;
-                wide.rgb[y * wide.width + x] = bar.rgb[y * bar.width + from];
-            }
+/// The status bar's picture as drawn: CODE 2 0x53e0 CopyBits the 639 px
+/// picture into (0, 396)-(640, 448), so QuickDraw stretches it by a
+/// column: one is doubled (MAME: one of 431-458, all black there; the
+/// right part 1 px further right, x 639 black). None without the picture.
+pub(crate) fn wide_bar(assets: &Assets) -> Option<Canvas> {
+    let bar = assets.canvas(BAR_PICTURE)?;
+    let k = bar.scale;
+    let (bar_width, bar_height) = bar.logical();
+    let mut wide = Canvas::scaled(WIDTH, bar_height, k);
+    for y in 0..wide.height {
+        for x in 0..wide.width {
+            // the original's column, the place in its block kept
+            let column = x / k;
+            let from = if column <= BAR_DOUBLED { column } else { column - 1 };
+            let from = (from.min(bar_width - 1)) * k + x % k;
+            wide.rgb[y * wide.width + x] = bar.rgb[y * bar.width + from];
         }
-        put(out, Rect::set(0, BAR_TOP, WIDTH as i16, BAR_TOP + bar_height as i16), &grab(&wide, Rect::set(0, 0, WIDTH as i16, bar_height as i16)), None);
+    }
+    Some(wide)
+}
+
+fn status_bar(out: &mut Canvas, game: &Game, assets: &Assets) {
+    if let (Some(bar), Some(wide)) = (assets.canvas(BAR_PICTURE), &assets.wide_bar) {
+        out.paste(wide, (0, BAR_TOP));
         // the energy and fuel boxes with their arrows moved right, inside
         // the bar's frame (room for the level's name at the left)
         let boxes = Rect::set(BOXES_LEFT, 5, BOXES_RIGHT, 47);
@@ -953,6 +956,82 @@ mod tests {
         }
         let left_over = white.iter().filter(|&&(x, y)| screen.window.rgb[y * WIDTH + x] == [255, 255, 255]).count();
         assert_eq!(left_over, 0, "the line is wiped");
+    }
+
+    /// What a frame's stamps draw reaches the bare window the pictures
+    /// between frames are drawn over: after each frame it differs from the
+    /// window only within the sprites' places (all of them together) and
+    /// the status bar (as Quagmire's `stamps_reach_the_bare_window`).
+    #[test]
+    fn stamps_reach_the_bare_window() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let mut stamped = 0;
+        for level in [3, 7, 12, 21] {
+            let mut game = Game::sammy(scripts.clone(), 5);
+            game.start_level(level, &Input::default());
+            let mut screen = Screen::new();
+            for k in 0..300 {
+                let mut keymap = [0u8; 16];
+                keymap[0] |= if (k / 90) % 2 == 0 { 1 << 2 } else { 1 };
+                if k % 40 < 4 {
+                    keymap[6] |= 1 << 1; // space: jump
+                }
+                game.frame(&Input { ticks: 1000 + 2 * k, keymap, button: k % 25 < 2, mouse: (300, 200 + (k % 7) as i16 * 20), ..Input::default() });
+                screen.update(&game, &assets);
+                stamped += game.stamps.iter().filter(|st| !matches!(st, Stamp::Level)).count();
+                let places = game.sprites.iter().flat_map(|s| [s.old, s.dest]).filter(|r| !empty(*r));
+                let all = places.reduce(union).unwrap_or_default();
+                for y in (0..BAR_TOP as usize).chain(BAR_BOTTOM as usize..HEIGHT) {
+                    for x in 0..WIDTH {
+                        let inside = (x as i16) >= all.left && (x as i16) < all.right && (y as i16) >= all.top && (y as i16) < all.bottom;
+                        let i = y * WIDTH + x;
+                        assert!(inside || screen.bare.rgb[i] == screen.window.rgb[i], "level {level} frame {k}: ({x}, {y})");
+                    }
+                }
+            }
+        }
+        assert!(stamped > 20, "stamps drawn: {stamped}");
+    }
+
+    /// How long a game frame and a display frame (`between_into` and the
+    /// copy into a texture) take at scale 1, 2 and 4: run with
+    /// `cargo test --release -- --ignored --nocapture speed`.
+    #[test]
+    #[ignore]
+    fn speed() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy).unwrap();
+        for scale in [1, 2, 4] {
+            let assets = Assets::load_scaled(&files, scale, |_| 1).unwrap();
+            let (mut updating, mut shown, mut frames) = (std::time::Duration::ZERO, std::time::Duration::ZERO, 0);
+            for level in [3, 7, 12, 21] {
+                let mut game = Game::sammy(scripts.clone(), 5);
+                game.start_level(level, &Input::default());
+                let mut screen = Screen::at(scale);
+                let mut view = Canvas::new(0, 0);
+                let pitch = WIDTH * scale * 3 + 64;
+                let mut texture = vec![0u8; pitch * HEIGHT * scale];
+                for k in 0..300 {
+                    let mut keymap = [0u8; 16];
+                    keymap[0] |= if (k / 90) % 2 == 0 { 1 << 2 } else { 1 };
+                    game.frame(&Input { ticks: 1000 + 2 * k, keymap, button: k % 25 < 2, mouse: (300, 200), ..Input::default() });
+                    let start = std::time::Instant::now();
+                    screen.update(&game, &assets);
+                    updating += start.elapsed();
+                    let start = std::time::Instant::now();
+                    // two pictures a game frame: 60 Hz at the original's 30
+                    for alpha in [0.5, 1.0] {
+                        screen.between_into(alpha, &game, &assets, &mut view);
+                        view.copy_rows_into(&mut texture, pitch);
+                    }
+                    shown += start.elapsed();
+                    frames += 1;
+                }
+            }
+            eprintln!("Sammy scale {scale}: update {:?}, a picture shown {:?}", updating / frames, shown / (2 * frames));
+        }
     }
 
     /// Continue and rewind: a game stopped in the middle of a level, kept

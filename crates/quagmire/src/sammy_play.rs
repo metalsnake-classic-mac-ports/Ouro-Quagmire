@@ -396,6 +396,8 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         Open::Level(n) => Some(Action::Level(n)),
     };
     let mut screen = Screen::at(assets.scale);
+    // the picture shown, drawn anew each pass into the same memory
+    let mut view = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     let mut menu_canvas = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     // the help's fades: the menus' last picture, whether the help is shown
     let mut last_menu: Option<(Canvas, Vec<text::Line>)> = None;
@@ -734,7 +736,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
         }
         let period = speed.period(game.frame_ticks()).as_secs_f32();
         let alpha = if waiting { 1.0 } else { 1.0 - (next.saturating_duration_since(Instant::now()).as_secs_f32() / period).clamp(0.0, 1.0) };
-        let mut view: Canvas = screen.between(alpha, &game, assets);
+        screen.between_into(alpha, &game, assets, &mut view);
         let mut lines = screen.lines(&game, &fonts);
         if let (Some((number, picture)), Some(notes)) = (note, &assets.notes) {
             notes.draw(number, picture, &mut view, &mut lines);

@@ -567,6 +567,8 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     // the fades (fade.rs): from the picture last shown
     let mut fading: Option<fade::Fade> = None;
     let mut last_view = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
+    // the picture shown, drawn anew each pass into the same memory
+    let mut view = Canvas::scaled(WIDTH, HEIGHT, assets.scale);
     let mut last_lines: Vec<text::Line> = Vec::new();
     // a story sequence playing (movie.rs), and what follows it
     let mut player: Option<movie::Player> = None;
@@ -926,7 +928,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
             title_serial = Some(game.picture_serial);
         }
         let lines = screen.lines(&game, &fonts);
-        let view = screen.between(alpha, &game, &assets);
+        screen.between_into(alpha, &game, &assets, &mut view);
         match fading.as_ref().and_then(|f| f.show(Instant::now())) {
             Some(fade::Show::Old(c, l, b)) => {
                 let (c, l) = (fade::dim(c, b), fade::dim_lines(l, b));
@@ -938,7 +940,8 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
             }
             None => {
                 present(&mut sys.canvas, &mut texture, &creator, &view, &fonts, lines.clone(), &mut text_texture, &mut text_shown)?;
-                last_view = view;
+                // the picture kept by swapping: `view` is drawn anew next pass
+                std::mem::swap(&mut last_view, &mut view);
                 last_lines = lines;
             }
         }
@@ -1060,11 +1063,7 @@ pub(crate) fn present<'a>(
         *texture = creator.create_texture_streaming(PixelFormat::RGB24, picture.width as u32, picture.height as u32)?;
     }
     texture.with_lock(None, |buf: &mut [u8], pitch: usize| {
-        for (y, line) in picture.rgb.chunks_exact(picture.width).enumerate() {
-            for (x, p) in line.iter().enumerate() {
-                buf[y * pitch + x * 3..y * pitch + x * 3 + 3].copy_from_slice(p);
-            }
-        }
+        picture.copy_rows_into(buf, pitch);
     })?;
     // the original size: the logical size is the window's in points (one
     // point one unit) and the picture a viewport of its size in the middle;

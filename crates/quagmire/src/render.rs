@@ -247,12 +247,24 @@ pub(crate) fn mirrored(img: &Image) -> Image {
 /// original's coordinates (rects, points, rows) and the pictures they
 /// draw from at the same scale ([`Assets::scale`]). At scale 1 both are
 /// the same.
-#[derive(Clone)]
 pub struct Canvas {
     pub width: usize,
     pub height: usize,
     pub rgb: Vec<[u8; 3]>,
     pub scale: usize,
+}
+
+/// By hand for `clone_from`: it copies into the pixels' memory already
+/// there (the derived one makes new memory each time).
+impl Clone for Canvas {
+    fn clone(&self) -> Canvas {
+        Canvas { width: self.width, height: self.height, rgb: self.rgb.clone(), scale: self.scale }
+    }
+
+    fn clone_from(&mut self, from: &Canvas) {
+        (self.width, self.height, self.scale) = (from.width, from.height, from.scale);
+        self.rgb.clone_from(&from.rgb);
+    }
 }
 
 impl Canvas {
@@ -288,6 +300,54 @@ impl Canvas {
         }
         let img = quagmire_data::pack::decode_png(data).ok()?;
         Some(Canvas::from_image(&enlarged(&img, scale / own), scale))
+    }
+
+    /// The original's rect `r` copied from `from` (a canvas at the same
+    /// scale), row by row; clipped to both canvases.
+    pub fn copy_rect_from(&mut self, from: &Canvas, r: Rect) {
+        let k = from.scale as i32;
+        let clip = |v: i16, most: usize| (v as i32 * k).clamp(0, most as i32) as usize;
+        let (left, right) = (clip(r.left, from.width.min(self.width)), clip(r.right, from.width.min(self.width)));
+        let (top, bottom) = (clip(r.top, from.height.min(self.height)), clip(r.bottom, from.height.min(self.height)));
+        if left >= right {
+            return;
+        }
+        for y in top..bottom {
+            self.rgb[y * self.width + left..y * self.width + right].copy_from_slice(&from.rgb[y * from.width + left..y * from.width + right]);
+        }
+    }
+
+    /// All of `from` (a canvas at the same scale) with its top left at the
+    /// original's (x, y), row by row; clipped to this canvas.
+    pub fn paste(&mut self, from: &Canvas, (x, y): (i16, i16)) {
+        let k = from.scale as i64;
+        let (left, top) = (x as i64 * k, y as i64 * k);
+        let skip = (-left).max(0) as usize;
+        let start = left.max(0) as usize;
+        let count = (from.width.saturating_sub(skip)).min(self.width.saturating_sub(start));
+        if count == 0 {
+            return;
+        }
+        for row in 0..from.height {
+            let to_row = top + row as i64;
+            if to_row < 0 || to_row >= self.height as i64 {
+                continue;
+            }
+            let to = to_row as usize * self.width + start;
+            self.rgb[to..to + count].copy_from_slice(&from.rgb[row * from.width + skip..][..count]);
+        }
+    }
+
+    /// Its pixels as RGB bytes into `buf` (a texture's), rows `pitch`
+    /// bytes apart.
+    pub fn copy_rows_into(&self, buf: &mut [u8], pitch: usize) {
+        let row = self.width * 3;
+        if row == 0 {
+            return;
+        }
+        for (y, line) in self.rgb.as_flattened().chunks_exact(row).enumerate() {
+            buf[y * pitch..y * pitch + row].copy_from_slice(line);
+        }
     }
 
     /// Set the original's pixel (x, y): its block at a scale above 1;
@@ -503,6 +563,9 @@ pub struct Screen {
     /// The window without this frame's sprites (their places restored from
     /// the offscreen): what the sprites are drawn over between frames
     bare: Canvas,
+    /// The sprite pass' buffer (the offscreen and a group's sprites; only
+    /// the group's rect is up to date)
+    scratch: Canvas,
     /// The sprites' places in the frame before and in this one, by id
     before: Vec<(u16, Rect)>,
     now: Vec<(u16, Rect)>,
@@ -525,6 +588,7 @@ impl Screen {
             window: Canvas::scaled(WIDTH, HEIGHT, scale),
             serial: None,
             bare: Canvas::scaled(WIDTH, HEIGHT, scale),
+            scratch: Canvas::scaled(WIDTH, HEIGHT, scale),
             before: Vec::new(),
             now: Vec::new(),
             saved: saved_backgrounds(scale),
@@ -534,7 +598,8 @@ impl Screen {
     /// A screen as saved: its pictures of the level `serial`.
     pub fn restored(offscreen: Canvas, window: Canvas, serial: u32) -> Screen {
         let saved = saved_backgrounds(window.scale);
-        Screen { bare: window.clone(), offscreen, window, serial: Some(serial), before: Vec::new(), now: Vec::new(), saved }
+        let scratch = offscreen.clone();
+        Screen { bare: window.clone(), scratch, offscreen, window, serial: Some(serial), before: Vec::new(), now: Vec::new(), saved }
     }
 
     /// The status bar's texts by the ports' rules: where the original shows
@@ -623,7 +688,7 @@ impl Screen {
         }
         let moved_on = self.serial == Some(game.picture_serial);
         self.serial = Some(game.picture_serial);
-        self.bare = self.window.clone();
+        self.bare.clone_from(&self.window);
         self.sprite_pass(game, assets);
         // where the sprites were: only within the same level
         self.before = if moved_on { std::mem::take(&mut self.now) } else { Vec::new() };
@@ -641,11 +706,21 @@ impl Screen {
     /// size changed (spikes coming up: the top moves, the bottom stays - moved
     /// as a whole they would rise off the floor) is drawn where it is. At 1
     /// this is the window as the original shows it.
+    #[cfg(test)]
     pub fn between(&self, alpha: f32, game: &Game, assets: &Assets) -> Canvas {
+        let mut out = Canvas::new(0, 0);
+        self.between_into(alpha, game, assets, &mut out);
+        out
+    }
+
+    /// [`Screen::between`] into `out` (its memory used again: a picture
+    /// each display frame).
+    pub fn between_into(&self, alpha: f32, game: &Game, assets: &Assets, out: &mut Canvas) {
         if alpha >= 1.0 || self.before.is_empty() {
-            return self.window.clone();
+            out.clone_from(&self.window);
+            return;
         }
-        let mut out = self.bare.clone();
+        out.clone_from(&self.bare);
         let k = out.scale as f32;
         for s in &game.sprites {
             // how far back towards the frame before, in pixels at the
@@ -659,9 +734,8 @@ impl Screen {
                     shift = (-back(dx), -back(dy));
                 }
             }
-            draw_sprite_shifted(&mut out, s, game.level.world.set, assets, shift);
+            draw_sprite_shifted(out, s, game.level.world.set, assets, shift);
         }
-        out
     }
 
     /// After the platform-edge option changed: the level's platform ends
@@ -711,7 +785,7 @@ impl Screen {
 
     fn enter(&mut self, game: &Game, assets: &Assets) -> Result<()> {
         self.offscreen = picture_of(&game.level, &game.picture, assets)?;
-        self.window = self.offscreen.clone();
+        self.window.clone_from(&self.offscreen);
         Ok(())
     }
 
@@ -846,20 +920,22 @@ impl Screen {
             if empty(r) {
                 continue;
             }
-            let mut buffer = self.offscreen.clone();
+            // the group drawn over the offscreen in the buffer: only its
+            // rect is copied out, so only that is made up to date
+            // (blits are pixel by pixel: nothing outside it is read)
+            let mut buffer = std::mem::replace(&mut self.scratch, Canvas::new(0, 0));
+            if (buffer.width, buffer.height) != (self.offscreen.width, self.offscreen.height) {
+                buffer = self.offscreen.clone();
+            }
+            buffer.copy_rect_from(&self.offscreen, r);
             for (j, s) in q.iter().enumerate().skip(i) {
                 if group[j] {
                     draw_sprite(&mut buffer, s, game.level.world.set, assets);
                 }
             }
-            let (r, width) = (scaled_rect(r, buffer.scale), buffer.width);
-            for y in r.top.max(0)..r.bottom.min(buffer.height as i16) {
-                for x in r.left.max(0)..r.right.min(width as i16) {
-                    let o = y as usize * width + x as usize;
-                    self.window.rgb[o] = buffer.rgb[o];
-                    self.bare.rgb[o] = self.offscreen.rgb[o];
-                }
-            }
+            self.window.copy_rect_from(&buffer, r);
+            self.bare.copy_rect_from(&self.offscreen, r);
+            self.scratch = buffer;
         }
     }
 }
@@ -1042,6 +1118,146 @@ pub(crate) mod tests {
     /// offscreen at 2 are those at 1 enlarged, and so is the picture
     /// between two frames at 0 and 1; halfway a sprite that moved 1 px is
     /// drawn half a pixel of the original (1 px at scale 2) back.
+    /// What a frame's stamps draw (items taken, doors, the lift) reaches
+    /// the bare window the pictures between frames are drawn over: after
+    /// each frame it differs from the window only within the sprites'
+    /// places (all of them together, as groups are their union).
+    #[test]
+    fn stamps_reach_the_bare_window() {
+        let files = bundled();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let assets = Assets::load(&files).unwrap();
+        let mut stamped = 0;
+        for level in [1, 2, 5, 9, 16] {
+            let mut game = Game::new(scripts.clone(), 1);
+            game.start_level(level, &Input::default());
+            let mut screen = Screen::new();
+            screen.started(&game, &assets).unwrap();
+            for frame in 0..400 {
+                let input = Input { ticks: 1000 + 2 * frame, mouse: ((frame * 7 % 480) as i16 + 16, (frame * 3 % 260) as i16 + 16), button: frame % 40 < 3, ..Input::default() };
+                game.frame(&input);
+                screen.update(&game, &assets).unwrap();
+                stamped += game.stamps.iter().filter(|st| !matches!(st, Stamp::Level)).count();
+                let places = game.sprites.iter().flat_map(|s| [s.old, s.dest]).filter(|r| !empty(*r));
+                let all = places.reduce(|a, b| Rect::new(a.top.min(b.top), a.left.min(b.left), a.bottom.max(b.bottom), a.right.max(b.right))).unwrap_or_default();
+                for y in 0..BAR_TOP {
+                    for x in 0..WIDTH {
+                        let inside = (x as i16) >= all.left && (x as i16) < all.right && (y as i16) >= all.top && (y as i16) < all.bottom;
+                        let i = y * WIDTH + x;
+                        assert!(inside || screen.bare.rgb[i] == screen.window.rgb[i], "level {level} frame {frame}: ({x}, {y})");
+                    }
+                }
+            }
+        }
+        assert!(stamped > 20, "stamps drawn: {stamped}");
+    }
+
+    /// A canvas at `scale` whose every pixel tells its place.
+    fn numbered(width: usize, height: usize, scale: usize) -> Canvas {
+        let mut c = Canvas::scaled(width, height, scale);
+        for (i, p) in c.rgb.iter_mut().enumerate() {
+            *p = [(i % 251) as u8, (i / 251 % 251) as u8, 1];
+        }
+        c
+    }
+
+    /// The row-by-row copies are the pixel-by-pixel ones they replaced:
+    /// a rect (clipped), a picture pasted (clipped on every side), the
+    /// pixels into a texture's rows.
+    #[test]
+    fn copies_by_rows() {
+        for k in [1, 2, 4] {
+            let from = numbered(20, 10, k);
+            for r in [Rect::new(2, 3, 7, 11), Rect::new(-4, -5, 3, 30), Rect::new(5, 5, 5, 9)] {
+                let mut to = Canvas::scaled(20, 10, k);
+                to.copy_rect_from(&from, r);
+                for y in 0..to.height {
+                    for x in 0..to.width {
+                        let (lx, ly) = ((x / k) as i16, (y / k) as i16);
+                        let inside = lx >= r.left && lx < r.right && ly >= r.top && ly < r.bottom;
+                        let expected = if inside { from.rgb[y * from.width + x] } else { [0; 3] };
+                        assert_eq!(to.rgb[y * to.width + x], expected, "scale {k}, {r:?}: ({x}, {y})");
+                    }
+                }
+            }
+            let small = numbered(6, 4, k);
+            for at in [(3, 2), (-2, -1), (17, 8), (25, 0)] {
+                let mut to = Canvas::scaled(20, 10, k);
+                to.paste(&small, at);
+                for y in 0..to.height {
+                    for x in 0..to.width {
+                        let (sx, sy) = (x as i64 - at.0 as i64 * k as i64, y as i64 - at.1 as i64 * k as i64);
+                        let inside = sx >= 0 && sy >= 0 && (sx as usize) < small.width && (sy as usize) < small.height;
+                        let expected = if inside { small.rgb[sy as usize * small.width + sx as usize] } else { [0; 3] };
+                        assert_eq!(to.rgb[y * to.width + x], expected, "scale {k}, pasted at {at:?}: ({x}, {y})");
+                    }
+                }
+            }
+            let pitch = from.width * 3 + 5;
+            let mut texture = vec![9u8; pitch * from.height];
+            from.copy_rows_into(&mut texture, pitch);
+            for y in 0..from.height {
+                for x in 0..from.width {
+                    assert_eq!(texture[y * pitch + x * 3..][..3], from.rgb[y * from.width + x], "scale {k}: texture ({x}, {y})");
+                }
+                assert_eq!(texture[y * pitch + from.width * 3..][..5], [9; 5], "scale {k}: the row's padding");
+            }
+        }
+        // clone_from takes the size and scale too
+        let mut c = Canvas::new(3, 3);
+        c.clone_from(&numbered(5, 2, 2));
+        assert_eq!((c.width, c.height, c.scale), (10, 4, 2));
+        assert!(c.rgb == numbered(5, 2, 2).rgb);
+    }
+
+    /// How long a game frame (`update`) and a picture between frames
+    /// (`between`; `between_into` and the copy into a texture, as each
+    /// display frame does) take at scale 1, 2 and 4: run with
+    /// `cargo test --release -- --ignored --nocapture speed`.
+    #[test]
+    #[ignore]
+    fn speed() {
+        let files = bundled();
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        for scale in [1, 2, 4] {
+            let assets = Assets::load_scaled(&files, scale, |_| 1).unwrap();
+            let (mut updating, mut drawing, mut shown, mut frames) = (std::time::Duration::ZERO, std::time::Duration::ZERO, std::time::Duration::ZERO, 0);
+            for level in [2, 5, 9, 16] {
+                let mut game = Game::new(scripts.clone(), 1);
+                game.start_level(level, &Input::default());
+                let mut screen = Screen::at(scale);
+                screen.started(&game, &assets).unwrap();
+                let mut view = Canvas::new(0, 0);
+                // a texture's rows, a little more than the picture's
+                let pitch = WIDTH * scale * 3 + 64;
+                let mut texture = vec![0u8; pitch * HEIGHT * scale];
+                for frame in 0..300 {
+                    let input = Input { ticks: 1000 + 2 * frame, mouse: ((frame * 7 % 480) as i16 + 16, 200), button: frame % 40 < 3, ..Input::default() };
+                    game.frame(&input);
+                    let start = std::time::Instant::now();
+                    screen.update(&game, &assets).unwrap();
+                    updating += start.elapsed();
+                    let start = std::time::Instant::now();
+                    // two pictures a game frame: 60 Hz at the original's 30
+                    std::hint::black_box(screen.between(0.5, &game, &assets));
+                    std::hint::black_box(screen.between(1.0, &game, &assets));
+                    drawing += start.elapsed();
+                    let start = std::time::Instant::now();
+                    screen.between_into(0.5, &game, &assets, &mut view);
+                    view.copy_rows_into(&mut texture, pitch);
+                    shown += start.elapsed();
+                    frames += 1;
+                }
+            }
+            eprintln!(
+                "Quagmire scale {scale}: update {:?}, between {:?} a picture, between_into and into a texture {:?}",
+                updating / frames,
+                drawing / (2 * frames),
+                shown / frames
+            );
+        }
+    }
+
     /// A game kept for Continue at one scale and loaded at another (a
     /// high-res pack switched on or off since) comes back enlarged or made
     /// smaller and plays on as the game at scale 1 does, enlarged.

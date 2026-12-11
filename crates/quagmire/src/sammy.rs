@@ -41,6 +41,9 @@ pub struct Assets {
     pub notes: Option<crate::sammy_note::Notes>,
     /// The pictures' scale (as `crate::render::Assets::scale`)
     pub scale: usize,
+    /// The status bar's picture stretched to the window's width
+    /// (`crate::sammy_screen::wide_bar`), made once: it is drawn each frame
+    pub(crate) wide_bar: Option<Canvas>,
 }
 
 /// Each frame's file (`frames/GROUP/NAME.png`, quagmire_data::frames'
@@ -115,6 +118,7 @@ impl Assets {
             ending_font: None,
             notes: crate::sammy_note::Notes::load_scaled(files, scale, &scale_of)?,
             scale,
+            wide_bar: None,
         };
         if let Some(t) = files.get("texts/ending.txt") {
             a.ending_lines = String::from_utf8_lossy(t).lines().map(str::to_string).collect();
@@ -142,6 +146,7 @@ impl Assets {
             a.canvases.insert(id, Canvas::from_image(img, scale));
         }
         a.robot_pictures();
+        a.wide_bar = crate::sammy_screen::wide_bar(&a);
         Ok(a)
     }
 

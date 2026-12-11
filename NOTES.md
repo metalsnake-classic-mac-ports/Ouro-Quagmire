@@ -2194,6 +2194,29 @@ Rust workspace (see README). What is ported and tested:
   loaded at another, then played on, against the game at scale 1
   enlarged (`kept_at_one_scale_and_loaded_at_another`, Sammy's
   `a_restored_game_plays_on_the_same`).
+- **Drawing time at a scale** (2026-12-11, `speed` tests, release, this
+  Mac): a picture at scale k has k² times the pixels, so whole-picture
+  copies were cut: the sprite pass draws each group into a buffer kept
+  between frames and brings only the group's rect up to date (blits go
+  pixel by pixel, so nothing outside it is read); pictures drawn each
+  frame (`between_into`, the bare window) reuse their memory
+  (`Canvas::clone_from` by hand: the derived one allocates); the
+  texture is filled row by row (10× faster); Sammy's status bar, its
+  picture stretched by a column, is stretched once on loading
+  (`Assets::wide_bar`), not twice a frame. A game frame / a picture
+  shown (between and into the texture), before → after:
+
+  | | scale 1 | scale 2 | scale 4 |
+  |---|---|---|---|
+  | Quagmire frame | 0.11 → 0.06 ms | 1.05 → 0.25 ms | 4.4 → 1.1 ms |
+  | Quagmire picture | 0.12 → 0.02 ms | 0.58 → 0.10 ms | 2.8 → 0.57 ms |
+  | Sammy frame | 0.41 → 0.11 ms | 1.64 → 0.45 ms | 6.8 → 1.9 ms |
+  | Sammy picture | 0.06 ms | 0.29 ms | 1.4 ms |
+
+  (Quagmire's picture before: `between` plus the pixel-by-pixel texture
+  copy, measured apart; Sammy's picture after only.) At scale 4 and
+  120 Hz a picture's 1.4 ms of 8.3 ms is mostly memory bandwidth (the
+  window copied, 14 MB); not cut further.
 - **The test aid's shot** (`main.rs`, `Sys::step`; 2026-11-19): runs
   with OURO_KEYS sometimes seemed to lose keys - the same keys gave the
   menu in one run, the help in the next. Checked one guess at a time:
