@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, anyhow};
-use quagmire_data::font::{BitmapFont, to_mac_roman};
+use quagmire_data::font::to_mac_roman;
 use quagmire_data::pack::{Image, decode_png};
 
 use crate::render::Canvas;
@@ -33,7 +33,7 @@ pub struct Notes {
     /// The text by the note's picture 1-3, then the inner frame.
     colors: [[u8; 3]; 4],
     pages: BTreeMap<i16, Page>,
-    font: BitmapFont,
+    font: crate::sammy::ScaledFont,
     icons: BTreeMap<i16, Image>,
 }
 
@@ -106,7 +106,7 @@ impl Notes {
             return Ok(None);
         };
         let (click, colors, pages) = parse(&String::from_utf8_lossy(text))?;
-        let font = BitmapFont::read(&String::from_utf8_lossy(metrics), decode_png(png).with_context(|| format!("{FONT}.png"))?).with_context(|| format!("{FONT}.txt"))?;
+        let font = crate::sammy::ScaledFont::read(metrics, png, FONT, scale_of(&format!("{FONT}.png")), scale)?;
         let mut icons = BTreeMap::new();
         for id in pages.values().filter_map(|p| p.icon.map(|i| i.0)) {
             let name = format!("icons/{id}.png");
@@ -154,13 +154,7 @@ impl Notes {
             let mut pen = LEFT;
             for b in to_mac_roman(text) {
                 let Some(g) = font.glyph(b) else { continue };
-                for gy in 0..font.image.height {
-                    for gx in 0..g.width {
-                        if font.image.rgba[(gy * font.image.width + g.x + gx) * 4 + 3] != 0 {
-                            put(c, pen + g.left + gx as i32, baseline - font.ascent + gy as i32, ink);
-                        }
-                    }
-                }
+                font.draw_glyph(c, g, (left + pen + g.left, top + baseline - font.ascent), ink);
                 pen += g.advance;
             }
         }

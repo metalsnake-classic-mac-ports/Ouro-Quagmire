@@ -192,12 +192,12 @@ fn main() -> Result<()> {
     if pack_arg.is_none() && number.is_none() && screenshot.is_none() && menu_page.is_none() {
         return library(&pack_bytes(None)?, debug);
     }
-    let files = quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?;
+    let files = games::GameFiles::plain(quagmire_data::pack::read_zip(&pack_bytes(pack_arg.as_deref())?)?);
     if sammy::is_sammy(&files) {
         return sammy_play::run(&files, number, screenshot.as_deref(), frames, menu_page.as_deref());
     }
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
-    let mut assets = Assets::load_scaled(&files, crate::render::draw_scale(), |_| 1)?;
+    let mut assets = Assets::of(&files)?;
     // the game sets it from the settings; the screenshots from `--edge`
     assets.set_edge(edge.unwrap_or_default());
     let movies = movie::load(&files);
@@ -259,7 +259,7 @@ fn main() -> Result<()> {
             at += Duration::from_millis(100);
         }
         credits.update(end);
-        let look = games::Look::scaled(games::GameId::Quagmire, &files, assets.scale, |_| 1);
+        let look = games::Look::of(games::GameId::Quagmire, &files);
         let theme = games::Styled { look: &look, fonts: &fonts };
         let lines = m.draw(&theme, &mut c, &assets, None, &records::Records::default(), preview.as_ref(), |c| credits.draw(c, end, &assets, &fonts));
         return write_bmp(out, &with_text(&c, &fonts, &lines));
@@ -303,7 +303,7 @@ fn library(quagmire: &[u8], debug: bool) -> Result<()> {
             games::Choice::Quit => return Ok(()),
             games::Choice::Play(games::GameId::Quagmire, start) => {
                 let files = packs.files(games::GameId::Quagmire);
-                let mut assets = Assets::load_scaled(&files, crate::render::draw_scale(), |_| 1)?;
+                let mut assets = Assets::of(&files)?;
                 assets.set_edge(settings::Settings::load().edge);
                 let movies = movie::load(&files);
                 let open = match start {
@@ -499,7 +499,7 @@ fn push_script_keys(script: &mut Vec<(u64, Scancode)>, pass: u64, sdl: &sdl3::Sd
 /// Quagmire in the window: the title and menu, the game, the story
 /// sequences, until the program is left or (from the library) Escape on
 /// the title goes back.
-fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u8>>, mut assets: Assets, movies: std::collections::BTreeMap<String, quagmire_core::movie::Script>, open: Open, mode: Mode) -> Result<Exit> {
+fn play_quagmire(sys: &mut Sys, files: &games::GameFiles, mut assets: Assets, movies: std::collections::BTreeMap<String, quagmire_core::movie::Script>, open: Open, mode: Mode) -> Result<Exit> {
     let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"]))?;
     let number = match open {
         Open::Level(n) => Some(n),
@@ -552,7 +552,7 @@ fn play_quagmire(sys: &mut Sys, files: &std::collections::BTreeMap<String, Vec<u
     let mut in_timeline = false;
     // the timeline's screen (ouro-ui) in Quagmire's look
     let mut timeline_view = ouro_ui::timeline::Timeline::default();
-    let look = games::Look::scaled(games::GameId::Quagmire, files, assets.scale, |_| 1);
+    let look = games::Look::of(games::GameId::Quagmire, files);
 
     let mut speed = speed::Speed::default();
     let mut title_serial = None;

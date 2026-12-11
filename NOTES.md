@@ -1964,13 +1964,32 @@ Rust workspace (see README). What is ported and tested:
   version of it goes (on if it was). Its `pack.toml` names the game
   (`quagmire` or `sammy`). Switched on (`on = file.zip` in `library.txt`),
   its files replace the pack's of the same path; its `pack.toml` and
-  `preview.png` do not. Refused for now: level packs, and `scale` above 1
-  (the renderer draws the original's size). Datasets with only a
+  `preview.png` do not. Refused for now: level packs. Datasets with only a
   `pack.txt` (before 2026-12-10) are no longer read. The option Packs
   Added (`packs_on`, on at first) switches a new pack on at once.
   `--catalogue quagmire|sammy` prints the catalogue a pack is checked
   against; the pack library keeps these (ouro-packs'
   `tools/catalogues.sh`, after each release).
+- **High-res packs** (rule 8; decided 2026-12-10, in since 2026-12-11):
+  a pack's `scale` (1, 2, 4; ouro-pack checks every picture at the
+  game's size times it) makes its pictures that much finer. The game
+  draws at the largest scale of the pictures in use (`GameFiles::
+  draw_scale`: a picture another pack replaces takes that pack's scale;
+  only `.png` files count, so a pack of sounds at scale 2 changes
+  nothing) and enlarges every other picture pixel for pixel
+  (`GameFiles::scale_of` into `Assets::of`, `Look::of`, the notes);
+  the library draws each game's look at its game's scale. Every
+  coordinate stays the original's: the `Canvas` has the scale, each
+  drawing operation writes its block of pixels (TODO steps 1-7 of
+  2026-12-10/11; at scale 1 everything bit for bit as before). Sammy's
+  bitmap fonts (`fonts/star-trek-12/18`, the notes and the ending) may
+  be finer too (`ScaledFont`: the metrics the original's, the picture's
+  pixels as blocks of the canvas' scale over its own). The menus'
+  Star Trek texts come from the built-in pack only. Whole-multiple
+  scaling goes by the picture's own pixels (always sharp, coarser
+  steps), Fill smooths where the size is not a whole multiple, Original
+  size shows one original pixel per point (the detail on a Retina
+  screen). `OURO_SCALE=2|4` (a test aid) draws at least at that scale.
 - **Continue only for a game this version can read**: a save from an
   older version may not load (the core's state changed: a save of
   2026-11-13 fails on an array that grew from 11 to 21); the menu and

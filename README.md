@@ -79,8 +79,10 @@ choose "Add from a file..." (a file browser that works in full screen and
 with a gamepad). An Ouro pack is a zip with a `pack.toml` that names its
 game, its name, version, authors and licence (the format of the Ouro
 ports, described in ouro-packs' FORMAT.md). It is checked when added: it
-may only replace the game's own files (pictures at their size, sounds,
-texts), and the library says what is wrong if it does not. When switched
+may only replace the game's own files (pictures, sounds, texts), and the
+library says what is wrong if it does not. A pack's pictures are at the
+original's size or, for more detail, at 2 or 4 times it (`scale` in
+`pack.toml`, the same for all its pictures). When switched
 on (Space), its files are loaded over the game's pack; a pack added is
 switched on at once, unless Options → Packs Added says Left Off. A newer
 version of a pack replaces the older one. Packs are kept in the settings
@@ -94,8 +96,19 @@ newer version is there (Update). Return or the button installs it, with
 the same checks as a pack added by hand. A pack installed from the
 library that it no longer has is listed as withdrawn; it stays installed
 (switch it off in the game library if you like). The game goes online
-only on this screen. Not yet: level packs and pictures at a larger size. The originals took no add-on files, so the library adds only
+only on this screen. Not yet: level packs. The originals took no add-on files, so the library adds only
 Ouro packs.
+
+With a pack of larger pictures switched on, the game draws at that size
+(the largest of the packs on); the game's own pictures, and those of
+packs at a smaller size, are enlarged pixel for pixel. Options → Scaling
+then works on the finer picture: "Whole multiples" enlarges it by whole
+steps of its own pixels, so it stays sharp but steps are coarser (a
+picture twice the size may be shown at its size in a window where the
+original would be enlarged 3 times); "Fill the window" fills the window
+and smooths the picture where the size is not a whole multiple; "Original
+size" shows one pixel of the original per point of the screen, the
+detail on a high-resolution (Retina) screen.
 
 `OURO_PREFS=<folder>` keeps the settings, records, kept games and packs in
 another folder instead of SDL's preference folder (for tests or a fresh

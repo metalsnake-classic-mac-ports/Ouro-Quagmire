@@ -219,11 +219,6 @@ fn install_bytes(bytes: &[u8], label: &str, dir: &Path, packs: &Packs, kept: &mu
     if manifest.kind == ouro_pack::Kind::Levels {
         return Err("level packs cannot be played yet".to_string());
     }
-    // the renderer draws the original's size only (TODO.md: frames in a
-    // whole multiple of their size)
-    if manifest.scale != 1 {
-        return Err(format!("pictures at {} times the size cannot be shown yet", manifest.scale));
-    }
     let report = ouro_pack::check(bytes, &packs.catalogue(game)?);
     if !report.ok() {
         for problem in &report.problems {
@@ -248,6 +243,53 @@ fn install_bytes(bytes: &[u8], label: &str, dir: &Path, packs: &Packs, kept: &mu
     Ok(info)
 }
 
+/// A game's files - its pack with the datasets switched on over it - and
+/// the scale of each picture a dataset gave (its manifest's `scale`; the
+/// game's own pictures and every other file at 1). Reads as the files.
+#[derive(Clone, Default)]
+pub struct GameFiles {
+    files: BTreeMap<String, Vec<u8>>,
+    scales: BTreeMap<String, usize>,
+}
+
+impl GameFiles {
+    /// Files all at the original's scale (a pack given on the command line).
+    pub fn plain(files: BTreeMap<String, Vec<u8>>) -> GameFiles {
+        GameFiles { files, scales: BTreeMap::new() }
+    }
+
+    /// `over`'s files over these, its pictures at `scale`.
+    fn extend(&mut self, over: BTreeMap<String, Vec<u8>>, scale: usize) {
+        for (name, data) in over {
+            if scale > 1 && name.ends_with(".png") {
+                self.scales.insert(name.clone(), scale);
+            } else {
+                self.scales.remove(&name);
+            }
+            self.files.insert(name, data);
+        }
+    }
+
+    /// The scale of file `name`'s picture.
+    pub fn scale_of(&self, name: &str) -> usize {
+        self.scales.get(name).copied().unwrap_or(1)
+    }
+
+    /// The scale the game draws at: the largest of its pictures' (1, 2 or
+    /// 4, so each of them goes into it), or `OURO_SCALE`'s when that is
+    /// more (a test aid).
+    pub fn draw_scale(&self) -> usize {
+        self.scales.values().copied().max().unwrap_or(1).max(crate::render::draw_scale())
+    }
+}
+
+impl std::ops::Deref for GameFiles {
+    type Target = BTreeMap<String, Vec<u8>>;
+    fn deref(&self) -> &Self::Target {
+        &self.files
+    }
+}
+
 /// The built-in packs of both games.
 pub struct Packs {
     quagmire: BTreeMap<String, Vec<u8>>,
@@ -268,20 +310,25 @@ impl Packs {
 
     /// The game's files: its pack with the datasets switched on over it
     /// (their manifest and preview aside).
-    pub fn files(&self, game: GameId) -> BTreeMap<String, Vec<u8>> {
+    pub fn files(&self, game: GameId) -> GameFiles {
         match packs_dir() {
             Some(dir) => self.files_with(game, &dir, &Kept::load()),
-            None => self.base(game).clone(),
+            None => GameFiles::plain(self.base(game).clone()),
         }
     }
 
     /// The game's files with the packs in `dir` that `kept` has on.
-    fn files_with(&self, game: GameId, dir: &Path, kept: &Kept) -> BTreeMap<String, Vec<u8>> {
-        let mut files = self.base(game).clone();
+    fn files_with(&self, game: GameId, dir: &Path, kept: &Kept) -> GameFiles {
+        let mut files = GameFiles::plain(self.base(game).clone());
         let game_file = |name: &str| name != ouro_pack::manifest::FILE && name != ouro_pack::check::PREVIEW;
         for set in installed_in(dir).into_iter().filter(|s| s.info.game == game && kept.on.contains(&s.file)) {
-            match std::fs::read(dir.join(&set.file)).map_err(anyhow::Error::from).and_then(|b| Ok(read_zip_some(&b, game_file)?)) {
-                Ok(over) => files.extend(over),
+            let read = std::fs::read(dir.join(&set.file)).map_err(anyhow::Error::from).and_then(|bytes| {
+                // the pack was checked when it was added: its pictures are at its scale
+                let manifest = ouro_pack::read_manifest(std::io::Cursor::new(&bytes)).map_err(|problems| anyhow::anyhow!(problems.join("; ")))?;
+                Ok((read_zip_some(&bytes, game_file)?, manifest.scale as usize))
+            });
+            match read {
+                Ok((over, scale)) => files.extend(over, scale),
                 Err(e) => eprintln!("{}: {e:#}", set.file),
             }
         }
@@ -329,6 +376,11 @@ const BLACK: [u8; 3] = [0, 0, 0];
 impl Look {
     /// The look with its pictures at `scale`, each enlarged from its own
     /// (`scale_of`, as `crate::render::Assets::load_scaled`).
+    /// The look from the game's files, drawn at their scale.
+    pub(crate) fn of(game: GameId, files: &GameFiles) -> Look {
+        Look::scaled(game, files, files.draw_scale(), |name| files.scale_of(name))
+    }
+
     pub(crate) fn scaled(game: GameId, files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: impl Fn(&str) -> usize) -> Look {
         let picture = |name: &str| files.get(name).and_then(|data| Canvas::from_png(data, scale_of(name), scale));
         let (steel, corners) = match game {
@@ -696,8 +748,8 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
     let mut pad = crate::pad::Pad::new(&sys.sdl);
 
     // with the datasets switched on (one may replace the title picture)
-    let scale = crate::render::draw_scale();
-    let looks_now = || GameId::ALL.map(|game| Look::scaled(game, &packs.files(game), scale, |_| 1));
+    // each drawn at the scale of its game's pictures
+    let looks_now = || GameId::ALL.map(|game| Look::of(game, &packs.files(game)));
     let mut looks = looks_now();
     // the mouse chooses only once it has moved: entering a screen sends a
     // motion event where the pointer happens to be
@@ -946,8 +998,9 @@ mod tests {
 
         let levels = write("levels.zip", pack(GameId::Sammy, "more", "1.0.0", "levels", &[]));
         assert!(install(&levels, &packs_dir, &packs, &mut kept, true).unwrap_err().contains("level packs"));
+        // pictures at twice the size are let in (`high_res_packs`)
         let high = write("high.zip", pack_scaled(GameId::Quagmire, "high", "1.0.0", "mod", 2, &[]));
-        assert!(install(&high, &packs_dir, &packs, &mut kept, true).unwrap_err().contains("2 times"));
+        install(&high, &packs_dir, &packs, &mut kept, true).unwrap();
         // a frame of the wrong size
         let small = quagmire_data::pack::encode_png(&quagmire_data::pack::Image { width: 1, height: 1, rgba: vec![0; 4] }, true);
         let broken = write("broken.zip", pack(GameId::Sammy, "broken", "1.0.0", "mod", &[(picture, small)]));
@@ -961,6 +1014,130 @@ mod tests {
         std::fs::write(dir.join("notes.txt"), b"text").unwrap();
         assert_eq!(what_file(&dir.join("notes.txt")), None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The robot's standing frame at `scale`, each of its pixels a block
+    /// whose top left pixel is `corner` (detail an enlarged picture lacks).
+    fn detailed_frame(packs: &Packs, scale: usize, corner: [u8; 3]) -> Vec<u8> {
+        let original = quagmire_data::pack::decode_png(&packs.quagmire[ROBOT_FRAME]).unwrap();
+        let mut big = crate::render::enlarged(&original, scale);
+        for y in (0..big.height).step_by(scale) {
+            for x in (0..big.width).step_by(scale) {
+                let at = (y * big.width + x) * 4;
+                if big.rgba[at + 3] != 0 {
+                    big.rgba[at..at + 3].copy_from_slice(&corner);
+                }
+            }
+        }
+        quagmire_data::pack::encode_png(&big, true)
+    }
+
+    const ROBOT_FRAME: &str = "frames/robot/stand.png";
+
+    /// High-res packs: a pack's pictures are at its scale, the game draws
+    /// at the largest scale of the pictures in use, a picture another pack
+    /// replaces takes that pack's scale, and the pack's detail reaches the
+    /// screen (the pack checked and added as a player adds it).
+    #[test]
+    fn high_res_packs() {
+        let packs = Packs::load(crate::BUNDLED).unwrap();
+        let dir = std::env::temp_dir().join(format!("ouro-quagmire-high-res-{}", std::process::id()));
+        let packs_dir = dir.join("packs");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut kept = Kept::default();
+        let add = |kept: &mut Kept, id: &str, scale: usize, files: &[(&str, Vec<u8>)]| {
+            let path = dir.join(format!("{id}.zip"));
+            std::fs::write(&path, pack_scaled(GameId::Quagmire, id, "1.0.0", "mod", scale, files)).unwrap();
+            install(&path, &packs_dir, &packs, kept, true).map(|info| info.file())
+        };
+        let corner = [1, 2, 3];
+        // installed packs are laid over each other by name: a, then b
+        let levels = ("levels.txt", packs.quagmire["levels.txt"].clone());
+        let twice = add(&mut kept, "a-twice", 2, &[(ROBOT_FRAME, detailed_frame(&packs, 2, corner)), levels]).unwrap();
+        let files = packs.files_with(GameId::Quagmire, &packs_dir, &kept);
+        assert_eq!((files.scale_of(ROBOT_FRAME), files.scale_of("pictures/128.png"), files.scale_of("levels.txt")), (2, 1, 1));
+        assert_eq!(files.draw_scale(), 2);
+        // the detail on the screen: the robot drawn in level 1
+        let assets = crate::render::Assets::of(&files).unwrap();
+        assert_eq!(assets.scale, 2);
+        let scripts = quagmire_data::levels::read(&String::from_utf8_lossy(&files["levels.txt"])).unwrap();
+        let mut game = quagmire_core::game::Game::new(scripts, 1);
+        game.start_level(1, &quagmire_core::game::Input::default());
+        let mut screen = crate::render::Screen::at(assets.scale);
+        screen.started(&game, &assets).unwrap();
+        game.frame(&quagmire_core::game::Input { ticks: 1000, ..Default::default() });
+        screen.update(&game, &assets).unwrap();
+        assert!(screen.window.rgb.contains(&corner), "the pack's detail in the window");
+        assert_eq!(Look::of(GameId::Quagmire, &files).scale, 2);
+        // a pack at 4 for the title picture: the game draws at 4, the frame
+        // is enlarged from its 2
+        let title = quagmire_data::pack::decode_png(&packs.quagmire["pictures/128.png"]).unwrap();
+        let four = add(&mut kept, "b-four", 4, &[("pictures/128.png", quagmire_data::pack::encode_png(&crate::render::enlarged(&title, 4), true))]).unwrap();
+        let files = packs.files_with(GameId::Quagmire, &packs_dir, &kept);
+        assert_eq!((files.draw_scale(), files.scale_of("pictures/128.png"), files.scale_of(ROBOT_FRAME)), (4, 4, 2));
+        assert_eq!(crate::render::Assets::of(&files).unwrap().scale, 4);
+        // switched off: back to 2
+        kept.on.retain(|f| *f != four);
+        assert_eq!(packs.files_with(GameId::Quagmire, &packs_dir, &kept).draw_scale(), 2);
+        // the frame replaced by a pack of the original's size: at 1 again
+        add(&mut kept, "c-plain", 1, &[(ROBOT_FRAME, packs.quagmire[ROBOT_FRAME].clone())]).unwrap();
+        let files = packs.files_with(GameId::Quagmire, &packs_dir, &kept);
+        assert_eq!((files.scale_of(ROBOT_FRAME), files.draw_scale()), (1, 1), "{twice} under c-plain");
+        // a pack whose pictures are not at its scale is refused
+        assert!(add(&mut kept, "d-wrong", 2, &[(ROBOT_FRAME, packs.quagmire[ROBOT_FRAME].clone())]).unwrap_err().contains(ROBOT_FRAME));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A synthetic high-res pack for live tests: every picture of the
+    /// game's pack at `OURO_TEST_PACK_SCALE` (2 or 4, default 2), enlarged
+    /// with detail an enlarged original lacks (each block's diagonal a
+    /// quarter darker; the fonts enlarged plainly). Run with
+    /// `OURO_TEST_PACK=<zip> OURO_TEST_PACK_GAME=quagmire|sammy
+    /// cargo test -- --ignored write_high_res_pack`; the pack is checked
+    /// as when added.
+    #[test]
+    #[ignore]
+    fn write_high_res_pack() {
+        let Ok(out) = std::env::var("OURO_TEST_PACK") else { panic!("OURO_TEST_PACK=<zip> names the pack to write") };
+        let game = match std::env::var("OURO_TEST_PACK_GAME").as_deref() {
+            Ok("sammy") => GameId::Sammy,
+            _ => GameId::Quagmire,
+        };
+        let scale: usize = std::env::var("OURO_TEST_PACK_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
+        let packs = Packs::load(crate::BUNDLED).unwrap();
+        let mut files = Vec::new();
+        for (name, data) in packs.base(game).iter().filter(|(name, _)| name.ends_with(".png")) {
+            let mut big = crate::render::enlarged(&quagmire_data::pack::decode_png(data).unwrap(), scale);
+            if !name.starts_with("fonts/") {
+                for y in 0..big.height {
+                    for x in 0..big.width {
+                        if x % scale == y % scale {
+                            let at = (y * big.width + x) * 4;
+                            big.rgba[at..at + 3].iter_mut().for_each(|v| *v = (*v as u32 * 3 / 4) as u8);
+                        }
+                    }
+                }
+            }
+            files.push((name.as_str(), quagmire_data::pack::encode_png(&big, true)));
+        }
+        let id = format!("fine-{}-{scale}x", game.id());
+        let mut bytes = pack_scaled(game, &id, "1.0.0", "mod", scale, &files);
+        // pictures that pack too well for the check's guard against zip
+        // bombs (nearly one colour) are left out, one after the other (the
+        // check stops at the first)
+        loop {
+            let report = ouro_pack::check(&bytes, &packs.catalogue(game).unwrap());
+            let too_small: Vec<String> = report.problems.iter().filter(|p| p.contains("packed more than")).cloned().collect();
+            if too_small.is_empty() {
+                break;
+            }
+            files.retain(|(name, _)| !too_small.iter().any(|p| p.starts_with(&format!("{name}:"))));
+            bytes = pack_scaled(game, &id, "1.0.0", "mod", scale, &files);
+        }
+        let report = ouro_pack::check(&bytes, &packs.catalogue(game).unwrap());
+        assert!(report.ok(), "{:?}", report.problems);
+        std::fs::write(&out, bytes).unwrap();
+        eprintln!("{out}: {} pictures at scale {scale}", files.len());
     }
 
     #[test]

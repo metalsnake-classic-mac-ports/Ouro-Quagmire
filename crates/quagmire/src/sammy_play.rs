@@ -35,7 +35,7 @@ use sdl3::render::ScaleMode;
 use ouro_ui::{Ink, Rect};
 use sdl3::keyboard::Scancode;
 
-use crate::games::{GameId, Look, Styled, scaled_into, ui_key};
+use crate::games::{GameFiles, GameId, Look, Styled, scaled_into, ui_key};
 use crate::render::Canvas;
 use crate::sammy::{self, Assets, HEIGHT, WIDTH};
 use crate::sammy_help::Help;
@@ -62,9 +62,9 @@ fn start(game: &mut Game, level: Option<i16>) {
 /// as the level's drawing leaves it, with `--frames F` the window after F
 /// frames without input, with `--menu PAGE` (main, levels, options,
 /// controls) a page of the menus; else the game.
-pub fn run(files: &BTreeMap<String, Vec<u8>>, number: Option<i16>, screenshot: Option<&str>, frames: Option<u32>, menu: Option<&str>) -> Result<()> {
+pub fn run(files: &GameFiles, number: Option<i16>, screenshot: Option<&str>, frames: Option<u32>, menu: Option<&str>) -> Result<()> {
     let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
-    let assets = Assets::load_scaled(files, crate::render::draw_scale(), |_| 1)?;
+    let assets = Assets::of(files)?;
     if let Some(n) = number
         && !scripts.iter().any(|s| s.number == n)
     {
@@ -112,17 +112,17 @@ pub enum Open {
 
 /// From the game library: the menu, or a new game; Esc on the menu goes
 /// back to it.
-pub fn play_from_library(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, open: Open) -> Result<Exit> {
+pub fn play_from_library(sys: &mut Sys, files: &GameFiles, open: Open) -> Result<Exit> {
     let scripts = quagmire_data::levels::read_title(&String::from_utf8_lossy(&files["levels.txt"]), Title::Sammy)?;
-    let assets = Assets::load_scaled(files, crate::render::draw_scale(), |_| 1)?;
+    let assets = Assets::of(files)?;
     play(sys, files, scripts, &assets, open, true)
 }
 
 /// A page of the menus as it first shows (the levels: level 15 chosen;
 /// the keys: Jump), with the default settings, into `out`.
-fn menu_shot(files: &BTreeMap<String, Vec<u8>>, scripts: &[quagmire_core::level::Script], assets: &Assets, page: &str, out: &str) -> Result<()> {
+fn menu_shot(files: &GameFiles, scripts: &[quagmire_core::level::Script], assets: &Assets, page: &str, out: &str) -> Result<()> {
     let fonts = text::Fonts::load();
-    let look = Look::scaled(GameId::Sammy, files, assets.scale, |_| 1);
+    let look = Look::of(GameId::Sammy, files);
     let theme = Styled { look: &look, fonts: &fonts };
     let levels: Vec<i16> = scripts.iter().map(|s| s.number).filter(|&n| (1..=LEVELS).contains(&n)).collect();
     let names: BTreeMap<i16, String> = scripts.iter().map(|s| (s.number, s.name.clone())).collect();
@@ -352,7 +352,7 @@ fn start_view(scripts: &[quagmire_core::level::Script], n: i16, assets: &Assets,
     with_text(&screen.window, fonts, &screen.lines(&game, fonts))
 }
 
-fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_core::level::Script>, assets: &Assets, open: Open, from_library: bool) -> Result<Exit> {
+fn play(sys: &mut Sys, files: &GameFiles, scripts: Vec<quagmire_core::level::Script>, assets: &Assets, open: Open, from_library: bool) -> Result<Exit> {
     let mut settings = settings::Settings::load();
     let mut audio = audio::Audio::open(&sys.sdl, audio::load(files));
     audio.on = settings.sound;
@@ -363,7 +363,7 @@ fn play(sys: &mut Sys, files: &BTreeMap<String, Vec<u8>>, scripts: Vec<quagmire_
     let mut texture = creator.create_texture_streaming(PixelFormat::RGB24, WIDTH as u32, HEIGHT as u32)?;
     texture.set_scale_mode(ScaleMode::Nearest);
     let fonts = text::Fonts::load();
-    let look = Look::scaled(GameId::Sammy, files, assets.scale, |_| 1);
+    let look = Look::of(GameId::Sammy, files);
     let theme = Styled { look: &look, fonts: &fonts };
     let mut records = records::Records::load_file(records::SAMMY);
     let levels: Vec<i16> = scripts.iter().map(|s| s.number).filter(|&n| (1..=LEVELS).contains(&n)).collect();

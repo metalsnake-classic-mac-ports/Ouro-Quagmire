@@ -7,12 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Packs with pictures at 2 or 4 times the original's size (`scale` in `pack.toml`): the
+  game draws at the size of the largest pack switched on, everything else enlarged pixel
+  for pixel; menus, levels, story sequences, help, notes, Continue and the timeline
+  included. A game kept at one size continues at another when packs are switched on or
+  off.
+
 ### Changed
 
 - On high-resolution screens (Retina) the window is drawn at the screen's own pixels: the
   picture and the texts are sharper, and whole-multiple scaling has finer steps.
 - Scaling to fill the window smooths the picture where it is not a whole multiple of its
   size (it was blocky before).
+- With a pack of larger pictures, whole-multiple scaling goes by the picture's own pixels:
+  it stays sharp, in coarser steps.
+- Drawing is faster, at the original's size too.
 
 ## [0.2.0] - 2026-12-10
 

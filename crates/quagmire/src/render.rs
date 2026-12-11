@@ -64,6 +64,11 @@ impl Assets {
     /// The pictures at `scale` (1, 2 or 4); `scale_of` gives a file's own
     /// scale (the original's 1, a high-res pack's 2 or 4): each is enlarged
     /// pixel for pixel to `scale`, which must be a multiple of it.
+    /// The pictures of the game's files at their scale (its datasets').
+    pub fn of(files: &crate::games::GameFiles) -> Result<Assets> {
+        Assets::load_scaled(files, files.draw_scale(), |name| files.scale_of(name))
+    }
+
     pub fn load_scaled(files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: impl Fn(&str) -> usize) -> Result<Assets> {
         let mut a = Assets {
             sheets: BTreeMap::new(),
@@ -169,8 +174,8 @@ fn paste_frames(sheets: &mut BTreeMap<i16, Image>, files: &BTreeMap<String, Vec<
     Ok(())
 }
 
-/// The scale the game draws at: `OURO_SCALE` (2 or 4, for tests until
-/// the packs give it), else 1.
+/// `OURO_SCALE` (2 or 4; a test aid): the game draws at least at that
+/// scale (`GameFiles::draw_scale`), else 1.
 pub(crate) fn draw_scale() -> usize {
     std::env::var("OURO_SCALE").ok().and_then(|s| s.parse().ok()).filter(|scale| matches!(scale, 2 | 4)).unwrap_or(1)
 }

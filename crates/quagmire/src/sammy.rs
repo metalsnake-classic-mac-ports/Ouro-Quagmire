@@ -8,7 +8,7 @@ use anyhow::{Context, Result, anyhow};
 use quagmire_core::draw_sammy::{Paint, Port, still_parts};
 use quagmire_core::level::Level;
 use quagmire_core::rect::Rect;
-use quagmire_data::font::BitmapFont;
+use quagmire_data::font::{BitmapFont, Glyph};
 use quagmire_data::pack::{Image, decode_png};
 
 use crate::render::{Canvas, enlarged, quickdraw_color};
@@ -35,7 +35,7 @@ pub struct Assets {
     /// The ending's lines (`texts/ending.txt`) and their font
     /// (`fonts/star-trek-18`); none in a pack without them
     pub ending_lines: Vec<String>,
-    pub ending_font: Option<BitmapFont>,
+    pub ending_font: Option<ScaledFont>,
     /// The notes' pages (`texts/notes.txt` and what draws them); none in a
     /// pack without them
     pub notes: Option<crate::sammy_note::Notes>,
@@ -100,6 +100,67 @@ const ENDING_FONT: &str = "fonts/star-trek-18";
 /// The window's y of the ending's lines' baseline (CODE 7 0x38f6).
 const ENDING_BASELINE: i32 = 220;
 
+/// A bitmap font whose picture may be at a scale above 1 (a dataset's,
+/// in higher resolution): its metrics stay in the original's pixels, each
+/// of its picture's pixels is drawn as a block of the canvas' scale over
+/// its own. Reads as the font.
+pub struct ScaledFont {
+    font: BitmapFont,
+    /// Its picture's scale
+    scale: usize,
+}
+
+impl ScaledFont {
+    /// The font `name` from its metrics (`.txt`) and picture (`.png`) at
+    /// `own` scale, to be drawn at `scale`.
+    pub fn read(metrics: &[u8], png: &[u8], name: &str, own: usize, scale: usize) -> Result<ScaledFont> {
+        let own = own.max(1);
+        if !scale.is_multiple_of(own) {
+            return Err(anyhow!("{name}.png: at scale {own}, the game draws at {scale}"));
+        }
+        let image = decode_png(png).with_context(|| format!("{name}.png"))?;
+        if !image.width.is_multiple_of(own) || !image.height.is_multiple_of(own) {
+            return Err(anyhow!("{name}.png: {} x {} is not at scale {own}", image.width, image.height));
+        }
+        // the metrics checked against the picture's size in the original's
+        // pixels (an empty one of that size), then the picture put in
+        let (width, height) = (image.width / own, image.height / own);
+        let mut font = BitmapFont::read(&String::from_utf8_lossy(metrics), Image { width, height, rgba: vec![0; width * height * 4] })
+            .with_context(|| format!("{name}.txt (its picture at scale {own})"))?;
+        font.image = image;
+        Ok(ScaledFont { font, scale: own })
+    }
+
+    /// Glyph `g` into `c` in `colour`, its picture's top left at the
+    /// original's (x, y).
+    pub fn draw_glyph(&self, c: &mut Canvas, g: &Glyph, (x, y): (i32, i32), colour: [u8; 3]) {
+        let (image, own) = (&self.font.image, self.scale);
+        // the canvas' pixels per pixel of the font's picture
+        let block = (c.scale / own).max(1);
+        let k = c.scale as i32;
+        for gy in 0..image.height {
+            for gx in 0..g.width * own {
+                if image.rgba[(gy * image.width + g.x * own + gx) * 4 + 3] == 0 {
+                    continue;
+                }
+                let (left, top) = (x * k + (gx * block) as i32, y * k + (gy * block) as i32);
+                for (px, py) in (0..block * block).map(|n| (left + (n % block) as i32, top + (n / block) as i32)) {
+                    if px >= 0 && py >= 0 && (px as usize) < c.width && (py as usize) < c.height {
+                        c.rgb[py as usize * c.width + px as usize] = colour;
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl std::ops::Deref for ScaledFont {
+    type Target = BitmapFont;
+    fn deref(&self) -> &BitmapFont {
+        &self.font
+    }
+}
+
 impl Assets {
     /// The pictures at the original's size.
     #[cfg(test)]
@@ -109,6 +170,11 @@ impl Assets {
 
     /// The pictures at `scale`, each file enlarged from its own
     /// (`scale_of`), as `crate::render::Assets::load_scaled`.
+    /// The pictures of the game's files at their scale (its datasets').
+    pub fn of(files: &crate::games::GameFiles) -> Result<Assets> {
+        Assets::load_scaled(files, files.draw_scale(), |name| files.scale_of(name))
+    }
+
     pub fn load_scaled(files: &BTreeMap<String, Vec<u8>>, scale: usize, scale_of: impl Fn(&str) -> usize) -> Result<Assets> {
         let mut a = Assets {
             pictures: BTreeMap::new(),
@@ -124,8 +190,7 @@ impl Assets {
             a.ending_lines = String::from_utf8_lossy(t).lines().map(str::to_string).collect();
         }
         if let (Some(m), Some(p)) = (files.get(&format!("{ENDING_FONT}.txt")), files.get(&format!("{ENDING_FONT}.png"))) {
-            let image = decode_png(p).with_context(|| format!("{ENDING_FONT}.png"))?;
-            a.ending_font = Some(BitmapFont::read(&String::from_utf8_lossy(m), image).with_context(|| format!("{ENDING_FONT}.txt"))?);
+            a.ending_font = Some(ScaledFont::read(m, p, ENDING_FONT, scale_of(&format!("{ENDING_FONT}.png")), scale)?);
         }
         for (name, data) in files {
             let Some((dir, file)) = name.split_once('/') else { continue };
@@ -167,16 +232,7 @@ impl Assets {
         let top = ENDING_BASELINE - f.ascent;
         for b in bytes {
             let Some(g) = f.glyph(b) else { continue };
-            for gy in 0..f.image.height {
-                for gx in 0..g.width {
-                    if f.image.rgba[(gy * f.image.width + g.x + gx) * 4 + 3] == 0 {
-                        continue;
-                    }
-                    // the font's pixel, a block at a scale above 1
-                    let (x, y) = (pen + g.left + gx as i32, top + gy as i32);
-                    c.fill(Rect::set(x as i16, y as i16, x as i16 + 1, y as i16 + 1), [255, 255, 255]);
-                }
-            }
+            f.draw_glyph(c, g, (pen + g.left, top), [255, 255, 255]);
             pen += g.advance;
         }
     }
@@ -344,6 +400,56 @@ mod tests {
     /// High-res: without a high-res pack every picture at scale 2 and 4 -
     /// sheets, masks, the mirrored robot and its blink masks, patterns - is
     /// the one at 1 enlarged.
+    /// A bitmap font in higher resolution (a dataset's): its metrics stay
+    /// the original's, its picture's pixels are drawn pixel for pixel at
+    /// its scale and as blocks above it; the original's font at scale 2
+    /// is its picture enlarged; a picture finer than the game draws is
+    /// refused.
+    #[test]
+    fn fonts_at_a_scale() {
+        let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();
+        let (metrics, png) = (&files[&format!("{ENDING_FONT}.txt")], &files[&format!("{ENDING_FONT}.png")]);
+        let original = decode_png(png).unwrap();
+        // the picture at 2: each pixel's block with only its top left set
+        let mut fine = Image { width: original.width * 2, height: original.height * 2, rgba: vec![0; original.width * original.height * 16] };
+        for y in 0..original.height {
+            for x in 0..original.width {
+                let at = (y * original.width + x) * 4;
+                let to = (2 * y * fine.width + 2 * x) * 4;
+                fine.rgba[to..to + 4].copy_from_slice(&original.rgba[at..at + 4]);
+            }
+        }
+        let fine = quagmire_data::pack::encode_png(&fine, true);
+        let one = ScaledFont::read(metrics, png, ENDING_FONT, 1, 1).unwrap();
+        let g = one.glyph(b'S').copied().unwrap();
+        let draw = |font: &ScaledFont, scale: usize| {
+            let mut c = Canvas::scaled(40, 30, scale);
+            font.draw_glyph(&mut c, &g, (3, 2), [255, 255, 255]);
+            c
+        };
+        let at_one = draw(&one, 1);
+        assert!(at_one.rgb.contains(&[255, 255, 255]));
+        assert!(draw(&ScaledFont::read(metrics, png, ENDING_FONT, 1, 2).unwrap(), 2).rgb == crate::render::tests::enlarged_canvas(&at_one, 2).rgb);
+        for scale in [2, 4] {
+            let high = ScaledFont::read(metrics, &fine, ENDING_FONT, 2, scale).unwrap();
+            assert_eq!(high.width(b"Sammy"), one.width(b"Sammy"), "the metrics the original's");
+            let c = draw(&high, scale);
+            let block = scale / 2;
+            for y in 0..c.height {
+                for x in 0..c.width {
+                    // the original's pixel under (x, y), and whether (x, y) is
+                    // in the top left quarter of it (the fine picture's set pixel)
+                    let (ox, oy) = (x / scale, y / scale);
+                    let corner = x % scale < block && y % scale < block;
+                    let expected = if corner { at_one.rgb[oy * at_one.width + ox] } else { [0; 3] };
+                    assert_eq!(c.rgb[y * c.width + x], expected, "scale {scale}: ({x}, {y})");
+                }
+            }
+        }
+        assert!(ScaledFont::read(metrics, &fine, ENDING_FONT, 2, 1).is_err(), "finer than the game draws");
+        assert!(ScaledFont::read(metrics, png, ENDING_FONT, 2, 2).is_err(), "not at its scale: too small for its metrics");
+    }
+
     #[test]
     fn pictures_at_scale_2_and_4_are_the_original_enlarged() {
         let files = quagmire_data::pack::read_zip(crate::games::SAMMY_PACK).unwrap();

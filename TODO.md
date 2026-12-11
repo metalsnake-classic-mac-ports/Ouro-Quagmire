@@ -46,37 +46,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       ouro-pack's catalogue too), a dataset folder; then the sheets can leave the pack.
       Packs with `scale` above 1 are refused until the renderer draws them
 
-## High-res graphics (decided 2026-12-10)
-Packs with `graphics.scale` 2 or 4 (ouro-pack allows 1, 2, 4). The game draws at the
-largest scale of the packs on and enlarges the others and the original's pictures pixel
-for pixel (nearest neighbour). The canvas gets the factor S: every coordinate stays the
-original's, every drawing operation writes S × S pixels per original pixel - the core and
-the stamps are unchanged, at S = 1 everything stays bit for bit as it is (all tests,
-the differential ones too). Test for every step: at S = 2 without a high-res pack the
-picture is exactly the S = 1 picture enlarged. All screens in one go before `scale` > 1
-is let in. Where the window is not a whole multiple of S × the screen (whole-multiple
-scaling, 3× with S = 2), SDL smooths the picture (linear filtering).
-- [x] 1. `Canvas` with S (copy, blit, put, fill, tile, line, get, picture) and `Assets`
-      loaded at S: originals enlarged, a pack's pictures and frames at S, the
-      platform-edge variants and the mirrored robot; the enlarged-picture test
-- [x] 2. Quagmire's play screen: stamps, sprite pass, status bar, `between`
-- [x] 3. Sammy: `sammy.rs` (its stretched masks), `sammy_screen.rs`, the saved backgrounds
-- [x] 4. The other screens: menus, level selection and its thumbnails, timeline previews,
-      story sequences (`movie.rs` reads pixels), help, notes, credits, fades, the game
-      library's title pictures
-- [x] 5. `present`: the texture at S, text and mouse by the logical size; linear
-      filtering where the factor is not whole; the window at the screen's pixels (high
-      pixel density); `OURO_SCALE=2|4` draws at S for tests until 8
-- [x] 6. Continue and the timeline: pictures at their S; one of another S converted on
-      loading (the window's width tells it; enlarged, or each block's mean)
-- [x] 7. Speed: copy only the rectangles that change (the sprite pass clones the whole
-      offscreen per group, `between` the whole window); measure S = 2 and 4 in release
-- [ ] 8. Let packs with `scale` 2 and 4 in (`install`), S from the packs on; a synthetic
-      test pack, a live test; NOTES "Port improvements", README, CHANGELOG. Each file's
-      own scale (`scale_of`, now `|_| 1`) into `Assets::load_scaled`, `Look::scaled`
-      (also the library's two looks, drawn at their S) and Sammy's notes; README: Whole scaling
-      goes by the pack's pixels (coarser steps, always sharp), Fill smooths
-
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
       by seg2:0x53e are not in the recording yet (emu_levels.py: dump them)
