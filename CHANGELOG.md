@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   size (it was blocky before).
 - With a pack of larger pictures, whole-multiple scaling goes by the picture's own pixels:
   it stays sharp, in coarser steps.
+- The options page describes the scaling chosen: whole multiples stay sharp, so with a
+  high-res pack the picture may be smaller; Fill the window shows it larger, smoothed.
 - Drawing is faster, at the original's size too.
 
 ## [0.2.0] - 2026-12-10

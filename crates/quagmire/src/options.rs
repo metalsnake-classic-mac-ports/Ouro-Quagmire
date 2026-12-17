@@ -7,7 +7,7 @@
 
 use ouro_ui::options::{Row, on_off};
 
-use crate::settings::Settings;
+use crate::settings::{Scaling, Settings};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
@@ -42,7 +42,11 @@ pub fn rows(items: &[Item], s: &Settings) -> Vec<Row> {
             Item::Scaling => Row::setting(
                 "Scaling",
                 s.scaling.name(),
-                "The picture by whole multiples, as large as the window allows, or not scaled",
+                match s.scaling {
+                    Scaling::Whole => "Always sharp; with a high-res pack maybe smaller - Fill: larger",
+                    Scaling::Fill => "As large as the window allows, smoothed in between",
+                    Scaling::Original => "Not scaled: one pixel of the original per point",
+                },
             ),
             Item::Fullscreen => Row::setting("Full Screen", on_off(s.fullscreen), "The whole screen, or a window"),
             Item::PacksOn => Row::setting("Packs Added", if s.packs_on { "Switched On" } else { "Left Off" }, "A pack added in the game library is used at once, or left off"),
