@@ -2165,7 +2165,10 @@ Rust workspace (see README). What is ported and tested:
   level is done when the robot leaves it through a teleporter to a
   higher level (`Run::done`; level 50's exit leads to "51"); a run's time
   is from entering the level to that (`Game::level_frames`, 30 a
-  second), deaths do not reset it and are counted per run
+  second), deaths do not reset it - the robot comes back at the
+  teleporter it came out of, with the level as it was left, so the level
+  does not start again (the rule for every port, 2026-12-17: the time
+  restarts only where the whole level does) - and are counted per run
   (`Game::level_deaths`); going back and coming in again starts a new
   run. The core reports each level left (`Game::run`); the frontend
   keeps per level the first, best (fewest frames, then deaths) and latest
