@@ -32,7 +32,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       ports. Done: every frame a file of its own
       (`frames.txt`, `frames/GROUP/NAME.png`), drawn from on loading; packs with a
       `pack.toml`, checked by `ouro-pack` when added (2026-12-10); "Get packs online..." installs from the
-      pack library (2026-12-10). Next: high-res graphics (section below); with it, datasets that
+      pack library (2026-12-10); high-res packs at 2 or 4 times the size (2026-12-11).
+      Next: datasets that
       bring whole sheets instead of frames (both games): `files()` in games.rs cuts a
       dataset's sheet into its frames by the frame list before laying it over the pack,
       so the game still reads only frames (a sheet alone now does nothing: the pack's
@@ -44,7 +45,6 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
       (`robot/stand-left.png`, else mirrored), more animation steps between two of the
       game's (`roll-1+1.png`, `roll-1+2.png`... shown between game frames, rule 7; then in
       ouro-pack's catalogue too), a dataset folder; then the sheets can leave the pack.
-      Packs with `scale` above 1 are refused until the renderer draws them
 
 ## Port
 - [ ] Level tests: the enemies' second rect (+0x26, bomb and slicer) and the movers prepared
@@ -54,8 +54,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] The emulator's System 7.5 disk without fonts (empty Fonts folder): add New York,
       Helvetica, Times (from a System 7.5 install) to compare the captions' fonts;
       and find out why its recording shows no palette fades (8-bit screen)
-- [ ] Gamepad: try it with a real pad (aim speed, dead zone, the menus); maybe later
-      shared by all ports in a common Ouro framework
+- [ ] Gamepad: try it with a real pad (aim speed, dead zone, the menus); the mapping
+      onto ouro-ui's keys shared by the ports later (ouro-framework TODO.md)
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -
       not reached by a scenario yet
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its
