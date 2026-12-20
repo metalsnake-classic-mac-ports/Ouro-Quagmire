@@ -3,8 +3,8 @@
 Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 
 ## After the first release
-- [ ] Play the Windows and Linux builds and try a real gamepad; then drop
-      the "not played yet" notes in README, CHANGELOG and the website
+- [ ] Once the user played the Windows and Linux builds (USER.md): drop the "not played
+      yet" notes in README, CHANGELOG and the website
 
 ## Website
 - [ ] Update the screenshots which show the menus.
@@ -54,8 +54,8 @@ Open work only; what is done is in NOTES.md, BUGS.md and the git history.
 - [ ] The emulator's System 7.5 disk without fonts (empty Fonts folder): add New York,
       Helvetica, Times (from a System 7.5 install) to compare the captions' fonts;
       and find out why its recording shows no palette fades (8-bit screen)
-- [ ] Gamepad: try it with a real pad (aim speed, dead zone, the menus); the mapping
-      onto ouro-ui's keys shared by the ports later (ouro-framework TODO.md)
+- [ ] Gamepad: tune it after the user tried a real pad (USER.md); the mapping onto
+      ouro-ui's keys shared by the ports later (ouro-framework TODO.md)
 - [ ] Hazards while the robot appears or enters a dome (states 1, 50: no harm) -
       not reached by a scenario yet
 - [ ] Tests still to reach: riding a mover's feet rect, a horizontal mover hitting its
