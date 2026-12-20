@@ -61,7 +61,7 @@ impl GameId {
         }
     }
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             GameId::Quagmire => "Quagmire",
             GameId::Sammy => "Sammy the Cyclebot",
@@ -878,7 +878,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
             Some(Action::Add) => browser = Some(ouro_ui::browser::Browser::new(ouro_ui::browser::places(&home), &what)),
             Some(Action::Online) => {
                 let game = GameId::ALL[library.game().min(1)];
-                get_packs = Some(crate::get_packs::GetPacks::open(game, game.name()));
+                get_packs = Some(crate::get_packs::open(game));
             }
             _ => {}
         }
@@ -892,7 +892,7 @@ pub fn run(sys: &mut Sys, packs: &Packs, fonts: &Fonts) -> Result<Choice> {
         let mut c = Canvas::scaled(WIDTH, HEIGHT, look.scale);
         let texts = match (&mut browser, &mut get_packs) {
             (Some(b), _) => b.draw(&theme, &mut c, SCREEN),
-            (None, Some(shop)) => shop.draw(&theme, &mut c, SCREEN),
+            (None, Some(shop)) => crate::get_packs::draw(shop, &theme, &mut c, SCREEN),
             (None, None) => library.draw(&theme, &mut c, SCREEN, true, |c, r, g| {
                 let g = g.min(1);
                 let picture = saved[g].as_ref().map(|s| &s.0).or(looks[g].title.as_ref());

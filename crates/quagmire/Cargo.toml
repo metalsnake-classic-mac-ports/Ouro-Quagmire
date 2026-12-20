@@ -13,7 +13,7 @@ path = "src/main.rs"
 [dependencies]
 quagmire-core.workspace = true
 quagmire-data.workspace = true
-ouro-ui.workspace = true
+ouro-ui = { workspace = true, features = ["get-packs"] }
 ouro-pack = { workspace = true, features = ["online"] }
 anyhow.workspace = true
 sdl3.workspace = true
