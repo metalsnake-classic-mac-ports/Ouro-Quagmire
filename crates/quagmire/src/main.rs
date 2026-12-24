@@ -134,7 +134,9 @@ gamepad's buttons can be changed in the options (Set Controls).";
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("ouro-quagmire {}", env!("CARGO_PKG_VERSION"));
+        // a Windows test build adds its date and commit (OURO_BUILD, set by windows.yml);
+        // only shown here: packs are checked against the plain version
+        println!("ouro-quagmire {}{}", env!("CARGO_PKG_VERSION"), option_env!("OURO_BUILD").unwrap_or(""));
         return Ok(());
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
